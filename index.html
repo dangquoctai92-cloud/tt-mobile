@@ -759,7 +759,7 @@ body.pre-auth #app { display: none !important; }
 .g-storage-foot { margin-top: 6px; font-size: 10px; color: var(--text3); opacity: 0.85; }
 
 /* ══════ TOAST ══════ */
-.toast-wrap { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast-wrap { position: fixed; bottom: 24px; right: 24px; z-index: 210000; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .toast {
   background: var(--bg2);
   border: 1px solid var(--border);
@@ -4877,10 +4877,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0800"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0820"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0800';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0820';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -4973,7 +4973,10 @@ function ttCaptureCurrentFormSnapshot() {
     images
   });
 }
-function ttHasUnsavedOrActiveWork() {
+function ttHasBlockingUserWork() {
+  let hasOpenUnsavedForm = false;
+  let hasFailedDrafts = false;
+  let hasInFlightSave = false;
   try {
     const modal = document.getElementById('form-modal');
     const modalBody = modal?.querySelector('.modal-body');
@@ -4983,52 +4986,128 @@ function ttHasUnsavedOrActiveWork() {
       hasImgs = typeof imgStore === 'object' && imgStore &&
         Object.values(imgStore).some(arr => Array.isArray(arr) && arr.length > 0);
     } catch (_) {}
-    const hasPendingDrafts = Array.isArray(window.__ttPendingFailedDrafts) && window.__ttPendingFailedDrafts.length > 0;
+    hasFailedDrafts = Array.isArray(window.__ttPendingFailedDrafts) && window.__ttPendingFailedDrafts.length > 0;
     if (formOpen) {
       const currentSnap = ttCaptureCurrentFormSnapshot();
       if (ttFormInitialSnapshot && currentSnap && ttFormInitialSnapshot !== currentSnap) {
         try {
           const baseObj = JSON.parse(ttFormInitialSnapshot);
-          if (baseObj.sessionId === (typeof formSessionId === 'number' ? formSessionId : 0)) return true;
-        } catch (_) { return true; }
+          if (baseObj.sessionId === (typeof formSessionId === 'number' ? formSessionId : 0)) hasOpenUnsavedForm = true;
+        } catch (_) { hasOpenUnsavedForm = true; }
       }
-      const fallbackTextIds = [
-        'f-customer','f-phone','f-model','f-imei','f-password','f-problem','f-condition','f-repair-method','f-total','f-parts','f-notes','f-return-date',
-        'fs-customer','fs-phone','fs-model','fs-imei','fs-parts','fs-total','fs-notes'
-      ];
-      const hasAnyTypedValue = fallbackTextIds.some(id => !!(document.getElementById(id)?.value?.trim()));
-      const currentTid = typeof editingTicketId !== 'undefined' ? editingTicketId : null;
-      if (currentTid == null && (hasImgs || hasAnyTypedValue)) return true;
+      if (!hasOpenUnsavedForm) {
+        const fallbackTextIds = [
+          'f-customer','f-phone','f-model','f-imei','f-password','f-problem','f-condition','f-repair-method','f-total','f-parts','f-notes','f-return-date',
+          'fs-customer','fs-phone','fs-model','fs-imei','fs-parts','fs-total','fs-notes'
+        ];
+        const hasAnyTypedValue = fallbackTextIds.some(id => !!(document.getElementById(id)?.value?.trim()));
+        const currentTid = typeof editingTicketId !== 'undefined' ? editingTicketId : null;
+        if (currentTid == null && (hasImgs || hasAnyTypedValue)) hasOpenUnsavedForm = true;
+      }
     }
-    if (hasPendingDrafts) return true;
   } catch (_) {}
-  try { if (typeof imgProcessingActive === 'number' && imgProcessingActive > 0) return true; } catch (_) {}
-  try { if (typeof _savingTicket === 'boolean' && _savingTicket) return true; } catch (_) {}
-  try { if (typeof _activeSaveSyncLocks === 'number' && _activeSaveSyncLocks > 0) return true; } catch (_) {}
-  try { if (typeof _bgSyncActive === 'boolean' && _bgSyncActive) return true; } catch (_) {}
-  try { if (typeof _syncLocked === 'boolean' && _syncLocked) return true; } catch (_) {}
-  try { if (typeof _savingFormSession !== 'undefined' && _savingFormSession != null) return true; } catch (_) {}
-  try { if (typeof ttInFlightFormSave !== 'undefined' && ttInFlightFormSave != null) return true; } catch (_) {}
-  try { if (typeof personalNotesSyncing === 'boolean' && personalNotesSyncing) return true; } catch (_) {}
-  try { if (window.__TT_COMPAT_RAW_HELPER?.isHeld?.() || window.TTCandidateData?.isHeld?.()) return true; } catch (_) {}
-  return false;
+  try { if (typeof imgProcessingActive === 'number' && imgProcessingActive > 0) hasInFlightSave = true; } catch (_) {}
+  try { if (typeof _savingTicket === 'boolean' && _savingTicket) hasInFlightSave = true; } catch (_) {}
+  try { if (typeof _activeSaveSyncLocks === 'number' && _activeSaveSyncLocks > 0) hasInFlightSave = true; } catch (_) {}
+  try { if (typeof _savingFormSession !== 'undefined' && _savingFormSession != null) hasInFlightSave = true; } catch (_) {}
+  try { if (typeof ttInFlightFormSave !== 'undefined' && ttInFlightFormSave != null) hasInFlightSave = true; } catch (_) {}
+  return { hasOpenUnsavedForm, hasFailedDrafts, hasInFlightSave };
+}
+function ttHasUnsavedOrActiveWork() {
+  const b = ttHasBlockingUserWork();
+  return !!(b.hasOpenUnsavedForm || b.hasFailedDrafts || b.hasInFlightSave);
+}
+function ttReloadForUpdate() {
+  if (typeof window.__ttCustomReloadForTest === 'function') {
+    window.__ttCustomReloadForTest();
+    return;
+  }
+  try { location.reload(); } catch (_) { location.href = location.href; }
+}
+async function ttWaitForSwActivation(reg) {
+  if (!reg) return;
+  try {
+    const swCtrl = navigator.serviceWorker;
+    const waitController = () => new Promise(resolve => {
+      if (!swCtrl || typeof swCtrl.addEventListener !== 'function') { resolve(); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { swCtrl.removeEventListener('controllerchange', finish); } catch (_) {}
+        resolve();
+      };
+      swCtrl.addEventListener('controllerchange', finish, { once: true });
+      setTimeout(finish, 750);
+    });
+    if (reg.waiting) {
+      const p = waitController();
+      reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      await p;
+      return;
+    }
+    if (reg.installing) {
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        reg.installing.addEventListener('statechange', () => {
+          if (reg.waiting) { finish(); }
+        });
+        setTimeout(finish, 900);
+      });
+      if (reg.waiting) {
+        const p = waitController();
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        await p;
+      }
+    }
+  } catch (_) {}
 }
 async function ttTryApplyUpdateReload(targetReg = null, opts = {}) {
-  if (ttHasUnsavedOrActiveWork()) {
+  const blocking = ttHasBlockingUserWork();
+  const applyBtn = document.getElementById('tt-sw-update-apply');
+  const compatBtn = document.getElementById('tt-compat-reload-btn');
+  const msgEl = document.querySelector('#tt-sw-update-banner [data-tt-sw-msg]');
+  if (blocking.hasOpenUnsavedForm || blocking.hasFailedDrafts) {
     if (typeof ttSyncSwUpdateBannerPosition === 'function') ttSyncSwUpdateBannerPosition();
-    if (typeof toast === 'function') {
-      toast('Đang có thay đổi chưa lưu hoặc tác vụ xử lý/đồng bộ chưa xong. Hãy Lưu phiếu, đóng form hoặc chọn "Để sau" trước khi tải lại.', 'warning');
-    }
+    const warn = blocking.hasFailedDrafts
+      ? 'Đang có nháp ảnh chưa lưu xong. Hãy lưu lại phiếu hoặc chọn "Để sau".'
+      : 'Bạn đang sửa phiếu chưa lưu — hãy bấm Lưu/Cập nhật hoặc đóng form trước khi tải lại.';
+    if (msgEl) msgEl.textContent = warn;
+    if (typeof toast === 'function') toast(warn, 'warning');
     return false;
   }
+  if (blocking.hasInFlightSave) {
+    if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = 'Đang chờ lưu...'; }
+    if (compatBtn) { compatBtn.disabled = true; compatBtn.textContent = 'Đang chờ lưu...'; }
+    if (msgEl) msgEl.textContent = 'Đang lưu phiếu — sẽ tự động tải lại ngay sau khi lưu xong...';
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 150));
+      const nowBlock = ttHasBlockingUserWork();
+      if (!nowBlock.hasInFlightSave && !nowBlock.hasOpenUnsavedForm && !nowBlock.hasFailedDrafts) break;
+    }
+    const afterWait = ttHasBlockingUserWork();
+    if (afterWait.hasInFlightSave || afterWait.hasOpenUnsavedForm || afterWait.hasFailedDrafts) {
+      if (applyBtn) { applyBtn.disabled = false; applyBtn.textContent = 'Áp dụng & Tải lại'; }
+      if (compatBtn) { compatBtn.disabled = false; compatBtn.textContent = 'Cập nhật Service Worker & Tải lại'; }
+      if (typeof toast === 'function') toast('Phiếu vẫn đang xử lý, vui lòng thử lại sau vài giây.', 'warning');
+      return false;
+    }
+  }
+  window.__ttApplyingSwUpdate = true;
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = 'Đang tải lại...'; }
+  if (compatBtn) { compatBtn.disabled = true; compatBtn.textContent = 'Đang tải lại...'; }
   try {
     const reg = targetReg || window.__ttSwUpdateReg || (await navigator.serviceWorker?.getRegistration?.());
     if (reg) {
-      if (opts.checkUpdate) await reg.update();
-      if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      if (opts.checkUpdate) {
+        try { await reg.update(); } catch (_) {}
+      }
+      await ttWaitForSwActivation(reg);
     }
   } catch (_) {}
-  location.reload();
+  ttReloadForUpdate();
   return true;
 }
 function ttRenderCompatBlockedBanner(extraDetail) {
@@ -5149,8 +5228,8 @@ function ttShowSwUpdateBanner(reg) {
     btn.type = 'button';
     btn.id = 'tt-sw-update-apply';
     btn.textContent = 'Áp dụng & Tải lại';
-    btn.style.cssText = 'background:#eff6ff;color:#1e3a8a;border:none;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:12px;';
-    btn.onclick = () => ttTryApplyUpdateReload(window.__ttSwUpdateReg || reg, { checkUpdate: false });
+    btn.style.cssText = 'background:#eff6ff;color:#1e3a8a;border:none;border-radius:6px;padding:7px 12px;min-height:32px;font-weight:700;cursor:pointer;font-size:12px;touch-action:manipulation;';
+    btn.onclick = () => { void ttTryApplyUpdateReload(window.__ttSwUpdateReg || reg, { checkUpdate: false }); };
     actions.append(dismissBtn, btn);
     banner.append(msg, actions);
     ttSyncSwUpdateBannerPosition(banner);
@@ -15366,6 +15445,7 @@ if ('serviceWorker' in navigator) {
   const __ttHadControllerAtLoad = !!navigator.serviceWorker.controller;
   try {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (window.__ttApplyingSwUpdate) return;
       if (__ttHadControllerAtLoad && !window.__TT_COMPAT_BLOCKED) {
         ttShowSwUpdateBanner(null);
       } else if (window.__TT_COMPAT_BLOCKED) {
