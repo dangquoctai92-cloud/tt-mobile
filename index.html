@@ -4812,7 +4812,7 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
     <div class="modal-header">
       <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
         <i data-lucide="scan-barcode" style="width:20px;height:20px;color:var(--accent)"></i>
-        <span>Quét mã vạch IMEI</span>
+        <span>Quét mã vạch & QR</span>
       </div>
       <button type="button" class="modal-close" onclick="closeBarcodeModal()"><i data-lucide="x" style="width:16px;height:16px"></i></button>
     </div>
@@ -4877,10 +4877,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0835"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0845"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0835';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0845';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -14949,26 +14949,27 @@ function ttGetBarcodeWorker(){
         try{importScripts('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');}
         catch(e){loadErr=e;}
       }
+      function fmtName(out){
+        try{
+          const code=out&&typeof out.getBarcodeFormat==='function'?out.getBarcodeFormat():null;
+          return code!=null&&ZXing&&ZXing.BarcodeFormat&&ZXing.BarcodeFormat[code]?String(ZXing.BarcodeFormat[code]):'';
+        }catch(_){return '';}
+      }
       function getReader(deep){
         if(deep&&deepReader)return deepReader;
         if(!deep&&fastReader)return fastReader;
         if(typeof ZXing==='undefined'||!ZXing.MultiFormatReader)return null;
-        const hints=new Map();
-        hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,deep?[
-          ZXing.BarcodeFormat.CODE_128,
-          ZXing.BarcodeFormat.CODE_39,
-          ZXing.BarcodeFormat.CODE_93,
-          ZXing.BarcodeFormat.EAN_13,
-          ZXing.BarcodeFormat.EAN_8,
-          ZXing.BarcodeFormat.ITF,
-          ZXing.BarcodeFormat.QR_CODE,
-          ZXing.BarcodeFormat.DATA_MATRIX
+        const F=ZXing.BarcodeFormat;
+        const fmts=deep?[
+          F.CODE_128,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,
+          F.CODE_39,F.CODE_93,F.CODABAR,F.ITF,
+          F.QR_CODE,F.DATA_MATRIX,F.AZTEC,F.PDF_417,F.RSS_14,F.RSS_EXPANDED
         ]:[
-          ZXing.BarcodeFormat.CODE_128,
-          ZXing.BarcodeFormat.CODE_39,
-          ZXing.BarcodeFormat.QR_CODE,
-          ZXing.BarcodeFormat.DATA_MATRIX
-        ]);
+          F.CODE_128,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,
+          F.CODE_39,F.QR_CODE,F.DATA_MATRIX
+        ];
+        const hints=new Map();
+        hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,fmts.filter(v=>v!==undefined));
         if(deep)hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
         const r=new ZXing.MultiFormatReader();
         r.setHints(hints);
@@ -14982,32 +14983,48 @@ function ttGetBarcodeWorker(){
             const bmp=new ZXing.BinaryBitmap(new Bin(src));
             const out=r.decodeWithState?r.decodeWithState(bmp):r.decode(bmp);
             const txt=out&&typeof out.getText==='function'?out.getText():'';
-            if(txt)return txt;
+            if(txt)return {text:txt,format:fmtName(out)};
           }catch(_){}
           finally{try{r.reset&&r.reset();}catch(_){}}
         }
-        return '';
+        return null;
+      }
+      function rotateLum90(lum,w,h){
+        const out=new Uint8ClampedArray(w*h);
+        for(let y=0;y<h;y++){
+          const row=y*w,dx=h-1-y;
+          for(let x=0;x<w;x++){
+            out[x*h+dx]=lum[row+x];
+          }
+        }
+        return out;
       }
       self.onmessage=function(ev){
         const d=ev&&ev.data;
-        if(!d||!d.lum||!d.w||!d.h){self.postMessage({id:d&&d.id,text:''});return;}
-        const deep=!!d.deep;
+        if(!d||!d.lum||!d.w||!d.h){self.postMessage({id:d&&d.id,text:'',format:''});return;}
+        const deep=!!d.deep,rot=!!d.rot;
         const r=getReader(deep);
-        if(!r){self.postMessage({id:d.id,text:'',noReader:true,err:loadErr?String(loadErr):'NO_ZXING'});return;}
+        if(!r){self.postMessage({id:d.id,text:'',format:'',noReader:true,err:loadErr?String(loadErr):'NO_ZXING'});return;}
         const lum=new Uint8ClampedArray(d.lum);
         const w=d.w,h=d.h;
         const bins=deep?[ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]:[ZXing.HybridBinarizer];
-        let text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,h),bins);
-        if(!text&&!deep){
-          text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,h),[ZXing.GlobalHistogramBinarizer]);
+        const baseSrc=new ZXing.RGBLuminanceSource(lum,w,h);
+        let hit=tryDecodeSource(r,baseSrc,bins);
+        if(!hit&&!deep){
+          hit=tryDecodeSource(r,baseSrc,[ZXing.GlobalHistogramBinarizer]);
         }
-        if(!text&&deep&&h>=120){
-          const cTop=Math.round(h*0.24),cH=Math.max(40,Math.round(h*0.52));
+        if(!hit&&(rot||deep)){
           try{
-            text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,cH,w,h,0,cTop),bins);
+            const rLum=rotateLum90(lum,w,h);
+            hit=tryDecodeSource(r,new ZXing.RGBLuminanceSource(rLum,h,w),[ZXing.HybridBinarizer]);
           }catch(_){}
         }
-        self.postMessage({id:d.id,text:text||''});
+        if(!hit&&deep){
+          try{
+            hit=tryDecodeSource(r,baseSrc.invert(),[ZXing.HybridBinarizer]);
+          }catch(_){}
+        }
+        self.postMessage({id:d.id,text:hit?hit.text:'',format:hit?hit.format:''});
       };
     `;
     const blob=new Blob([workerSrc],{type:'application/javascript'});
@@ -15018,11 +15035,11 @@ function ttGetBarcodeWorker(){
       if(!d)return;
       if(d.noReader)_barcodeWorkerFailed=true;
       const resolve=_barcodeWorkerWaiters.get(d.id);
-      if(resolve){_barcodeWorkerWaiters.delete(d.id);resolve(d.text||'');}
+      if(resolve){_barcodeWorkerWaiters.delete(d.id);resolve(d.text?{text:d.text,format:d.format||''}:null);}
     };
     w.onerror=()=>{
       _barcodeWorkerFailed=true;
-      for(const resolve of _barcodeWorkerWaiters.values())resolve('');
+      for(const resolve of _barcodeWorkerWaiters.values())resolve(null);
       _barcodeWorkerWaiters.clear();
       try{w.terminate();}catch(_){}
       _barcodeWorker=null;
@@ -15034,18 +15051,19 @@ function ttGetBarcodeWorker(){
     return null;
   }
 }
-function ttDecodeInWorker(source,srcW,srcH,widePass){
+function ttDecodeInWorker(source,srcW,srcH,mode){
   const worker=ttGetBarcodeWorker();
   if(!worker)return Promise.resolve(null);
   if(!_barcodeWorkCanvas){
     _barcodeWorkCanvas=document.createElement('canvas');
     _barcodeWorkCtx=_barcodeWorkCanvas.getContext('2d',{willReadFrequently:true});
   }
-  const deep=!!widePass;
+  const deep=(mode===true||mode==='deep');
+  const rot=(mode==='rot');
   const sx=0;
-  const sy=deep?0:Math.round(srcH*0.18);
+  const sy=(deep||rot)?0:Math.round(srcH*0.18);
   const sw=srcW;
-  const sh=deep?srcH:Math.max(16,Math.round(srcH*0.64));
+  const sh=(deep||rot)?srcH:Math.max(16,Math.round(srcH*0.64));
   const maxDim=deep?920:880;
   const scale=Math.min(1,maxDim/Math.max(sw,sh));
   const dw=Math.max(16,Math.round(sw*scale));
@@ -15063,41 +15081,46 @@ function ttDecodeInWorker(source,srcW,srcH,widePass){
     const t=setTimeout(()=>{
       if(_barcodeWorkerWaiters.delete(id))resolve(null);
     },1200);
-    _barcodeWorkerWaiters.set(id,txt=>{
+    _barcodeWorkerWaiters.set(id,res=>{
       clearTimeout(t);
-      resolve(txt?ttExtractImeiCandidate(txt):null);
+      resolve(res&&res.text?ttExtractImeiCandidate(res.text,res.format):null);
     });
-    try{worker.postMessage({id,w:dw,h:dh,deep,lum:lum.buffer},[lum.buffer]);}
+    try{worker.postMessage({id,w:dw,h:dh,deep,rot,lum:lum.buffer},[lum.buffer]);}
     catch(_){clearTimeout(t);_barcodeWorkerWaiters.delete(id);resolve(null);}
   });
 }
 function ttBuildZxingReader(){
   if(typeof ZXing==='undefined'||!ZXing.MultiFormatReader)return null;
   if(_barcodeZxingReader)return _barcodeZxingReader;
+  const F=ZXing.BarcodeFormat;
   const hints=new Map();
   hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[
-    ZXing.BarcodeFormat.CODE_128,
-    ZXing.BarcodeFormat.CODE_39,
-    ZXing.BarcodeFormat.CODE_93,
-    ZXing.BarcodeFormat.EAN_13,
-    ZXing.BarcodeFormat.EAN_8,
-    ZXing.BarcodeFormat.ITF,
-    ZXing.BarcodeFormat.QR_CODE,
-    ZXing.BarcodeFormat.DATA_MATRIX
-  ]);
+    F.CODE_128,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,
+    F.CODE_39,F.CODE_93,F.CODABAR,F.ITF,
+    F.QR_CODE,F.DATA_MATRIX,F.AZTEC,F.PDF_417,F.RSS_14,F.RSS_EXPANDED
+  ].filter(v=>v!==undefined));
   hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
   const reader=new ZXing.MultiFormatReader();
   reader.setHints(hints);
   _barcodeZxingReader=reader;
   return reader;
 }
+let _barcodeNativeFormatsReady=false;
 function ttGetNativeBarcodeDetector(){
   if(_barcodeNativeDetector)return _barcodeNativeDetector;
   if(typeof window==='undefined'||typeof window.BarcodeDetector!=='function')return null;
+  const wanted=['code_128','ean_13','ean_8','upc_a','upc_e','code_39','code_93','codabar','itf','qr_code','data_matrix','aztec','pdf417'];
+  if(!_barcodeNativeFormatsReady&&typeof window.BarcodeDetector.getSupportedFormats==='function'){
+    _barcodeNativeFormatsReady=true;
+    window.BarcodeDetector.getSupportedFormats().then(sup=>{
+      if(Array.isArray(sup)&&sup.length){
+        const matched=wanted.filter(f=>sup.includes(f));
+        _barcodeNativeDetector=new window.BarcodeDetector({formats:matched.length?matched:sup});
+      }
+    }).catch(()=>{});
+  }
   try{
-    _barcodeNativeDetector=new window.BarcodeDetector({
-      formats:['code_128','code_39','code_93','ean_13','ean_8','itf','qr_code','data_matrix']
-    });
+    _barcodeNativeDetector=new window.BarcodeDetector({formats:wanted});
     return _barcodeNativeDetector;
   }catch(_){
     try{_barcodeNativeDetector=new window.BarcodeDetector();return _barcodeNativeDetector;}
@@ -15105,64 +15128,76 @@ function ttGetNativeBarcodeDetector(){
   }
 }
 function ttDecodeCanvasWithZxing(canvas,reader){
-  if(!reader||!canvas||!canvas.width||!canvas.height)return '';
+  if(!reader||!canvas||!canvas.width||!canvas.height)return null;
   const source=new ZXing.HTMLCanvasElementLuminanceSource(canvas);
-  for(const Binarizer of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){
-    if(!Binarizer)continue;
-    try{
-      const bitmap=new ZXing.BinaryBitmap(new Binarizer(source));
-      const res=reader.decodeWithState?reader.decodeWithState(bitmap):reader.decode(bitmap);
-      const txt=res&&typeof res.getText==='function'?res.getText():'';
-      if(txt)return txt;
-    }catch(_){
-    }finally{
-      try{reader.reset&&reader.reset();}catch(_){}
+  for(const src of [source,source.invert()]){
+    for(const Binarizer of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){
+      if(!Binarizer)continue;
+      try{
+        const bitmap=new ZXing.BinaryBitmap(new Binarizer(src));
+        const res=reader.decodeWithState?reader.decodeWithState(bitmap):reader.decode(bitmap);
+        const txt=res&&typeof res.getText==='function'?res.getText():'';
+        if(txt){
+          const code=res&&typeof res.getBarcodeFormat==='function'?res.getBarcodeFormat():null;
+          const format=(code!=null&&ZXing.BarcodeFormat&&ZXing.BarcodeFormat[code])?String(ZXing.BarcodeFormat[code]):'';
+          return {text:txt,format};
+        }
+      }catch(_){
+      }finally{
+        try{reader.reset&&reader.reset();}catch(_){}
+      }
     }
-  }
-  return '';
-}
-function ttExtractImeiCandidate(rawText){
-  if(typeof rawText!=='string')return null;
-  const trimmed=rawText.trim();
-  if(!trimmed)return null;
-  const cleanedPrefix=trimmed.replace(/^(?:IMEI\s*\d?\s*[:#-]?\s*|\(S\)\s*|S(?:ERIAL)?\s*[:#-]?\s*)/i,'').trim();
-  const compactDigits=cleanedPrefix.replace(/[\s-]/g,'');
-  if(/^\d{15}$/.test(compactDigits)&&isValidImei(compactDigits)){
-    return {kind:'imei',value:compactDigits};
-  }
-  // Search sliding 15-digit runs inside longer payloads (e.g. GS1 / *#06# combined text)
-  const digitRuns=trimmed.match(/\d[\d\s-]{13,22}\d/g)||[];
-  for(const run of digitRuns){
-    const d=run.replace(/[\s-]/g,'');
-    if(d.length>=28)return {kind:'eid',value:d};
-    if(d.length===15&&isValidImei(d))return {kind:'imei',value:d};
-    for(let i=0;i<=d.length-15;i++){
-      const sub=d.slice(i,i+15);
-      if(isValidImei(sub))return {kind:'imei',value:sub};
-    }
-  }
-  const pureDigits=trimmed.replace(/\D/g,'');
-  if(pureDigits.length>=28)return {kind:'eid',value:pureDigits};
-  const upperSerial=cleanedPrefix.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
-  if(/^[A-Z0-9]{8,14}$/.test(upperSerial)&&/[A-Z]/.test(upperSerial)&&/\d/.test(upperSerial)){
-    return {kind:'serial',value:upperSerial};
-  }
-  if(/^[A-Za-z0-9-]{6,24}$/.test(cleanedPrefix)){
-    return {kind:'other',value:cleanedPrefix};
   }
   return null;
 }
-function ttPickBestBarcodeCandidate(rawTexts){
-  let bestSerial=null,bestEid=null,bestOther=null;
-  for(const raw of rawTexts){
-    const c=ttExtractImeiCandidate(raw);
+function ttExtractImeiCandidate(rawText,formatHint=''){
+  if(typeof rawText!=='string')return null;
+  const trimmed=rawText.trim();
+  if(!trimmed)return null;
+  const fmt=String(formatHint||'').toUpperCase();
+  const is2d=fmt==='QR_CODE'||fmt==='DATA_MATRIX'||fmt==='AZTEC'||fmt==='PDF_417';
+  const cleanedPrefix=trimmed.replace(/^(?:IMEI\s*\d?\s*[:#-]?\s*|\(S\)\s*|S(?:ERIAL)?\s*[:#-]?\s*)/i,'').trim();
+  const compactDigits=cleanedPrefix.replace(/[\s-]/g,'');
+  if(/^\d{15}$/.test(compactDigits)&&isValidImei(compactDigits)){
+    return {kind:'imei',value:compactDigits,format:fmt||'CODE_128'};
+  }
+  // Search sliding 15-digit IMEI runs inside longer payloads (e.g. GS1 / *#06# combined text)
+  const digitRuns=trimmed.match(/\d[\d\s-]{13,22}\d/g)||[];
+  for(const run of digitRuns){
+    const d=run.replace(/[\s-]/g,'');
+    if(d.length===15&&isValidImei(d))return {kind:'imei',value:d,format:fmt};
+    for(let i=0;i<=d.length-15;i++){
+      const sub=d.slice(i,i+15);
+      if(isValidImei(sub))return {kind:'imei',value:sub,format:fmt};
+    }
+  }
+  const pureDigits=trimmed.replace(/\D/g,'');
+  // True GS1 eSIM EID is specifically a 32-digit 89... number
+  if(/^89\d{30}$/.test(pureDigits))return {kind:'eid',value:pureDigits,format:fmt};
+  const upperSerial=cleanedPrefix.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+  if(!is2d&&/^[A-Z0-9]{8,14}$/.test(upperSerial)&&/[A-Z]/.test(upperSerial)&&/\d/.test(upperSerial)){
+    return {kind:'serial',value:upperSerial,format:fmt};
+  }
+  // Universal accept for all retail barcodes (EAN-13/8, UPC-A/E, Code 128/39/93, ITF, Codabar) and any QR/2D payload
+  const minLen=is2d?1:4;
+  if(trimmed.length>=minLen){
+    return {kind:'code',value:cleanedPrefix||trimmed,format:fmt};
+  }
+  return null;
+}
+function ttPickBestBarcodeCandidate(items){
+  let bestSerial=null,bestCode=null,bestEid=null;
+  for(const item of items){
+    const raw=typeof item==='string'?item:item?.text;
+    const fmt=typeof item==='string'?'':(item?.format||'');
+    const c=ttExtractImeiCandidate(raw,fmt);
     if(!c)continue;
     if(c.kind==='imei')return c;
     if(c.kind==='serial'&&!bestSerial)bestSerial=c;
+    else if(c.kind==='code'&&!bestCode)bestCode=c;
     else if(c.kind==='eid'&&!bestEid)bestEid=c;
-    else if(c.kind==='other'&&!bestOther)bestOther=c;
   }
-  return bestSerial||bestOther||bestEid||null;
+  return bestSerial||bestCode||bestEid||null;
 }
 async function ttDecodeImageSourceLocal(source,srcW,srcH,opts={}){
   if(!source||!srcW||!srcH)return null;
@@ -15173,7 +15208,9 @@ async function ttDecodeImageSourceLocal(source,srcW,srcH,opts={}){
       const found=await detector.detect(source);
       if(Array.isArray(found)){
         for(const item of found){
-          if(item&&typeof item.rawValue==='string'&&item.rawValue.trim())collected.push(item.rawValue.trim());
+          if(item&&typeof item.rawValue==='string'&&item.rawValue.trim()){
+            collected.push({text:item.rawValue.trim(),format:String(item.format||'').toUpperCase()});
+          }
         }
         const direct=ttPickBestBarcodeCandidate(collected);
         if(direct&&direct.kind==='imei')return direct;
@@ -15185,7 +15222,7 @@ async function ttDecodeImageSourceLocal(source,srcW,srcH,opts={}){
     const canvas=document.createElement('canvas');
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     const scanCrop=(sx,sy,sw,sh,maxDim=960,rotateDeg=0,contrast=false)=>{
-      if(sw<8||sh<8)return '';
+      if(sw<8||sh<8)return null;
       const scale=Math.min(1.6,maxDim/Math.max(sw,sh));
       const dw=Math.max(16,Math.round(sw*scale));
       const dh=Math.max(16,Math.round(sh*scale));
@@ -15222,10 +15259,10 @@ async function ttDecodeImageSourceLocal(source,srcW,srcH,opts={}){
           ? [[0,0,srcW,srcH,760,0,false]]
           : [[0,srcH*0.14,srcW,srcH*0.72,720,0,false]]);
     for(const args of regions){
-      const raw=scanCrop(...args);
-      if(raw){
-        collected.push(raw);
-        const c=ttExtractImeiCandidate(raw);
+      const hit=scanCrop(...args);
+      if(hit&&hit.text){
+        collected.push(hit);
+        const c=ttExtractImeiCandidate(hit.text,hit.format);
         if(c&&c.kind==='imei')return c;
       }
     }
@@ -15410,18 +15447,22 @@ function _startBarcodeScanLoop(video, runId) {
           try {
             const found = await detector.detect(video);
             if (Array.isArray(found) && found.length) {
-              candidate = ttPickBestBarcodeCandidate(found.map(f => String(f?.rawValue || '').trim()).filter(Boolean));
+              candidate = ttPickBestBarcodeCandidate(
+                found.filter(f => f && typeof f.rawValue === 'string' && f.rawValue.trim())
+                     .map(f => ({ text: f.rawValue.trim(), format: String(f.format || '').toUpperCase() }))
+              );
             }
           } catch (_) {}
         }
         if (!candidate) {
           const worker = ttGetBarcodeWorker();
+          const mode = (tick % 3 === 2) ? 'deep' : ((tick % 3 === 1) ? 'rot' : 'fast');
           if (worker && !_barcodeWorkerFailed) {
             usedWorker = true;
-            candidate = await ttDecodeInWorker(video, video.videoWidth, video.videoHeight, (tick % 3 === 2));
+            candidate = await ttDecodeInWorker(video, video.videoWidth, video.videoHeight, mode);
           } else {
             candidate = await ttDecodeImageSourceLocal(video, video.videoWidth, video.videoHeight, {
-              widePass: (tick % 3 === 2)
+              widePass: (mode !== 'fast')
             });
           }
         }
@@ -15448,20 +15489,22 @@ function handleBarcodeResult(text, opts = {}) {
   if (!candidate) return false;
   if (candidate.kind === 'eid') return false;
   const targetInput = c.element;
-  const isImeiTarget = c.targetId === 'f-imei' || c.targetId === 'fs-imei' || c.targetId.includes('imei') || c.targetId.includes('search-input');
-  if (isImeiTarget && candidate.kind === 'other') return false;
-  if (candidate.kind === 'serial' && !opts.fromPhoto) {
+  if(!targetInput)return false;
+  const fmt = String(candidate.format || '').toUpperCase();
+  const isChecksumFree1D = fmt === 'CODE_39' || fmt === 'CODABAR' || fmt === 'ITF';
+  if ((candidate.kind === 'serial' || isChecksumFree1D) && !opts.fromPhoto) {
     if (_barcodeLastSerialCandidate !== candidate.value) {
       _barcodeLastSerialCandidate = candidate.value;
       return false;
     }
   }
-  if(!targetInput)return false;
   const value = candidate.value;
   targetInput.value=value;
   targetInput.dispatchEvent(new Event('input',{bubbles:true}));
   if(navigator.vibrate)navigator.vibrate(100);
-  const label = candidate.kind === 'serial' ? 'Serial' : 'IMEI';
+  const label = candidate.kind === 'imei'
+    ? 'IMEI'
+    : (candidate.kind === 'serial' ? 'Serial' : (fmt ? fmt.replace('_', '-') : 'mã'));
   toast(`Đã quét ${label}: ${value}`,'success');
   const isSearch = c.targetId.includes('search-input');
   closeBarcodeModal();
