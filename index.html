@@ -979,8 +979,8 @@ body.pre-auth #app { display: none !important; }
 
 /* ══════ BARCODE SCANNER ANIMATION ══════ */
 @keyframes scan-line-anim {
-  0%, 100% { top: 10%; }
-  50% { top: 85%; }
+  0%, 100% { transform: translate3d(0, 0%, 0); }
+  50% { transform: translate3d(0, 96%, 0); }
 }
 
 /* ══════ BOTTOM NAV (mobile only) ══════ */
@@ -4820,11 +4820,14 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
       <video id="barcode-video" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: cover; transform: translateZ(0); -webkit-transform: translateZ(0);"></video>
       <!-- Large open scan region overlay -->
       <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; padding: 12px;">
-        <div id="barcode-guide-box" style="width:min(94%, 440px); height:min(64%, 250px); border:2px solid rgba(59,140,237,0.9); border-radius:16px; position:relative; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);">
-          <div id="barcode-scan-line" style="position:absolute; left:12px; right:12px; height:2px; background:linear-gradient(90deg, transparent, #ef4444, #ef4444, transparent); top:50%; box-shadow: 0 0 8px 2px rgba(239,68,68,0.45);"></div>
+        <div id="barcode-guide-box" style="width:min(94%, 440px); height:min(64%, 250px); border:2px solid rgba(59,140,237,0.9); border-radius:16px; position:relative; overflow:hidden; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);">
+          <div id="barcode-scan-track" style="position:absolute; inset:14px 12px; pointer-events:none; overflow:hidden;">
+            <div id="barcode-scan-line" style="width:100%; height:100%; will-change:transform; animation:scan-line-anim 2s ease-in-out infinite;">
+              <div style="width:100%; height:2.5px; border-radius:2px; background:linear-gradient(90deg, transparent, #ef4444, #ff5555, #ef4444, transparent); box-shadow: 0 0 10px 2px rgba(239,68,68,0.6);"></div>
+            </div>
+          </div>
         </div>
       </div>
-      <div id="barcode-status" style="position:absolute; bottom:12px; left:12px; right:12px; text-align:center; color:rgba(255,255,255,0.95); font-size:12.5px; font-weight:600; text-shadow: 0 1px 4px rgba(0,0,0,0.9); background:rgba(0,0,0,0.45); padding:6px 10px; border-radius:8px; backdrop-filter:none;">Đưa mã vạch IMEI vào khung lớn (cách 15–20cm)...</div>
     </div>
     <input type="file" id="barcode-photo-input" accept="image/*" capture="environment" style="display:none" onchange="onBarcodePhotoPicked(this)">
     <div class="modal-footer" style="display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px;">
@@ -4878,10 +4881,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0745"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0752"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0745';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0752';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -15162,11 +15165,9 @@ function startBarcodeScan(targetId = 'f-imei') {
     ttBarcodeContext.element===document.getElementById(targetId);
   const modal = document.getElementById('barcode-modal');
   ttOpenDialog(modal);
-  const statusEl = document.getElementById('barcode-status');
   const torchBtn = document.getElementById('barcode-torch-btn');
   if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.classList.remove('btn-yellow'); }
   _barcodeTorchOn = false;
-  statusEl.textContent = 'Đang khởi động camera...';
 
   const video = document.getElementById('barcode-video');
   const openCamera = () => {
@@ -15200,16 +15201,14 @@ function startBarcodeScan(targetId = 'f-imei') {
     try { await video.play(); } catch (_) {}
     await ttEnsureCameraReady(video);
     if (!alive()) return;
-    statusEl.textContent = 'Đưa mã vạch IMEI vào khung lớn (cách 15–20cm)...';
 
     if (typeof ZXing !== 'undefined' || ttGetNativeBarcodeDetector() || ttGetBarcodeWorker()) {
       _startBarcodeScanLoop(video, runId);
     } else {
-      statusEl.textContent = 'Không tải được bộ quét trực tiếp — bấm "Chụp ảnh nét" bên dưới để quét.';
+      toast('Bộ quét trực tiếp chưa sẵn sàng — bạn có thể bấm "Chụp ảnh nét".', 'warning');
     }
   }).catch(err => {
     console.error('Không mở được camera:', err);
-    statusEl.textContent = 'Không mở được camera trực tiếp — bấm "Chụp ảnh nét" bên dưới.';
     toast('Không truy cập được camera trực tiếp. Bạn có thể bấm "Chụp ảnh nét".', 'warning');
   });
 
@@ -15234,8 +15233,6 @@ function pickBarcodePhoto(){
 async function onBarcodePhotoPicked(input){
   const file=input&&input.files&&input.files[0];
   if(!file)return;
-  const statusEl=document.getElementById('barcode-status');
-  if(statusEl)statusEl.textContent='⏳ Đang phân tích ảnh mã vạch IMEI…';
   try{
     const dataUrl=await new Promise((resolve,reject)=>{
       const reader=new FileReader();
@@ -15254,14 +15251,11 @@ async function onBarcodePhotoPicked(input){
     if(candidate&&handleBarcodeResult(candidate.value,{fromPhoto:true,candidate})){
       return;
     }
-    if(statusEl){
-      statusEl.textContent=candidate&&candidate.kind==='eid'
-        ? 'Ảnh chỉ thấy mã EID — hãy chụp rõ phần mã vạch IMEI (15 số).'
-        : 'Không thấy rõ mã vạch trong ảnh. Hãy chụp gần, sáng và không bị lóa.';
-    }
-    toast('Chưa đọc được IMEI từ ảnh; thử chụp gần & rõ nét hơn.','warning');
+    toast(candidate&&candidate.kind==='eid'
+      ? 'Ảnh chỉ thấy mã EID — hãy chụp rõ phần mã vạch IMEI (15 số).'
+      : 'Chưa đọc được mã vạch từ ảnh; thử chụp gần & rõ nét hơn.','warning');
   }catch(_){
-    if(statusEl)statusEl.textContent='Không đọc được tệp ảnh vừa chọn.';
+    toast('Không đọc được tệp ảnh vừa chọn.','warning');
   }finally{
     if(input)input.value='';
   }
@@ -15319,18 +15313,13 @@ function handleBarcodeResult(text, opts = {}) {
      c.element!==document.getElementById(c.targetId))return false;
   const candidate = opts.candidate || ttExtractImeiCandidate(text);
   if (!candidate) return false;
-  const statusEl = document.getElementById('barcode-status');
-  if (candidate.kind === 'eid') {
-    if (statusEl) statusEl.textContent = 'Đang quét trúng mã EID — dịch khung sang mã vạch IMEI (15 số)';
-    return false;
-  }
+  if (candidate.kind === 'eid') return false;
   const targetInput = c.element;
   const isImeiTarget = c.targetId === 'f-imei' || c.targetId === 'fs-imei' || c.targetId.includes('imei') || c.targetId.includes('search-input');
   if (isImeiTarget && candidate.kind === 'other') return false;
   if (candidate.kind === 'serial' && !opts.fromPhoto) {
     if (_barcodeLastSerialCandidate !== candidate.value) {
       _barcodeLastSerialCandidate = candidate.value;
-      if (statusEl) statusEl.textContent = 'Thấy Serial ' + candidate.value + ' — giữ yên thêm 1 nhịp…';
       return false;
     }
   }
