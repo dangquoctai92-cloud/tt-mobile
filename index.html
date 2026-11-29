@@ -15,7 +15,7 @@
 <title>T&T Mobile – Quản Lý Sửa Chữa Điện Thoại</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';document.head.appendChild(s);"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <link rel="stylesheet" type="text/css" href="https://npmcdn.com/flatpickr/dist/themes/dark.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -4790,14 +4790,23 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
       <video id="barcode-video" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: cover;"></video>
       <!-- Scan region overlay -->
       <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;">
-        <div style="width:260px; height:160px; border:2px solid rgba(59,140,237,0.7); border-radius:12px; position:relative; box-shadow: 0 0 0 9999px rgba(0,0,0,0.4);">
+        <div style="width:min(86%, 320px); height:120px; border:2px solid rgba(59,140,237,0.85); border-radius:12px; position:relative; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45);">
           <div id="barcode-scan-line" style="position:absolute; left:8px; right:8px; height:2px; background:linear-gradient(90deg, transparent, #ef4444, #ef4444, transparent); top:50%; box-shadow: 0 0 8px 2px rgba(239,68,68,0.5); animation: scan-line-anim 2s ease-in-out infinite;"></div>
         </div>
       </div>
-      <div id="barcode-status" style="position:absolute; bottom:12px; left:0; right:0; text-align:center; color:rgba(255,255,255,0.8); font-size:12px; font-weight:600; text-shadow: 0 1px 4px rgba(0,0,0,0.7);">Đưa mã vạch vào khung để quét...</div>
+      <div id="barcode-status" style="position:absolute; bottom:10px; left:12px; right:12px; text-align:center; color:rgba(255,255,255,0.92); font-size:12px; font-weight:600; text-shadow: 0 1px 4px rgba(0,0,0,0.85);">Đưa ngang mã vạch IMEI vào giữa khung (cách 15–20cm)...</div>
     </div>
-    <div class="modal-footer" style="display: flex; justify-content: center; align-items: center; padding: 12px 16px;">
-      <button class="btn btn-secondary" onclick="closeBarcodeModal()" style="padding: 10px 24px; border-radius: 8px; display:inline-flex; align-items:center; gap:6px;">
+    <input type="file" id="barcode-photo-input" accept="image/*" capture="environment" style="display:none" onchange="onBarcodePhotoPicked(this)">
+    <div class="modal-footer" style="display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px;">
+      <button type="button" id="barcode-torch-btn" class="btn btn-ghost" onclick="toggleBarcodeTorch()" style="display:none; padding: 10px 14px; border-radius: 8px; align-items:center; gap:6px;">
+        <i data-lucide="flashlight" style="width:14px;height:14px"></i>
+        <span>Đèn flash</span>
+      </button>
+      <button type="button" class="btn btn-blue" onclick="pickBarcodePhoto()" style="padding: 10px 16px; border-radius: 8px; display:inline-flex; align-items:center; gap:6px;">
+        <i data-lucide="camera" style="width:14px;height:14px"></i>
+        <span>Chụp ảnh nét</span>
+      </button>
+      <button type="button" class="btn btn-secondary" onclick="closeBarcodeModal()" style="padding: 10px 18px; border-radius: 8px; display:inline-flex; align-items:center; gap:6px;">
         <i data-lucide="x" style="width:14px;height:14px"></i>
         <span>Đóng</span>
       </button>
@@ -4839,10 +4848,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261128-pwa-2000"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0720"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261128-pwa-2000';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0720';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -14777,9 +14786,180 @@ function baoKetQuaTimImei(imei) {
   }, 150);
 }
 
-let ttBarcodeRun=0,ttBarcodeContext=null;
+let ttBarcodeRun=0,ttBarcodeContext=null,_barcodeScanLoopActive=false,_barcodeScanTimer=null,_barcodeTorchOn=false,_barcodeZxingReader=null,_barcodeNativeDetector=null,_barcodeLastSerialCandidate='';
+function ttBuildZxingReader(){
+  if(typeof ZXing==='undefined'||!ZXing.MultiFormatReader)return null;
+  if(_barcodeZxingReader)return _barcodeZxingReader;
+  const hints=new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[
+    ZXing.BarcodeFormat.CODE_128,
+    ZXing.BarcodeFormat.CODE_39,
+    ZXing.BarcodeFormat.CODE_93,
+    ZXing.BarcodeFormat.EAN_13,
+    ZXing.BarcodeFormat.EAN_8,
+    ZXing.BarcodeFormat.ITF,
+    ZXing.BarcodeFormat.QR_CODE,
+    ZXing.BarcodeFormat.DATA_MATRIX
+  ]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+  const reader=new ZXing.MultiFormatReader();
+  reader.setHints(hints);
+  _barcodeZxingReader=reader;
+  return reader;
+}
+function ttGetNativeBarcodeDetector(){
+  if(_barcodeNativeDetector)return _barcodeNativeDetector;
+  if(typeof window==='undefined'||typeof window.BarcodeDetector!=='function')return null;
+  try{
+    _barcodeNativeDetector=new window.BarcodeDetector({
+      formats:['code_128','code_39','code_93','ean_13','ean_8','itf','qr_code','data_matrix']
+    });
+    return _barcodeNativeDetector;
+  }catch(_){
+    try{_barcodeNativeDetector=new window.BarcodeDetector();return _barcodeNativeDetector;}
+    catch(__){return null;}
+  }
+}
+function ttDecodeCanvasWithZxing(canvas,reader){
+  if(!reader||!canvas||!canvas.width||!canvas.height)return '';
+  const source=new ZXing.HTMLCanvasElementLuminanceSource(canvas);
+  for(const Binarizer of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){
+    if(!Binarizer)continue;
+    try{
+      const bitmap=new ZXing.BinaryBitmap(new Binarizer(source));
+      const res=reader.decodeWithState?reader.decodeWithState(bitmap):reader.decode(bitmap);
+      const txt=res&&typeof res.getText==='function'?res.getText():'';
+      if(txt)return txt;
+    }catch(_){
+    }finally{
+      try{reader.reset&&reader.reset();}catch(_){}
+    }
+  }
+  return '';
+}
+function ttExtractImeiCandidate(rawText){
+  if(typeof rawText!=='string')return null;
+  const trimmed=rawText.trim();
+  if(!trimmed)return null;
+  const cleanedPrefix=trimmed.replace(/^(?:IMEI\s*\d?\s*[:#-]?\s*|\(S\)\s*|S(?:ERIAL)?\s*[:#-]?\s*)/i,'').trim();
+  const compactDigits=cleanedPrefix.replace(/[\s-]/g,'');
+  if(/^\d{15}$/.test(compactDigits)&&isValidImei(compactDigits)){
+    return {kind:'imei',value:compactDigits};
+  }
+  // Search sliding 15-digit runs inside longer payloads (e.g. GS1 / *#06# combined text)
+  const digitRuns=trimmed.match(/\d[\d\s-]{13,22}\d/g)||[];
+  for(const run of digitRuns){
+    const d=run.replace(/[\s-]/g,'');
+    if(d.length>=28)return {kind:'eid',value:d};
+    if(d.length===15&&isValidImei(d))return {kind:'imei',value:d};
+    for(let i=0;i<=d.length-15;i++){
+      const sub=d.slice(i,i+15);
+      if(isValidImei(sub))return {kind:'imei',value:sub};
+    }
+  }
+  const pureDigits=trimmed.replace(/\D/g,'');
+  if(pureDigits.length>=28)return {kind:'eid',value:pureDigits};
+  const upperSerial=cleanedPrefix.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+  if(/^[A-Z0-9]{8,14}$/.test(upperSerial)&&/[A-Z]/.test(upperSerial)&&/\d/.test(upperSerial)){
+    return {kind:'serial',value:upperSerial};
+  }
+  if(/^[A-Za-z0-9-]{6,24}$/.test(cleanedPrefix)){
+    return {kind:'other',value:cleanedPrefix};
+  }
+  return null;
+}
+function ttPickBestBarcodeCandidate(rawTexts){
+  let bestSerial=null,bestEid=null,bestOther=null;
+  for(const raw of rawTexts){
+    const c=ttExtractImeiCandidate(raw);
+    if(!c)continue;
+    if(c.kind==='imei')return c;
+    if(c.kind==='serial'&&!bestSerial)bestSerial=c;
+    else if(c.kind==='eid'&&!bestEid)bestEid=c;
+    else if(c.kind==='other'&&!bestOther)bestOther=c;
+  }
+  return bestSerial||bestOther||bestEid||null;
+}
+async function ttDecodeImageSourceLocal(source,srcW,srcH,opts={}){
+  if(!source||!srcW||!srcH)return null;
+  const collected=[];
+  const detector=ttGetNativeBarcodeDetector();
+  if(detector){
+    try{
+      const found=await detector.detect(source);
+      if(Array.isArray(found)){
+        for(const item of found){
+          if(item&&typeof item.rawValue==='string'&&item.rawValue.trim())collected.push(item.rawValue.trim());
+        }
+        const direct=ttPickBestBarcodeCandidate(collected);
+        if(direct&&direct.kind==='imei')return direct;
+      }
+    }catch(_){}
+  }
+  const reader=ttBuildZxingReader();
+  if(reader){
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const scanCrop=(sx,sy,sw,sh,maxDim=960,rotateDeg=0,contrast=false)=>{
+      if(sw<8||sh<8)return '';
+      const scale=Math.min(1.6,maxDim/Math.max(sw,sh));
+      const dw=Math.max(16,Math.round(sw*scale));
+      const dh=Math.max(16,Math.round(sh*scale));
+      canvas.width=rotateDeg===90?dh:dw;
+      canvas.height=rotateDeg===90?dw:dh;
+      ctx.save();
+      ctx.fillStyle='#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      if(contrast)ctx.filter='grayscale(1) contrast(1.85)';
+      if(rotateDeg===90){
+        ctx.translate(canvas.width/2,canvas.height/2);
+        ctx.rotate(Math.PI/2);
+        ctx.drawImage(source,sx,sy,sw,sh,-dw/2,-dh/2,dw,dh);
+      }else{
+        ctx.drawImage(source,sx,sy,sw,sh,0,0,dw,dh);
+      }
+      ctx.restore();
+      return ttDecodeCanvasWithZxing(canvas,reader);
+    };
+    const regions=opts.thorough
+      ? [
+          [0,0,srcW,srcH,1200,0,false],
+          [srcW*0.05,srcH*0.26,srcW*0.9,srcH*0.48,1000,0,false],
+          [srcW*0.04,srcH*0.10,srcW*0.92,srcH*0.24,1000,0,false],
+          [srcW*0.04,srcH*0.26,srcW*0.92,srcH*0.24,1000,0,false],
+          [srcW*0.04,srcH*0.42,srcW*0.92,srcH*0.24,1000,0,false],
+          [srcW*0.04,srcH*0.58,srcW*0.92,srcH*0.24,1000,0,false],
+          [srcW*0.04,srcH*0.74,srcW*0.92,srcH*0.22,1000,0,false],
+          [0,0,srcW,srcH,1100,90,false],
+          [srcW*0.05,srcH*0.26,srcW*0.9,srcH*0.48,1000,0,true],
+          [0,0,srcW,srcH,1100,90,true]
+        ]
+      : (opts.widePass
+          ? [[srcW*0.03,srcH*0.18,srcW*0.94,srcH*0.64,960,0,false]]
+          : [[srcW*0.06,srcH*0.27,srcW*0.88,srcH*0.46,900,0,false]]);
+    for(const args of regions){
+      const raw=scanCrop(...args);
+      if(raw){
+        collected.push(raw);
+        const c=ttExtractImeiCandidate(raw);
+        if(c&&c.kind==='imei')return c;
+      }
+    }
+  }
+  return ttPickBestBarcodeCandidate(collected);
+}
+function ttEnsureCameraReady(video){
+  return new Promise(resolve=>{
+    if(video.readyState>=2&&video.videoWidth>0){resolve();return;}
+    const done=()=>{video.removeEventListener('loadedmetadata',done);video.removeEventListener('playing',done);resolve();};
+    video.addEventListener('loadedmetadata',done);
+    video.addEventListener('playing',done);
+    setTimeout(done,1200);
+  });
+}
 function startBarcodeScan(targetId = 'f-imei') {
   _barcodeTargetId = targetId;
+  _barcodeLastSerialCandidate = '';
   const runId=++ttBarcodeRun;
   ttBarcodeContext={runId,formSessionId,actor:AUTH.currentUser,
     targetId,element:document.getElementById(targetId)};
@@ -14790,109 +14970,178 @@ function startBarcodeScan(targetId = 'f-imei') {
   const modal = document.getElementById('barcode-modal');
   ttOpenDialog(modal);
   const statusEl = document.getElementById('barcode-status');
+  const torchBtn = document.getElementById('barcode-torch-btn');
+  if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.classList.remove('btn-yellow'); }
+  _barcodeTorchOn = false;
   statusEl.textContent = 'Đang khởi động camera...';
 
   const video = document.getElementById('barcode-video');
+  const openCamera = () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error('CAMERA_UNAVAILABLE'));
+    }
+    return navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920, min: 640 }, height: { ideal: 1080, min: 480 } },
+      audio: false
+    }).catch(() => navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }, audio: false
+    })).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+  };
 
-  navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
-  }).then(stream => {
+  openCamera().then(async stream => {
     if(!alive()){stream.getTracks().forEach(t=>t.stop());return;}
     _barcodeStream = stream;
+    const track = stream.getVideoTracks()[0];
+    if (track && typeof track.applyConstraints === 'function') {
+      try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
+    }
+    if (torchBtn && track && typeof track.getCapabilities === 'function') {
+      try {
+        const caps = track.getCapabilities();
+        if (caps && caps.torch) torchBtn.style.display = 'inline-flex';
+      } catch (_) {}
+    }
+    video.setAttribute('playsinline', '');
+    video.muted = true;
     video.srcObject = stream;
-    video.play();
-    statusEl.textContent = 'Đưa mã vạch vào khung để quét...';
+    try { await video.play(); } catch (_) {}
+    await ttEnsureCameraReady(video);
+    if (!alive()) return;
+    statusEl.textContent = 'Đưa ngang mã vạch IMEI vào giữa khung (cách 15–20cm)...';
 
-    // Initialize ZXing reader
-    if (typeof ZXing !== 'undefined') {
-      const hints = new Map();
-      const formats = [
-        ZXing.BarcodeFormat.CODE_128,
-        ZXing.BarcodeFormat.CODE_39,
-        ZXing.BarcodeFormat.EAN_13,
-        ZXing.BarcodeFormat.EAN_8,
-        ZXing.BarcodeFormat.ITF,
-        ZXing.BarcodeFormat.QR_CODE,
-        ZXing.BarcodeFormat.DATA_MATRIX,
-        ZXing.BarcodeFormat.CODE_93
-      ];
-      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
-      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      _barcodeReader = new ZXing.BrowserMultiFormatReader(hints);
-
-      _barcodeReader.decodeFromVideoElement(video)
-        .then(result => {
-          if(alive())handleBarcodeResult(result.getText());
-        })
-        .catch(() => {});
-
-      // Continuous decode loop
-      _startBarcodeScanLoop(video);
+    if (typeof ZXing !== 'undefined' || ttGetNativeBarcodeDetector()) {
+      _startBarcodeScanLoop(video, runId);
     } else {
-      statusEl.textContent = 'Lỗi: Thư viện quét mã vạch chưa tải xong. Vui lòng thử lại.';
+      statusEl.textContent = 'Không tải được bộ quét trực tiếp — bấm "Chụp ảnh nét" bên dưới để quét.';
     }
   }).catch(err => {
     console.error('Không mở được camera:', err);
-    toast('Không truy cập được camera. Vui lòng kiểm tra quyền camera.', 'error');
-    closeBarcodeModal();
+    statusEl.textContent = 'Không mở được camera trực tiếp — bấm "Chụp ảnh nét" bên dưới.';
+    toast('Không truy cập được camera trực tiếp. Bạn có thể bấm "Chụp ảnh nét".', 'warning');
   });
 
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
-
-let _barcodeScanInterval = null;
-function _startBarcodeScanLoop(video) {
-  if (_barcodeScanInterval) clearInterval(_barcodeScanInterval);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-
-  _barcodeScanInterval = setInterval(() => {
-    if (!_barcodeReader || !video || video.readyState < 2) return;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    try {
-      const luminance = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
-      const binarizer = new ZXing.HybridBinarizer(luminance);
-      const bitmap = new ZXing.BinaryBitmap(binarizer);
-      const hints = new Map();
-      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      const reader = new ZXing.MultiFormatReader();
-      reader.setHints(hints);
-      const result = reader.decode(bitmap);
-      if (result && result.getText()) {
-        handleBarcodeResult(result.getText());
-      }
-    } catch (e) {
-      // No barcode found in this frame, continue scanning
+function toggleBarcodeTorch(){
+  const track=_barcodeStream&&_barcodeStream.getVideoTracks&&_barcodeStream.getVideoTracks()[0];
+  if(!track||typeof track.applyConstraints!=='function')return;
+  const next=!_barcodeTorchOn;
+  track.applyConstraints({advanced:[{torch:next}]}).then(()=>{
+    _barcodeTorchOn=next;
+    const btn=document.getElementById('barcode-torch-btn');
+    if(btn)btn.classList.toggle('btn-yellow',next);
+  }).catch(()=>{toast('Thiết bị không hỗ trợ bật đèn flash khi quét.','info');});
+}
+function pickBarcodePhoto(){
+  const inp=document.getElementById('barcode-photo-input');
+  if(!inp)return;
+  inp.value='';
+  inp.click();
+}
+async function onBarcodePhotoPicked(input){
+  const file=input&&input.files&&input.files[0];
+  if(!file)return;
+  const statusEl=document.getElementById('barcode-status');
+  if(statusEl)statusEl.textContent='⏳ Đang phân tích ảnh mã vạch IMEI…';
+  try{
+    const dataUrl=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=ev=>resolve(ev.target.result);
+      reader.onerror=()=>reject(new Error('READ_ERR'));
+      reader.readAsDataURL(file);
+    });
+    const img=await new Promise((resolve,reject)=>{
+      const im=new Image();
+      im.onload=()=>resolve(im);
+      im.onerror=()=>reject(new Error('IMG_ERR'));
+      im.src=dataUrl;
+    });
+    const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+    const candidate=await ttDecodeImageSourceLocal(img,w,h,{thorough:true});
+    if(candidate&&handleBarcodeResult(candidate.value,{fromPhoto:true,candidate})){
+      return;
     }
-  }, 300);
+    if(statusEl){
+      statusEl.textContent=candidate&&candidate.kind==='eid'
+        ? 'Ảnh chỉ thấy mã EID — hãy chụp rõ phần mã vạch IMEI (15 số).'
+        : 'Không thấy rõ mã vạch trong ảnh. Hãy chụp gần, sáng và không bị lóa.';
+    }
+    toast('Chưa đọc được IMEI từ ảnh; thử chụp gần & rõ nét hơn.','warning');
+  }catch(_){
+    if(statusEl)statusEl.textContent='Không đọc được tệp ảnh vừa chọn.';
+  }finally{
+    if(input)input.value='';
+  }
 }
 
-function handleBarcodeResult(text) {
+let _barcodeScanInterval = null;
+function _startBarcodeScanLoop(video, runId) {
+  if (_barcodeScanTimer) { clearTimeout(_barcodeScanTimer); _barcodeScanTimer = null; }
+  _barcodeScanLoopActive = true;
+  let tick = 0;
+  const step = async () => {
+    if (!_barcodeScanLoopActive || !ttBarcodeContext || ttBarcodeContext.runId !== runId) return;
+    if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      try {
+        const candidate = await ttDecodeImageSourceLocal(video, video.videoWidth, video.videoHeight, {
+          widePass: (tick % 3 === 2)
+        });
+        tick++;
+        if (candidate && handleBarcodeResult(candidate.value, { candidate })) {
+          return;
+        }
+      } catch (_) {}
+    }
+    if (_barcodeScanLoopActive && ttBarcodeContext && ttBarcodeContext.runId === runId) {
+      _barcodeScanTimer = setTimeout(step, 180);
+    }
+  };
+  _barcodeScanTimer = setTimeout(step, 120);
+}
+
+function handleBarcodeResult(text, opts = {}) {
   const c=ttBarcodeContext;
   if(!c||c.runId!==ttBarcodeRun||c.formSessionId!==formSessionId||
      c.actor!==AUTH.currentUser||c.targetId!==_barcodeTargetId||
      c.element!==document.getElementById(c.targetId))return false;
-  if(typeof text!=='string'||!text.trim())return false;
-  const value=text.trim();
-  const targetInput=c.element;
-  if(c.targetId==='f-imei'||c.targetId.includes('imei')){
-    if(!/^\d{15}$/.test(value)||!isValidImei(value)){
-      toast('Mã quét không phải IMEI 15 chữ số hợp lệ.','warning');return false;
+  const candidate = opts.candidate || ttExtractImeiCandidate(text);
+  if (!candidate) return false;
+  const statusEl = document.getElementById('barcode-status');
+  if (candidate.kind === 'eid') {
+    if (statusEl) statusEl.textContent = 'Đang quét trúng mã EID — dịch khung sang mã vạch IMEI (15 số)';
+    return false;
+  }
+  const targetInput = c.element;
+  const isImeiTarget = c.targetId === 'f-imei' || c.targetId === 'fs-imei' || c.targetId.includes('imei') || c.targetId.includes('search-input');
+  if (isImeiTarget && candidate.kind === 'other') return false;
+  if (candidate.kind === 'serial' && !opts.fromPhoto) {
+    if (_barcodeLastSerialCandidate !== candidate.value) {
+      _barcodeLastSerialCandidate = candidate.value;
+      if (statusEl) statusEl.textContent = 'Thấy Serial ' + candidate.value + ' — giữ yên thêm 1 nhịp…';
+      return false;
     }
-  }else if(!/^[\w\s-]{1,128}$/.test(value))return false;
+  }
   if(!targetInput)return false;
+  const value = candidate.value;
   targetInput.value=value;
   targetInput.dispatchEvent(new Event('input',{bubbles:true}));
   if(navigator.vibrate)navigator.vibrate(100);
-  toast('Đã quét thành công: '+value,'success');
-  closeBarcodeModal();return true;
+  const label = candidate.kind === 'serial' ? 'Serial' : 'IMEI';
+  toast(`Đã quét ${label}: ${value}`,'success');
+  const isSearch = c.targetId.includes('search-input');
+  closeBarcodeModal();
+  if (isSearch && typeof baoKetQuaTimImei === 'function') baoKetQuaTimImei(value);
+  return true;
 }
 
 function closeBarcodeModal() {
   ttBarcodeRun++;ttBarcodeContext=null;
+  _barcodeScanLoopActive = false;
+  _barcodeLastSerialCandidate = '';
+  if (_barcodeScanTimer) {
+    clearTimeout(_barcodeScanTimer);
+    _barcodeScanTimer = null;
+  }
   if (_barcodeScanInterval) {
     clearInterval(_barcodeScanInterval);
     _barcodeScanInterval = null;
@@ -14901,6 +15150,9 @@ function closeBarcodeModal() {
     try { _barcodeReader.reset(); } catch(e) {}
     _barcodeReader = null;
   }
+  const torchBtn = document.getElementById('barcode-torch-btn');
+  if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.classList.remove('btn-yellow'); }
+  _barcodeTorchOn = false;
   if (_barcodeStream) {
     _barcodeStream.getTracks().forEach(track => track.stop());
     _barcodeStream = null;
