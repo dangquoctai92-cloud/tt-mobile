@@ -3247,9 +3247,22 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
 @media (max-width: 768px) {
   body::before { background: radial-gradient(40rem 26rem at 50% -10%, rgba(77,148,255,.11), transparent 62%); }
   .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .mobile-header, .bottom-nav, .mobile-search, .modal-overlay, #model-dropdown, #sale-model-dropdown {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .mobile-header, .bottom-nav {
+    background: rgba(15, 15, 18, 0.97) !important;
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .page.active { animation: none !important; }
+  .drive-dot { animation: none !important; }
+  * { -webkit-tap-highlight-color: transparent; }
   .btn::after { display: none; }
   .stat-card:hover { transform: none; }
-  .modal-overlay { backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
   .img-slot:hover { transform: none; }
   .modal .section-card::after { height: 2px; }
 
@@ -4848,10 +4861,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0720"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0730"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0720';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0730';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6442,8 +6455,25 @@ function ttReconcileFormStaleBanner(expectedSessionId = null) {
   document.getElementById('tt-form-stale-banner')?.remove();
   return false;
 }
+let _ttLastCanonicalSig = '';
+function ttComputeCanonicalSig(snapshot) {
+  const arr = Array.isArray(snapshot?.tickets) ? snapshot.tickets : [];
+  let parts = [String(snapshot?.nextId || 1), String(arr.length)];
+  for (let i = 0; i < arr.length; i++) {
+    const t = arr[i];
+    if (!t) continue;
+    parts.push([
+      t.id, t.local_revision, t.server_revision, t.needs_sync ? 1 : 0,
+      t.status, t.customer_name, t.phone, t.model, t.problem, t.total,
+      t.date_received, t.updated_by, t.ticket_type, t.notes_warranty,
+      t.before_images, t.after_images, t.condition_images, t.repair_images
+    ].join('\x1f'));
+  }
+  return parts.join('\x1e');
+}
 function ttSyncViewFromCanonical(snapshot) {
   if (!snapshot) return;
+  const nextSig = ttComputeCanonicalSig(snapshot);
   const demos = Array.isArray(DB.tickets) ? DB.tickets.filter(t => t && t.__demo) : [];
   DB = { tickets: [...JSON.parse(JSON.stringify(snapshot.tickets || [])), ...demos], nextId: snapshot.nextId || 1 };
   const openModal = document.getElementById('form-modal');
@@ -6486,8 +6516,12 @@ function ttSyncViewFromCanonical(snapshot) {
     }
   }
   ttReconcileFormStaleBanner();
-  if (typeof renderTable === 'function' && document.getElementById('ticket-tbody')) renderTable(DB.tickets);
-  if (typeof renderStats === 'function' && document.getElementById('page-stats')?.classList.contains('active')) renderStats();
+  const tbodyEl = document.getElementById('ticket-tbody');
+  if (nextSig !== _ttLastCanonicalSig || (tbodyEl && tbodyEl.children.length === 0)) {
+    _ttLastCanonicalSig = nextSig;
+    if (typeof renderTable === 'function' && tbodyEl) renderTable(DB.tickets);
+    if (typeof renderStats === 'function' && document.getElementById('page-stats')?.classList.contains('active')) renderStats();
+  }
 }
 loadStorage();
 if (ttHelperCompatible() && window.TTCandidateData && TTCandidateData.onHydrate) {
@@ -8708,45 +8742,52 @@ function renderTable(tickets) {
 
   if (window.TTCandidateData && TTCandidateData.isBlocked()) {
     const rec = TTCandidateData.getRecoveryStatus();
-    tbody.innerHTML = `<tr class="empty-row"><td colspan="8">
+    const nextHtml = `<tr class="empty-row"><td colspan="8">
       <div class="empty-state">
         <div class="empty-ico"><i data-lucide="shield-alert" style="width:30px;height:30px"></i></div>
         <div class="empty-title">Kho dữ liệu đang bị khóa để bảo vệ bản gốc</div>
         <div class="empty-sub">Mã lỗi: ${escHtml(rec.code || 'CANONICAL_CORRUPT')}. Không hiển thị hoặc ghi đè bằng danh sách rỗng.</div>
       </div></td></tr>`;
-    if (window.lucide) lucide.createIcons();
+    if (tbody._ttLastHtml !== nextHtml) {
+      tbody._ttLastHtml = nextHtml;
+      tbody.innerHTML = nextHtml;
+      if (window.lucide) { try { lucide.createIcons({ nodes: [tbody] }); } catch (_) { lucide.createIcons(); } }
+    }
     syncSelectionUi();
     return;
   }
   if (!tickets.length) {
+    let nextHtml = '';
     if (DB.__loading || (window.TTCandidateData && !TTCandidateData.isReady())) {
-      tbody.innerHTML = `<tr class="empty-row"><td colspan="8">
+      nextHtml = `<tr class="empty-row"><td colspan="8">
         <div class="empty-state">
           <div class="empty-ico"><i data-lucide="loader-2" style="width:30px;height:30px"></i></div>
           <div class="empty-title">Đang nạp dữ liệu canonical...</div>
           <div class="empty-sub">Đang đồng bộ từ bộ nhớ bền vững IndexedDB, vui lòng chờ giây lát.</div>
         </div></td></tr>`;
-      if (window.lucide) lucide.createIcons();
-      syncSelectionUi();
-      return;
+    } else {
+      const loc = statusFilter !== 'all' || searchVal || timeVal !== 'all';
+      nextHtml = `<tr class="empty-row"><td colspan="8">
+        <div class="empty-state">
+          <div class="empty-ico"><i data-lucide="${loc ? 'search-x' : 'clipboard-list'}" style="width:30px;height:30px"></i></div>
+          <div class="empty-title">${loc ? 'Không tìm thấy phiếu nào' : 'Chưa có phiếu nào'}</div>
+          <div class="empty-sub">${loc
+            ? 'Thử bỏ bớt bộ lọc hoặc đổi từ khóa tìm kiếm.'
+            : 'Bấm nút bên dưới để tạo phiếu sửa chữa đầu tiên.'}</div>
+          ${loc
+            ? `<button class="btn btn-ghost" onclick="resetAllFilters()"><i data-lucide="rotate-ccw" style="width:13px;height:13px"></i> Bỏ hết bộ lọc</button>`
+            : `<button class="btn btn-blue" onclick="openChoiceModal()"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo phiếu mới</button>`}
+        </div></td></tr>`;
     }
-    const loc = statusFilter !== 'all' || searchVal || timeVal !== 'all';
-    tbody.innerHTML = `<tr class="empty-row"><td colspan="8">
-      <div class="empty-state">
-        <div class="empty-ico"><i data-lucide="${loc ? 'search-x' : 'clipboard-list'}" style="width:30px;height:30px"></i></div>
-        <div class="empty-title">${loc ? 'Không tìm thấy phiếu nào' : 'Chưa có phiếu nào'}</div>
-        <div class="empty-sub">${loc
-          ? 'Thử bỏ bớt bộ lọc hoặc đổi từ khóa tìm kiếm.'
-          : 'Bấm nút bên dưới để tạo phiếu sửa chữa đầu tiên.'}</div>
-        ${loc
-          ? `<button class="btn btn-ghost" onclick="resetAllFilters()"><i data-lucide="rotate-ccw" style="width:13px;height:13px"></i> Bỏ hết bộ lọc</button>`
-          : `<button class="btn btn-blue" onclick="openChoiceModal()"><i data-lucide="plus" style="width:14px;height:14px"></i> Tạo phiếu mới</button>`}
-      </div></td></tr>`;
-    if (window.lucide) lucide.createIcons();
+    if (tbody._ttLastHtml !== nextHtml) {
+      tbody._ttLastHtml = nextHtml;
+      tbody.innerHTML = nextHtml;
+      if (window.lucide) { try { lucide.createIcons({ nodes: [tbody] }); } catch (_) { lucide.createIcons(); } }
+    }
     syncSelectionUi();
     return;
   }
-  tbody.innerHTML = ttOrderTicketListNewest(tickets).map(raw => {
+  const nextHtml = ttOrderTicketListNewest(tickets).map(raw => {
     const t = { ...raw };
     if (!Number.isSafeInteger(Number(t.id)) || Number(t.id) <= 0) return '';
     t.id = Number(t.id);
@@ -8809,6 +8850,10 @@ function renderTable(tickets) {
       <td>${ownerLabel}</td>
     </tr>`;
   }).join('');
+  if (tbody._ttLastHtml !== nextHtml) {
+    tbody._ttLastHtml = nextHtml;
+    tbody.innerHTML = nextHtml;
+  }
   syncSelectionUi();
 }
 
@@ -8906,16 +8951,18 @@ function syncSelectionUi() {
   const btnDel = document.getElementById('btn-del');
   if (btnDel) {
     const n = selectedIds.size;
-    if (n > 0) {
-      btnDel.disabled = false;
-      btnDel.innerHTML = `<i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa (${n})`;
-    } else if (!selectedTicketId) {
-      btnDel.disabled = true;
-      btnDel.innerHTML = `<i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa`;
-    } else {
-      btnDel.innerHTML = `<i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa`;
+    const nextDisabled = (n === 0 && !selectedTicketId);
+    const nextSig = n > 0 ? ('n:' + n) : ('0:' + (nextDisabled ? '1' : '0'));
+    if (btnDel.disabled !== nextDisabled) btnDel.disabled = nextDisabled;
+    if (btnDel.dataset.ttDelSig !== nextSig) {
+      btnDel.dataset.ttDelSig = nextSig;
+      btnDel.innerHTML = n > 0
+        ? `<i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa (${n})`
+        : `<i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa`;
+      if (window.lucide) {
+        try { lucide.createIcons({ nodes: [btnDel] }); } catch (_) { lucide.createIcons(); }
+      }
     }
-    if (window.lucide) lucide.createIcons();
   }
 
   // Thanh thao tác chỉ trồi ra khi có phiếu được chọn — lúc rảnh thì ẩn đi cho gọn
@@ -9055,6 +9102,9 @@ function renderStatusChips(list) {
   const wrap = document.getElementById('status-chips');
   if (!wrap) return;
   const dem = (k) => k === 'all' ? list.length : list.filter(t => t.status === k).length;
+  const sig = statusFilter + '|' + STATUS_CHIPS.map(c => dem(c.key)).join(',');
+  if (wrap.dataset.ttChipsSig === sig && wrap.children.length === STATUS_CHIPS.length) return;
+  wrap.dataset.ttChipsSig = sig;
 
   wrap.innerHTML = STATUS_CHIPS.map(c => {
     const n = dem(c.key);
@@ -9066,7 +9116,9 @@ function renderStatusChips(list) {
               <b class="chip-num">${n}</b>
             </button>`;
   }).join('');
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) {
+    try { lucide.createIcons({ nodes: [wrap] }); } catch (_) { lucide.createIcons(); }
+  }
 }
 
 function canEditTicket(ticketId) {
@@ -10769,9 +10821,13 @@ async function refreshDriveStorageOnce() {
 
 function startDriveStorageAutoRefresh() {
   if (driveStorageInterval) clearInterval(driveStorageInterval);
-  // Refresh ngay + mỗi 15s (đủ "gần thời gian thực" mà không nặng quota)
+  // Refresh ngay + mỗi 15s chỉ khi đang mở trang Cài đặt (tránh polling nền gây giật/hao pin)
   refreshDriveStorageOnce();
-  driveStorageInterval = setInterval(refreshDriveStorageOnce, 15000);
+  driveStorageInterval = setInterval(() => {
+    if (document.visibilityState === 'visible' && document.getElementById('page-settings')?.classList.contains('active')) {
+      refreshDriveStorageOnce();
+    }
+  }, 15000);
 }
 
 // ══════ TICKET EDIT HISTORY (Admin) ══════
@@ -15207,20 +15263,28 @@ if ('serviceWorker' in navigator) {
   });
 }
   (function initVisualViewportModalFit() {
-    const sync = () => {
+    let lastVvh = 0, rafId = 0;
+    const apply = () => {
+      rafId = 0;
       try {
         const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         if (h && h >= 280) {
-          document.documentElement.style.setProperty('--tt-vvh', Math.max(280, Math.round(h - 8)) + 'px');
+          const next = Math.max(280, Math.round(h - 8));
+          if (Math.abs(next - lastVvh) >= 2) {
+            lastVvh = next;
+            document.documentElement.style.setProperty('--tt-vvh', next + 'px');
+          }
         }
       } catch (_) {}
     };
-    sync();
+    const sync = () => {
+      if (!rafId) rafId = requestAnimationFrame(apply);
+    };
+    apply();
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', sync);
-      window.visualViewport.addEventListener('scroll', sync);
+      window.visualViewport.addEventListener('resize', sync, { passive: true });
     }
-    window.addEventListener('resize', sync);
+    window.addEventListener('resize', sync, { passive: true });
     document.addEventListener('focusin', (e) => {
       const target = e && e.target;
       if (!target || !target.closest || !target.closest('#form-modal .modal-body')) return;

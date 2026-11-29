@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261129-pwa-0720';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261129-pwa-0730';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -276,41 +276,56 @@ async function readIdbState(updateCache=true){
     if(ticketsRec!==undefined){
      const validated=parseCanonical(JSON.stringify(ticketsRec.value),assets);
      await loadDraftsFromIdb();
+     const nextEpoch=Number(ticketsRec.epoch)||0;
      if(updateCache){
-      for(const [k,v] of assets)idbAssetCache.set(k,clone(v));
-      canonicalCache=clone(validated);
-      canonicalFromIdb=true;
-      canonicalEpoch=Number(ticketsRec.epoch)||0;
-      ready=true;bootstrapStatus='VALID';bootstrapError=null;
-      pruneLocalStorageImageMirrors(canonicalCache);
-      const mirror=localStorage.getItem(KEY);
-      projectionStale=!!mirror && mirror!==JSON.stringify(canonicalCache);
-      if(typeof window!=='undefined'&&window.DB){
-       const demos=Array.isArray(window.DB.tickets)?window.DB.tickets.filter(t=>t&&t.__demo):[];
-       window.DB.tickets=[...clone(canonicalCache.tickets),...demos];
-       window.DB.nextId=canonicalCache.nextId;
+      const wasReady=ready&&canonicalCache!==null;
+      const prevEpoch=canonicalEpoch;
+      const prevJson=wasReady?JSON.stringify(canonicalCache):null;
+      const nextJson=JSON.stringify(validated);
+      const changed=!wasReady||nextEpoch!==prevEpoch||nextJson!==prevJson;
+      if(changed){
+       for(const [k,v] of assets)idbAssetCache.set(k,clone(v));
+       canonicalCache=clone(validated);
+       canonicalFromIdb=true;
+       canonicalEpoch=nextEpoch;
+       ready=true;bootstrapStatus='VALID';bootstrapError=null;
+       pruneLocalStorageImageMirrors(canonicalCache);
+       const mirror=localStorage.getItem(KEY);
+       projectionStale=!!mirror && mirror!==nextJson;
+       if(typeof window!=='undefined'&&window.DB){
+        const demos=Array.isArray(window.DB.tickets)?window.DB.tickets.filter(t=>t&&t.__demo):[];
+        window.DB.tickets=[...clone(canonicalCache.tickets),...demos];
+        window.DB.nextId=canonicalCache.nextId;
+       }
+       notifyHydrate(canonicalCache,{epoch:canonicalEpoch,fromIdb:true,projectionStale});
       }
-      notifyHydrate(canonicalCache,{epoch:canonicalEpoch,fromIdb:true,projectionStale});
      }
-     settled=true;resolve({snapshot:validated,fromIdb:true,epoch:Number(ticketsRec.epoch)||0,lineageId:currentLineageId});
+     settled=true;resolve({snapshot:validated,fromIdb:true,epoch:nextEpoch,lineageId:currentLineageId});
      return;
     }
     const rawLs=localStorage.getItem(KEY);
     const validated=parseCanonical(rawLs,assets);
     await loadDraftsFromIdb();
     if(updateCache){
-     for(const [k,v] of assets)idbAssetCache.set(k,clone(v));
-     canonicalCache=clone(validated);
-     canonicalFromIdb=false;
-     canonicalEpoch=0;
-     ready=true;bootstrapStatus=rawLs===null?'EMPTY':'VALID';bootstrapError=null;
-     projectionStale=false;
-     if(typeof window!=='undefined'&&window.DB){
-      const demos=Array.isArray(window.DB.tickets)?window.DB.tickets.filter(t=>t&&t.__demo):[];
-      window.DB.tickets=[...clone(canonicalCache.tickets),...demos];
-      window.DB.nextId=canonicalCache.nextId;
+     const wasReady=ready&&canonicalCache!==null;
+     const prevEpoch=canonicalEpoch;
+     const prevJson=wasReady?JSON.stringify(canonicalCache):null;
+     const nextJson=JSON.stringify(validated);
+     const changed=!wasReady||prevEpoch!==0||canonicalFromIdb!==false||nextJson!==prevJson;
+     if(changed){
+      for(const [k,v] of assets)idbAssetCache.set(k,clone(v));
+      canonicalCache=clone(validated);
+      canonicalFromIdb=false;
+      canonicalEpoch=0;
+      ready=true;bootstrapStatus=rawLs===null?'EMPTY':'VALID';bootstrapError=null;
+      projectionStale=false;
+      if(typeof window!=='undefined'&&window.DB){
+       const demos=Array.isArray(window.DB.tickets)?window.DB.tickets.filter(t=>t&&t.__demo):[];
+       window.DB.tickets=[...clone(canonicalCache.tickets),...demos];
+       window.DB.nextId=canonicalCache.nextId;
+      }
+      notifyHydrate(canonicalCache,{epoch:0,fromIdb:false,projectionStale:false});
      }
-     notifyHydrate(canonicalCache,{epoch:0,fromIdb:false,projectionStale:false});
     }
     settled=true;resolve({snapshot:validated,fromIdb:false,epoch:0,lineageId:currentLineageId});
    }catch(e){failOnce(e)}
