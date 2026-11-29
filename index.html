@@ -4817,7 +4817,7 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
       <button type="button" class="modal-close" onclick="closeBarcodeModal()"><i data-lucide="x" style="width:16px;height:16px"></i></button>
     </div>
     <div class="modal-body" style="padding: 0; background: #000; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; min-height: 400px; border-radius: 4px;">
-      <video id="barcode-video" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: cover; transform: translateZ(0); -webkit-transform: translateZ(0);"></video>
+      <video id="barcode-video" autoplay playsinline muted onclick="ttRefocusBarcodeCamera()" style="width: 100%; height: 100%; object-fit: cover; cursor: pointer; transform: translateZ(0); -webkit-transform: translateZ(0);"></video>
       <!-- Large open scan region overlay -->
       <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; padding: 12px;">
         <div id="barcode-guide-box" style="width:min(94%, 440px); height:min(64%, 250px); border:2px solid rgba(59,140,237,0.9); border-radius:16px; position:relative; overflow:hidden; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);">
@@ -4877,10 +4877,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0820"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0835"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0820';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0835';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -14943,17 +14943,18 @@ function ttGetBarcodeWorker(){
   if(_barcodeWorkerFailed||typeof Worker==='undefined'||typeof Blob==='undefined'||typeof URL==='undefined'||!URL.createObjectURL)return null;
   try{
     const workerSrc=`
-      let reader=null,loadErr=null;
+      let fastReader=null,deepReader=null,loadErr=null;
       try{importScripts('https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js');}
       catch(_){
         try{importScripts('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');}
         catch(e){loadErr=e;}
       }
-      function ensureReader(){
-        if(reader)return reader;
+      function getReader(deep){
+        if(deep&&deepReader)return deepReader;
+        if(!deep&&fastReader)return fastReader;
         if(typeof ZXing==='undefined'||!ZXing.MultiFormatReader)return null;
         const hints=new Map();
-        hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[
+        hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,deep?[
           ZXing.BarcodeFormat.CODE_128,
           ZXing.BarcodeFormat.CODE_39,
           ZXing.BarcodeFormat.CODE_93,
@@ -14962,14 +14963,20 @@ function ttGetBarcodeWorker(){
           ZXing.BarcodeFormat.ITF,
           ZXing.BarcodeFormat.QR_CODE,
           ZXing.BarcodeFormat.DATA_MATRIX
+        ]:[
+          ZXing.BarcodeFormat.CODE_128,
+          ZXing.BarcodeFormat.CODE_39,
+          ZXing.BarcodeFormat.QR_CODE,
+          ZXing.BarcodeFormat.DATA_MATRIX
         ]);
-        hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-        reader=new ZXing.MultiFormatReader();
-        reader.setHints(hints);
-        return reader;
+        if(deep)hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+        const r=new ZXing.MultiFormatReader();
+        r.setHints(hints);
+        if(deep)deepReader=r; else fastReader=r;
+        return r;
       }
-      function tryDecodeSource(r,src){
-        for(const Bin of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){
+      function tryDecodeSource(r,src,bins){
+        for(const Bin of bins){
           if(!Bin)continue;
           try{
             const bmp=new ZXing.BinaryBitmap(new Bin(src));
@@ -14984,15 +14991,20 @@ function ttGetBarcodeWorker(){
       self.onmessage=function(ev){
         const d=ev&&ev.data;
         if(!d||!d.lum||!d.w||!d.h){self.postMessage({id:d&&d.id,text:''});return;}
-        const r=ensureReader();
+        const deep=!!d.deep;
+        const r=getReader(deep);
         if(!r){self.postMessage({id:d.id,text:'',noReader:true,err:loadErr?String(loadErr):'NO_ZXING'});return;}
         const lum=new Uint8ClampedArray(d.lum);
         const w=d.w,h=d.h;
-        let text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,h));
-        if(!text&&h>=120){
+        const bins=deep?[ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]:[ZXing.HybridBinarizer];
+        let text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,h),bins);
+        if(!text&&!deep){
+          text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,h),[ZXing.GlobalHistogramBinarizer]);
+        }
+        if(!text&&deep&&h>=120){
           const cTop=Math.round(h*0.24),cH=Math.max(40,Math.round(h*0.52));
           try{
-            text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,cH,w,h,0,cTop));
+            text=tryDecodeSource(r,new ZXing.RGBLuminanceSource(lum,w,cH,w,h,0,cTop),bins);
           }catch(_){}
         }
         self.postMessage({id:d.id,text:text||''});
@@ -15029,11 +15041,12 @@ function ttDecodeInWorker(source,srcW,srcH,widePass){
     _barcodeWorkCanvas=document.createElement('canvas');
     _barcodeWorkCtx=_barcodeWorkCanvas.getContext('2d',{willReadFrequently:true});
   }
+  const deep=!!widePass;
   const sx=0;
-  const sy=widePass?0:Math.round(srcH*0.14);
+  const sy=deep?0:Math.round(srcH*0.18);
   const sw=srcW;
-  const sh=widePass?srcH:Math.max(16,Math.round(srcH*0.72));
-  const maxDim=720;
+  const sh=deep?srcH:Math.max(16,Math.round(srcH*0.64));
+  const maxDim=deep?920:880;
   const scale=Math.min(1,maxDim/Math.max(sw,sh));
   const dw=Math.max(16,Math.round(sw*scale));
   const dh=Math.max(16,Math.round(sh*scale));
@@ -15049,12 +15062,12 @@ function ttDecodeInWorker(source,srcW,srcH,widePass){
   return new Promise(resolve=>{
     const t=setTimeout(()=>{
       if(_barcodeWorkerWaiters.delete(id))resolve(null);
-    },1800);
+    },1200);
     _barcodeWorkerWaiters.set(id,txt=>{
       clearTimeout(t);
       resolve(txt?ttExtractImeiCandidate(txt):null);
     });
-    try{worker.postMessage({id,w:dw,h:dh,lum:lum.buffer},[lum.buffer]);}
+    try{worker.postMessage({id,w:dw,h:dh,deep,lum:lum.buffer},[lum.buffer]);}
     catch(_){clearTimeout(t);_barcodeWorkerWaiters.delete(id);resolve(null);}
   });
 }
@@ -15228,6 +15241,47 @@ function ttEnsureCameraReady(video){
     setTimeout(done,1200);
   });
 }
+function ttApplyCameraFocusConstraints(track, triggerSingleShot = false) {
+  if (!track || typeof track.applyConstraints !== 'function') return Promise.resolve();
+  let caps = {};
+  try { caps = typeof track.getCapabilities === 'function' ? (track.getCapabilities() || {}) : {}; } catch (_) { caps = {}; }
+  const adv = [];
+  if (Array.isArray(caps.focusMode)) {
+    if (triggerSingleShot && caps.focusMode.includes('single-shot')) {
+      adv.push({ focusMode: 'single-shot' });
+    } else if (caps.focusMode.includes('continuous')) {
+      adv.push({ focusMode: 'continuous' });
+    }
+  }
+  if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+    adv.push({ exposureMode: 'continuous' });
+  }
+  if ('pointsOfInterest' in caps || Array.isArray(caps.focusMode)) {
+    adv.push({ pointsOfInterest: [{ x: 0.5, y: 0.5 }] });
+  }
+  if (!triggerSingleShot && caps.zoom && typeof caps.zoom.max === 'number' && typeof caps.zoom.min === 'number' && caps.zoom.max >= 1.35) {
+    const targetZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.5));
+    if (targetZoom > 1.05) adv.push({ zoom: targetZoom });
+  }
+  if (!adv.length) {
+    return track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
+  return track.applyConstraints({ advanced: adv }).catch(() =>
+    track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {})
+  );
+}
+function ttRefocusBarcodeCamera() {
+  const track = _barcodeStream && _barcodeStream.getVideoTracks && _barcodeStream.getVideoTracks()[0];
+  if (!track) return;
+  ttApplyCameraFocusConstraints(track, true).then(() => {
+    setTimeout(() => {
+      if (_barcodeScanLoopActive && _barcodeStream) {
+        const t2 = _barcodeStream.getVideoTracks && _barcodeStream.getVideoTracks()[0];
+        if (t2) ttApplyCameraFocusConstraints(t2, false);
+      }
+    }, 300);
+  });
+}
 function startBarcodeScan(targetId = 'f-imei') {
   _barcodeTargetId = targetId;
   _barcodeLastSerialCandidate = '';
@@ -15250,9 +15304,12 @@ function startBarcodeScan(targetId = 'f-imei') {
       return Promise.reject(new Error('CAMERA_UNAVAILABLE'));
     }
     return navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280, min: 640 }, height: { ideal: 720, min: 480 }, frameRate: { ideal: 30 } },
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920, min: 960 }, height: { ideal: 1080, min: 540 }, frameRate: { ideal: 30 } },
       audio: false
     }).catch(() => navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280, min: 640 }, height: { ideal: 720, min: 480 }, frameRate: { ideal: 30 } },
+      audio: false
+    })).catch(() => navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'environment' }, audio: false
     })).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
   };
@@ -15261,8 +15318,8 @@ function startBarcodeScan(targetId = 'f-imei') {
     if(!alive()){stream.getTracks().forEach(t=>t.stop());return;}
     _barcodeStream = stream;
     const track = stream.getVideoTracks()[0];
-    if (track && typeof track.applyConstraints === 'function') {
-      try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
+    if (track) {
+      await ttApplyCameraFocusConstraints(track, false);
     }
     if (torchBtn && track && typeof track.getCapabilities === 'function') {
       try {
@@ -15276,6 +15333,7 @@ function startBarcodeScan(targetId = 'f-imei') {
     try { await video.play(); } catch (_) {}
     await ttEnsureCameraReady(video);
     if (!alive()) return;
+    if (track) setTimeout(() => { if (alive() && _barcodeStream) ttApplyCameraFocusConstraints(track, false); }, 350);
 
     if (typeof ZXing !== 'undefined' || ttGetNativeBarcodeDetector() || ttGetBarcodeWorker()) {
       _startBarcodeScanLoop(video, runId);
@@ -15374,11 +15432,11 @@ function _startBarcodeScanLoop(video, runId) {
       } catch (_) {}
     }
     if (_barcodeScanLoopActive && ttBarcodeContext && ttBarcodeContext.runId === runId) {
-      // Off-thread worker keeps video 60fps at 220ms cadence; main-thread fallback yields 480ms to stay smooth.
-      _barcodeScanTimer = setTimeout(step, usedWorker ? 220 : 480);
+      // Off-thread worker + fast reader enables ~12-15 samples/sec without blocking 60fps camera UI; fallback yields 280ms.
+      _barcodeScanTimer = setTimeout(step, usedWorker ? 55 : 280);
     }
   };
-  _barcodeScanTimer = setTimeout(step, 140);
+  _barcodeScanTimer = setTimeout(step, 80);
 }
 
 function handleBarcodeResult(text, opts = {}) {
