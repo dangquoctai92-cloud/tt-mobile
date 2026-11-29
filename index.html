@@ -4830,7 +4830,7 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
       </div>
     </div>
     <input type="file" id="barcode-photo-input" accept="image/*" capture="environment" style="display:none" onchange="onBarcodePhotoPicked(this)">
-    <div class="modal-footer" style="display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px;">
+    <div class="modal-footer" style="display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px;">
       <button type="button" id="barcode-torch-btn" class="btn btn-ghost" onclick="toggleBarcodeTorch()" style="display:none; padding: 10px 14px; border-radius: 8px; align-items:center; gap:6px;">
         <i data-lucide="flashlight" style="width:14px;height:14px"></i>
         <span>Đèn flash</span>
@@ -4838,10 +4838,6 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
       <button type="button" class="btn btn-blue" onclick="pickBarcodePhoto()" style="padding: 10px 16px; border-radius: 8px; display:inline-flex; align-items:center; gap:6px;">
         <i data-lucide="camera" style="width:14px;height:14px"></i>
         <span>Chụp ảnh nét</span>
-      </button>
-      <button type="button" class="btn btn-secondary" onclick="closeBarcodeModal()" style="padding: 10px 18px; border-radius: 8px; display:inline-flex; align-items:center; gap:6px;">
-        <i data-lucide="x" style="width:14px;height:14px"></i>
-        <span>Đóng</span>
       </button>
     </div>
   </div>
@@ -4881,10 +4877,10 @@ body:has(.modal-overlay.open) #notes-fab-wrap {
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261129-pwa-0752"></script>
+<script src="./tt-candidate-data.js?v=20261129-pwa-0800"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261129-pwa-0752';
+const TT_EXPECTED_BUILD_ID = '20261129-pwa-0800';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
