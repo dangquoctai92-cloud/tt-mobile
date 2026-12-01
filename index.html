@@ -4786,7 +4786,7 @@ input:focus, select:focus, textarea:focus,
 
 <!-- Webcam Capture Modal -->
 <div id="webcam-modal" class="modal-overlay" style="z-index: 2100;">
-  <div class="modal" style="width: 500px; max-width: 95vw; height: auto; max-height: 90vh;">
+  <div class="modal" style="width: min(1160px, 95vw); max-width: 96vw; height: min(860px, 92vh); max-height: 94vh; display: flex; flex-direction: column;">
     <div class="modal-header">
       <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
         <i data-lucide="camera" style="width:20px;height:20px;color:var(--accent)"></i>
@@ -4794,8 +4794,8 @@ input:focus, select:focus, textarea:focus,
       </div>
       <button type="button" class="modal-close" onclick="closeWebcamModal()"><i data-lucide="x" style="width:16px;height:16px"></i></button>
     </div>
-    <div class="modal-body" style="padding: 0; background: #000; display: flex; align-items: center; justify-content: center; position: relative; aspect-ratio: 4/3; overflow: hidden; min-height: 300px; border-radius: 4px;">
-      <video id="webcam-video" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+    <div class="modal-body" style="padding: 0; background: #000; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; min-height: 360px; border-radius: 4px;">
+      <video id="webcam-video" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: contain; background: #000;"></video>
       <canvas id="webcam-canvas" style="display: none;"></canvas>
     </div>
     <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px;">
@@ -4810,7 +4810,7 @@ input:focus, select:focus, textarea:focus,
 
 <!-- Barcode Scanner Modal (mobile only) -->
 <div id="barcode-modal" class="modal-overlay" style="z-index: 2200;">
-  <div class="modal" style="width: 680px; max-width: 96vw; height: auto; max-height: 94vh; display:flex; flex-direction:column;">
+  <div class="modal" style="width: min(1040px, 95vw); max-width: 96vw; height: min(820px, 92vh); max-height: 94vh; display:flex; flex-direction:column;">
     <div class="modal-header">
       <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
         <i data-lucide="scan-barcode" style="width:20px;height:20px;color:var(--accent)"></i>
@@ -4822,7 +4822,7 @@ input:focus, select:focus, textarea:focus,
       <video id="barcode-video" autoplay playsinline muted onclick="ttRefocusBarcodeCamera()" style="width: 100%; height: 100%; object-fit: cover; cursor: pointer; transform: translateZ(0); -webkit-transform: translateZ(0);"></video>
       <!-- Large open scan region overlay -->
       <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; padding: 12px;">
-        <div id="barcode-guide-box" style="width:min(94%, 440px); height:min(64%, 250px); border:2px solid rgba(59,140,237,0.9); border-radius:16px; position:relative; overflow:hidden; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);">
+        <div id="barcode-guide-box" style="width:min(92%, 560px); height:min(64%, 290px); border:2px solid rgba(59,140,237,0.9); border-radius:16px; position:relative; overflow:hidden; box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);">
           <div id="barcode-scan-track" style="position:absolute; inset:14px 12px; pointer-events:none; overflow:hidden;">
             <div id="barcode-scan-line" style="width:100%; height:100%; will-change:transform; animation:scan-line-anim 2s ease-in-out infinite;">
               <div style="width:100%; height:2.5px; border-radius:2px; background:linear-gradient(90deg, transparent, #ef4444, #ff5555, #ef4444, transparent); box-shadow: 0 0 10px 2px rgba(239,68,68,0.6);"></div>
@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261201-pwa-0715"></script>
+<script src="./tt-candidate-data.js?v=20261201-pwa-1110"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261201-pwa-0715';
+const TT_EXPECTED_BUILD_ID = '20261201-pwa-1110';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8064,13 +8064,32 @@ function openWebcamModal(attr) {
   _currentPickAttr = attr;
   const modal = document.getElementById('webcam-modal');
   ttOpenDialog(modal);
-  
+
   const video = document.getElementById('webcam-video');
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } })
+  const openFeed = () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error('CAMERA_UNAVAILABLE'));
+    }
+    return navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920, min: 960 }, height: { ideal: 1080, min: 540 } },
+      audio: false
+    }).catch(() => navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    })).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+  };
+
+  openFeed()
     .then(stream => {
+      if (!modal || !modal.classList.contains('open')) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       webcamStream = stream;
+      video.setAttribute('playsinline', '');
+      video.muted = true;
       video.srcObject = stream;
-      video.play();
+      video.play().catch(() => {});
     })
     .catch(err => {
       console.error("Không mở được camera: ", err);
