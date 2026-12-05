@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261201-pwa-1110"></script>
+<script src="./tt-candidate-data.js?v=20261205-pwa-1955"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261201-pwa-1110';
+const TT_EXPECTED_BUILD_ID = '20261205-pwa-1955';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -5536,7 +5536,7 @@ function ttRenderSharedConfigUi() {
         metaText.textContent = 'Đã kết nối Cloud v2 (@' + (window.TTBackendSession?.principal || 'admin') +
           (window.TTBackendSession?.datasetId ? ' · Dataset: ' + window.TTBackendSession.datasetId : '') + ').';
       } else {
-        metaText.textContent = 'Nhập URL Apps Script và tài khoản quản trị Cloud v2 bên dưới rồi bấm Lưu và kiểm tra.';
+        metaText.textContent = 'Nhập URL Apps Script bên dưới rồi bấm Lưu và kiểm tra.';
       }
     } else {
       metaText.textContent = 'Chưa có cấu hình chung trên máy chủ (v0).';
@@ -5569,29 +5569,7 @@ function ttRenderSharedConfigUi() {
     }
   }
   if (authBox) {
-    const titleEl = authBox.querySelector('.tt-auth-box-title');
-    if (sharedConfigUnavailable) {
-      if (titleEl) {
-        titleEl.textContent = 'Tài khoản quản trị Cloud v2 (bắt buộc để kết nối Google Drive & đồng bộ danh sách phiếu)';
-      }
-      const activeUrl = cleanScriptUrl(urlInput?.value || SETTINGS.scriptUrl);
-      const hasStaticCloudSess = !!(
-        typeof ttCloudMode === 'function' &&
-        ttCloudMode() &&
-        activeUrl &&
-        window.TTBackendSession?.url === activeUrl &&
-        (!window.TTBackendSession?.expiresAt || Number(window.TTBackendSession.expiresAt) > Date.now() + 5000)
-      );
-      authBox.style.display = hasStaticCloudSess ? 'none' : '';
-    } else {
-      if (titleEl) {
-        titleEl.textContent = SETTINGS.sharedConfigVersion > 0
-          ? 'Xác thực quản trị viên Cloud v2 (bắt buộc khi đổi cấu hình)'
-          : 'Xác thực quản trị khởi tạo (thiết lập sẵn trên máy chủ)';
-      }
-      const activeCfgSess = ttGetActiveConfigSaveSession();
-      authBox.style.display = (activeCfgSess && !activeCfgSess.expired && activeCfgSess.session.role === 'admin') ? 'none' : '';
-    }
+    authBox.style.display = 'none';
   }
 }
 function ttShouldApplySharedConfigVersion(nextVersion) {
@@ -5780,7 +5758,7 @@ function waitForImageProcessingDone() {
 }
 
 // ══════ HARDCODED CONFIG ══════
-const HARDCODED_SCRIPT_URL = ''; // No implicit production endpoint or automatic endpoint hopping.
+const HARDCODED_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzD0VwtIE4hIL2iz_MfRZPGDvvjDYdtP_Ge0FIj9Jf_d-lVfH594i_K3f6ZtphLcAuRew/exec';
 
 // ══════ KHO URL APPS SCRIPT — tự phục hồi khi một URL chết ══════
 // Vấn đề cũ: app chỉ biết DUY NHẤT 1 URL. URL đó chết (deploy lại, thu hồi quyền…)
@@ -5826,7 +5804,7 @@ async function ttRequireBackend(candidateUrl) {
     if (!candidateUrl && SETTINGS.sharedDatasetId && cleanScriptUrl(SETTINGS.scriptUrl) === url && info.datasetId !== SETTINGS.sharedDatasetId) {
       throw new Error('Dataset Apps Script (' + info.datasetId + ') không khớp cấu hình chung (' + SETTINGS.sharedDatasetId + '); giữ dữ liệu chờ.');
     }
-    ttBackendV2={url,datasetId:info.datasetId};
+    ttBackendV2={url,datasetId:info.datasetId,autoLogin:!!info.autoLogin};
     try{localStorage.setItem('tt_v2_backend_binding',JSON.stringify({
       url,datasetId:info.datasetId,appId:TT_APP_ID,protocolVersion:2,verifiedAt:Date.now()
     }));}catch(e){}
@@ -5987,22 +5965,23 @@ async function ttLoginCloud(username,password,candidateUrl){
  let cap;
  try{
   cap=await ttRequireBackend(candidateUrl);
+  const targetUser=String(username||'admin-0945').trim()||'admin-0945';
   const res=await fetch(cap.url,{method:'POST',
    headers:{'Content-Type':'text/plain;charset=utf-8'},
    body:JSON.stringify({action:'login',appId:TT_APP_ID,protocolVersion:2,
-    datasetId:cap.datasetId,username,password})});
+    datasetId:cap.datasetId,username:targetUser,password:String(password||''),autoLogin:!password})});
   if(!res.ok)throw Object.assign(Error('CLOUD_LOGIN_HTTP_'+res.status),{errorCode:'CLOUD_LOGIN_HTTP_'+res.status});
   const body=await res.json().catch(()=>null);
   if(body?.ok!==true||body.action!=='login'||body.appId!==TT_APP_ID||
      body.protocolVersion!==2||body.datasetId!==cap.datasetId||
      typeof body.sessionToken!=='string'||!body.sessionToken||
      !['admin','manager','viewer'].includes(body.actor?.role)||
-     body.actor?.username!==username||Number(body.expiresAt)<=Date.now()){
+     !body.actor?.username||Number(body.expiresAt)<=Date.now()){
    const code=String(body?.errorCode||'CLOUD_LOGIN_FAILED');
    throw Object.assign(Error(code),{errorCode:code});
   }
   ttInvalidateSession('new_login');
-  ttBackendV2={url:cap.url,datasetId:cap.datasetId};
+  ttBackendV2={url:cap.url,datasetId:cap.datasetId,autoLogin:!!cap.autoLogin};
   window.TTBackendSession={token:body.sessionToken,datasetId:cap.datasetId,
    url:cap.url,verified:true,principal:body.actor.username,role:body.actor.role,
    expiresAt:body.expiresAt};
@@ -6017,6 +5996,11 @@ async function ttLoginCloud(username,password,candidateUrl){
   ttBackendV2=prevBackendV2;
   throw err;
  }
+}
+async function ttAutoLoginCloud(candidateUrl){
+ const url=cleanScriptUrl(candidateUrl||SETTINGS.scriptUrl||HARDCODED_SCRIPT_URL);
+ if(!url)return null;
+ return await ttLoginCloud(SETTINGS.lastCloudUsername||'admin-0945','',url);
 }
 async function ttRevokeSessionOnline(session){
  if(!session?.token)return false;
@@ -6432,15 +6416,30 @@ function loadStorage() {
     'https://script.google.com/macros/s/AKfycbyXaep_MMGmj6-pUdEoEh3RFAYRTTn9-RevZCTVoaML2SV2BgUtkiaEQIf82KVWIrXlWA/exec',
     'https://script.google.com/macros/s/AKfycbyXaep_MMGmjG-pUdEoEh3RFAYRTTn9-RevZCTVoaML2SV2BgUtkiaEQIf82KVWIrXlWA/exec'
   ];
-  const pinnedUrl = getPinnedUrl();
-  if (pinnedUrl) {
-    SETTINGS.scriptUrl = pinnedUrl;
-    SETTINGS.driveConnected = true;
-  } else if (!SETTINGS.scriptUrl || knownOldUrls.includes(SETTINGS.scriptUrl)) {
-    SETTINGS.scriptUrl = '';
-    SETTINGS.driveConnected = false;
+  const MIGRATED_TAICHAY777_KEY = 'tt_migrated_taichay777_v1';
+  let forceMigrated = false;
+  try {
+    if (HARDCODED_SCRIPT_URL && localStorage.getItem(MIGRATED_TAICHAY777_KEY) !== '1') {
+      SETTINGS.scriptUrl = HARDCODED_SCRIPT_URL;
+      SETTINGS.driveConnected = true;
+      setPinnedUrl(HARDCODED_SCRIPT_URL);
+      if (typeof ttClearPersistedCloudSession === 'function') ttClearPersistedCloudSession();
+      localStorage.setItem(MIGRATED_TAICHAY777_KEY, '1');
+      forceMigrated = true;
+    }
+  } catch (_) {}
+  if (!forceMigrated) {
+    const pinnedUrl = getPinnedUrl();
+    if (pinnedUrl && !knownOldUrls.includes(pinnedUrl)) {
+      SETTINGS.scriptUrl = pinnedUrl;
+      SETTINGS.driveConnected = true;
+    } else if (!SETTINGS.scriptUrl || knownOldUrls.includes(SETTINGS.scriptUrl)) {
+      SETTINGS.scriptUrl = HARDCODED_SCRIPT_URL || '';
+      SETTINGS.driveConnected = !!SETTINGS.scriptUrl;
+      if (SETTINGS.scriptUrl) setPinnedUrl(SETTINGS.scriptUrl);
+    }
   }
-  SETTINGS.lastHardcodedUrl = '';
+  SETTINGS.lastHardcodedUrl = HARDCODED_SCRIPT_URL || '';
   rememberUrl(SETTINGS.scriptUrl);
   saveMetadataOnly();
 }
@@ -6992,8 +6991,9 @@ khoiDongApp(async function checkAutoLogin() {
   try {
     await ttFetchSharedConfigFromServer({ forceFormSync: true });
     if (window.TTBackendSession?.verified || AUTH.currentUser) return;
+    const activeScriptUrl = cleanScriptUrl(SETTINGS.scriptUrl || HARDCODED_SCRIPT_URL);
     const restoredCloud = ttReadPersistedCloudSession();
-    if (restoredCloud) {
+    if (restoredCloud && (!activeScriptUrl || restoredCloud.url === activeScriptUrl)) {
       ttBackendV2 = { url: restoredCloud.url, datasetId: restoredCloud.datasetId };
       window.TTBackendSession = {
         token: restoredCloud.token,
@@ -7028,12 +7028,19 @@ khoiDongApp(async function checkAutoLogin() {
             datasetId: restoredCloud.datasetId,
             sessionToken: restoredCloud.token
           })
-        }).then(r => r.ok ? r.json().catch(() => null) : null).then(body => {
+        }).then(r => r.ok ? r.json().catch(() => null) : null).then(async body => {
           if (!body || !ttSameSession(bootCtx)) return;
           if (body.ok === false && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(body.errorCode || ''))) {
+            try {
+              const autoUser = await ttAutoLoginCloud(restoredCloud.url);
+              if (autoUser) {
+                ttApplyAuthenticatedCloudUser(autoUser);
+                if (typeof updateDriveStatus === 'function') updateDriveStatus(true);
+                return;
+              }
+            } catch (_) {}
             ttInvalidateSession('boot_whoami_rejected');
             if (typeof updateDriveStatus === 'function') updateDriveStatus(false);
-            if (typeof toast === 'function') toast('Phiên Cloud đã hết hạn — vào Cài đặt bấm Lưu và kiểm tra để tiếp tục đồng bộ.', 'warning');
           } else if (body.ok === true && body.actor && ['admin', 'manager', 'viewer'].includes(body.actor.role)) {
             let needPersist = false;
             if (window.TTBackendSession && Number(body.expiresAt) > Number(window.TTBackendSession.expiresAt || 0)) {
@@ -7059,17 +7066,25 @@ khoiDongApp(async function checkAutoLogin() {
       return;
     }
     if (SKIP_LOGIN_SCREEN) {
-      const adminUser = AUTH.users.find(u => u.username === 'admin')
-        || { username: 'admin', password: 'admin123', displayName: 'Admin', role: 'admin' };
-      localStorage.setItem(SESSION_USER_KEY, adminUser.username);
-      AUTH.currentUser = adminUser;
-      showAppScreen(adminUser);
+      let bootUser = AUTH.users.find(u => u.username === 'admin')
+        || { username: 'admin-0945', displayName: 'admin-0945', role: 'admin' };
+      if (activeScriptUrl && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        try {
+          const autoUser = await ttAutoLoginCloud(activeScriptUrl);
+          if (autoUser) {
+            adoptScriptUrl(activeScriptUrl, { manual: false });
+            bootUser = autoUser;
+          }
+        } catch (e) { console.warn('[autoLoginCloud]', e); }
+      }
+      localStorage.setItem(SESSION_USER_KEY, bootUser.username);
+      AUTH.currentUser = bootUser;
+      showAppScreen(bootUser);
       ttRenderModeStatus();
       // Lỗi trong initApp (mạng chậm, sheet chưa phản hồi…) không được đá ngược về màn đăng nhập
       try { await initApp(); } catch(e) { console.warn('[initApp]', e); }
       if (cleanScriptUrl(SETTINGS.scriptUrl) && !ttCloudMode()) {
         if (typeof updateDriveStatus === 'function') updateDriveStatus(false);
-        if (typeof toast === 'function') toast('Phiên Cloud chưa đăng nhập hoặc đã hết hạn — vào Cài đặt bấm Lưu và kiểm tra để đồng bộ các thiết bị.', 'warning');
       }
       return;
     }
@@ -10717,30 +10732,19 @@ async function saveSettings() {
     (!window.TTBackendSession.expiresAt || Number(window.TTBackendSession.expiresAt) > Date.now() + 5000)
   );
   if (!hasMatchingSess || adminPass) {
-    if (!adminUser || !adminPass) {
-      if (geminiSaved) saveMetadataOnly();
-      ttBackendV2 = prevBackendV2;
-      const authBox = document.getElementById('cfg-admin-auth-box');
-      if (authBox) authBox.style.display = '';
-      const focusEl = !adminUser ? document.getElementById('cfg-admin-user') : document.getElementById('cfg-admin-pass');
-      try { focusEl?.focus?.(); } catch (_) {}
-      setMsg('⚠ URL Apps Script hợp lệ (Dataset: <b>' + escHtml(cap.datasetId) + '</b>). Vui lòng nhập <b>Tài khoản quản trị</b> và <b>Mật khẩu quản trị Cloud v2</b> ở khung phía trên rồi bấm lại <b>Lưu và kiểm tra</b> để kết nối Google Drive và tải đủ danh sách phiếu.', 'var(--yellow)');
-      toast('Nhập tài khoản & mật khẩu Cloud v2 để kết nối', 'warning');
-      return false;
-    }
-    setMsg('⏳ Đang xác thực tài khoản Cloud v2 & kết nối Google Drive…', 'var(--yellow)');
+    setMsg('⏳ Đang kết nối Google Drive & đồng bộ dữ liệu…', 'var(--yellow)');
     let cloudUser;
     try {
-      cloudUser = await ttLoginCloud(adminUser, adminPass, cap.url);
+      cloudUser = await ttLoginCloud(adminUser || 'admin-0945', adminPass || '', cap.url);
     } catch (e) {
       ttBackendV2 = prevBackendV2;
       if (geminiSaved) saveMetadataOnly();
-      setMsg('✘ Lỗi mục [Xác thực quản trị]: ' + escHtml(ttFormatCloudLoginError(e)) + ' — giữ bản đang hoạt động.', 'var(--red)');
-      toast('Xác thực Cloud v2 thất bại', 'error');
+      setMsg('✘ Lỗi kết nối Cloud v2: ' + escHtml(ttFormatCloudLoginError(e)) + ' — giữ bản đang hoạt động.', 'var(--red)');
+      toast('Kết nối Cloud v2 thất bại', 'error');
       return false;
     }
     adoptScriptUrl(cap.url, { manual: true });
-    ttBackendV2 = { url: cap.url, datasetId: cap.datasetId };
+    ttBackendV2 = { url: cap.url, datasetId: cap.datasetId, autoLogin: !!cap.autoLogin };
     ttPersistCloudSession(window.TTBackendSession);
     ttApplyAuthenticatedCloudUser(cloudUser);
   } else {
@@ -11332,12 +11336,27 @@ async function testDrive() {
       toast('Đã kết nối Cloud & đồng bộ xong', 'success');
       return;
     }
+    try {
+      const autoUser = await ttAutoLoginCloud(cap.url);
+      if (autoUser) {
+        setPinnedUrl(cap.url);
+        adoptScriptUrl(cap.url, { manual: true });
+        ttBackendV2 = { url: cap.url, datasetId: cap.datasetId, autoLogin: !!cap.autoLogin };
+        ttPersistCloudSession(window.TTBackendSession);
+        ttApplyAuthenticatedCloudUser(autoUser);
+        updateDriveStatus(true);
+        if (typeof ttRenderModeStatus === 'function') ttRenderModeStatus();
+        await Promise.allSettled([refreshDriveStorageOnce(), backgroundSyncLoop()]);
+        const syncedCount = DB.tickets.filter(t => !t.__demo && t.status !== '__DELETED__').length;
+        setMsg('✔ Đã kết nối Google Drive & đồng bộ thành công (<b>' + syncedCount + '</b> phiếu · Dataset: <b>' + escHtml(cap.datasetId) + '</b>).', 'var(--green)');
+        toast('Đã kết nối Cloud & đồng bộ xong', 'success');
+        return;
+      }
+    } catch (_) {}
     ttBackendV2 = prevBackendV2;
     updateDriveStatus(false);
-    const authBox = document.getElementById('cfg-admin-auth-box');
-    if (authBox) authBox.style.display = '';
-    setMsg('Endpoint v2 đã phản hồi (Dataset: <b>' + escHtml(cap.datasetId) + '</b>), nhưng chưa xác thực tài khoản Cloud v2.<br>Hãy nhập <b>Tài khoản quản trị</b> và <b>Mật khẩu quản trị</b> ở khung phía trên rồi bấm <b>Lưu và kiểm tra</b> để kết nối Google Drive và tải danh sách phiếu.', 'var(--yellow)');
-    toast('Cần nhập tài khoản Cloud v2 để kết nối Drive', 'warning');
+    setMsg('✘ Không tự kết nối được Endpoint v2 (Dataset: <b>' + escHtml(cap.datasetId) + '</b>). Kiểm tra lại mạng hoặc URL Apps Script.', 'var(--red)');
+    toast('Không kết nối được Drive', 'error');
     return;
   }
 
@@ -11400,18 +11419,19 @@ function updateDriveStatus(isOk) {
 }
 let isSyncingDrive = false;
 async function syncDrive() {
+  if (cleanScriptUrl(SETTINGS.scriptUrl) && !ttCloudMode()) {
+    try {
+      const autoUser = await ttAutoLoginCloud(SETTINGS.scriptUrl);
+      if (autoUser) {
+        ttApplyAuthenticatedCloudUser(autoUser);
+        SETTINGS.driveConnected = true;
+        updateDriveStatus(true);
+      }
+    } catch (_) {}
+  }
   if (!SETTINGS.driveConnected || !cleanScriptUrl(SETTINGS.scriptUrl) || !ttCloudMode()) {
-    const role = AUTH.currentUser?.role || 'viewer';
-    if (role === 'admin') {
-      showPage('settings');
-      const authBox = document.getElementById('cfg-admin-auth-box');
-      if (authBox && !ttCloudMode()) authBox.style.display = '';
-      toast(cleanScriptUrl(SETTINGS.scriptUrl) && !ttCloudMode()
-        ? 'Vào Cài đặt nhập tài khoản Cloud v2 rồi bấm Lưu và kiểm tra để đồng bộ'
-        : 'Vào Cài đặt để nhập Apps Script URL & tài khoản Cloud v2', 'info');
-    } else {
-      toast('Chưa xác thực phiên Cloud v2 — hãy đăng nhập lại bằng tài khoản được cấp quyền.', 'warning');
-    }
+    showPage('settings');
+    toast('Vào Cài đặt bấm Lưu và kiểm tra để kết nối Google Drive', 'info');
     return;
   }
   if (isSyncingDrive) {
