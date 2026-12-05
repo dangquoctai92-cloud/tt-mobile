@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261205-pwa-2040"></script>
+<script src="./tt-candidate-data.js?v=20261205-pwa-2100"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261205-pwa-2040';
+const TT_EXPECTED_BUILD_ID = '20261205-pwa-2100';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6051,6 +6051,11 @@ async function ttBackendRead(action,extra={}){
     quarantinedTotal=Math.max(quarantinedTotal,Number(data.quarantinedCount));
   if(revision===null)revision=Number(data.snapshotRevision);
   if(Number(data.snapshotRevision)!==revision)throw Error('SNAPSHOT_CHANGED');
+  if(page===0&&data.unchanged===true&&data.complete===true){
+   return {ok:true,action,appId:TT_APP_ID,protocolVersion:2,
+    datasetId:cap.datasetId,revision,unchanged:true,complete:true,rows:[],
+    quarantinedCount:0,integrityWarning:false};
+  }
   for(const row of data.rows){
    const id=String(action==='snapshot'?row.ticketId:row.recordId);
    if(!id||seen.has(id))throw Error('SNAPSHOT_DUPLICATE');
@@ -6818,22 +6823,22 @@ function ttRefreshSyncLocks() {
   _syncLocked = (_activeSaveSyncLocks > 0) || _bgSyncActive;
 }
 function ttScheduleOutboxSync() {
-  if (!cleanScriptUrl(SETTINGS.scriptUrl) || !ttCloudMode()) return Promise.resolve({ status: 'offline', pushed: 0, deleted: 0 });
+  if (!cleanScriptUrl(SETTINGS.scriptUrl)) return Promise.resolve({ status: 'offline', pushed: 0, deleted: 0 });
   ttBgSyncNeedsAnotherPass = true;
   if (_backgroundSyncPromise) return _backgroundSyncPromise;
   return backgroundSyncLoop();
 }
-async function autoSyncFromSheets() {
+async function autoSyncFromSheets(opts) {
   if (!ttCloudMode()) {
     return {ok:false,status:'blocked',reason:'Chế độ local/chưa xác thực Cloud v2 — không tự đồng bộ snapshot.'};
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {ok:false,status:'offline',reason:'Đang mất kết nối mạng.'};
   }
-  const res = await pullFromSheets({silent:true});
+  const res = await pullFromSheets({silent:true, forceFull:!!(opts && opts.forceFull)});
   if (res && res.status === 'applied') {
     const n = Number(res.applied) || 0;
-    return {ok:true,status:'complete',imported:n,updated:0,revision:res.revision};
+    return {ok:true,status:'complete',imported:n,updated:0,unchanged:!!res.unchanged,revision:res.revision};
   }
   return {ok:false,status:(res && res.status) || 'blocked',reason:(res && res.errorCode) || 'Snapshot v2 chưa xác nhận.'};
 }
@@ -6850,16 +6855,27 @@ function recordUserActivity() {
 });
 
 let _backgroundSyncPromise = null;
-async function backgroundSyncLoop() {
+async function backgroundSyncLoop(opts) {
+  const forceFull = !!(opts && opts.forceFull);
   if(_backgroundSyncPromise){ttBgSyncNeedsAnotherPass=true;return _backgroundSyncPromise;}
   if(_savingTicket){ttBgSyncNeedsAnotherPass=true;return {status:'busy',pushed:0,deleted:0};}
-  if(!cleanScriptUrl(SETTINGS.scriptUrl))return {status:'offline',pushed:0,deleted:0};
-  if(!ttCloudMode()){
-    if(typeof updateDriveStatus==='function')updateDriveStatus(false);
-    return {status:'auth_required',pushed:0,deleted:0,reason:'Chưa xác thực phiên Cloud v2'};
-  }
+  const activeUrl = cleanScriptUrl(SETTINGS.scriptUrl);
+  if(!activeUrl)return {status:'offline',pushed:0,deleted:0};
   _backgroundSyncPromise=(async()=>{
     lastSyncTime=Date.now();let pushed=0,deleted=0,failed=0;
+    if(!ttCloudMode()){
+      try{
+        const autoUser=await ttAutoLoginCloud(activeUrl);
+        if(autoUser){
+          ttApplyAuthenticatedCloudUser(autoUser);
+          SETTINGS.driveConnected=true;
+        }
+      }catch(e){}
+    }
+    if(!ttCloudMode()){
+      if(typeof updateDriveStatus==='function')updateDriveStatus(false);
+      return {status:'auth_required',pushed:0,deleted:0,reason:'Chưa xác thực phiên Cloud v2'};
+    }
     try{await ttRequireBackend();}catch(e){
       updateDriveStatus(false);return {status:'failed',pushed:0,deleted:0,reason:'Backend v2 chưa sẵn sàng'};
     }
@@ -6897,8 +6913,9 @@ async function backgroundSyncLoop() {
           catch(e){failed++;console.warn('[v2 delete pending]',op.ticketId,e.message);}
         }
       } while(ttBgSyncNeedsAnotherPass && !_savingTicket);
+      if (pushed > 0 || deleted > 0) _ttLastSnapshotRev.rev = -1;
       let pulled;
-      try{pulled=await autoSyncFromSheets();}catch(e){pulled={ok:false,status:'failed'};}
+      try{pulled=await autoSyncFromSheets({ forceFull });}catch(e){pulled={ok:false,status:'failed'};}
       if(!pulled||pulled.ok!==true)failed++;
       const left=await TTCandidateData.readCanonical();
       const remaining=(left.outbox||[]).length+(left.tombstones||[]).length+
@@ -6911,42 +6928,42 @@ async function backgroundSyncLoop() {
   })();
   try{return await _backgroundSyncPromise;}finally{
     _backgroundSyncPromise=null;
-    if(ttBgSyncNeedsAnotherPass && !_savingTicket && ttCloudMode() && cleanScriptUrl(SETTINGS.scriptUrl)){
+    if(ttBgSyncNeedsAnotherPass && !_savingTicket && cleanScriptUrl(SETTINGS.scriptUrl)){
       setTimeout(()=>void ttScheduleOutboxSync(),0);
     }
   }
 }
 function startSyncTimer() {
   if (syncTimer) clearInterval(syncTimer);
-  // Đồng bộ nhanh giữa các thiết bị: 3s khi đang thao tác, 6s khi tab đang mở trên màn hình
+  // Đồng bộ tức thời giữa các thiết bị: 2s khi đang thao tác, 4s khi tab đang mở trên màn hình (chỉ tốn ~0.2s khi chưa đổi)
   syncTimer = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
-    if (!ttCloudMode()) return;
+    if (!cleanScriptUrl(SETTINGS.scriptUrl)) return;
 
     const now = Date.now();
     const timeSinceLastActivity = now - lastUserActivity;
 
-    const isUserActive = timeSinceLastActivity < 30000;
-    const currentInterval = isUserActive ? 3000 : 6000;
+    const isUserActive = timeSinceLastActivity < 60000;
+    const currentInterval = isUserActive ? 2000 : 4000;
 
     if (now - lastSyncTime >= currentInterval) {
       backgroundSyncLoop();
     }
-  }, 1500);
+  }, 1000);
 }
 
 // Đồng bộ lập tức khi người dùng quay lại tab / cửa sổ hoặc có kết nối mạng trở lại
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && ttCloudMode()) {
+  if (document.visibilityState === 'visible' && cleanScriptUrl(SETTINGS.scriptUrl)) {
     backgroundSyncLoop();
   }
 });
 window.addEventListener('focus', () => {
-  if (ttCloudMode()) backgroundSyncLoop();
+  if (cleanScriptUrl(SETTINGS.scriptUrl)) backgroundSyncLoop();
 });
 window.addEventListener('online', async () => {
   await ttFetchSharedConfigFromServer();
-  if (ttCloudMode()) backgroundSyncLoop();
+  if (cleanScriptUrl(SETTINGS.scriptUrl)) backgroundSyncLoop();
 });
 
 function showLoginScreen() {
@@ -9877,8 +9894,9 @@ async function saveTicket() {
     if (ttCloudMode()) {
       void ttScheduleOutboxSync();
     } else {
-      if (typeof updateDriveStatus === 'function') updateDriveStatus(false);
-      toast('Phiếu đã lưu tạm trên máy này nhưng CHƯA đồng bộ lên Cloud (phiên đăng nhập hết hạn). Vào Cài đặt → bấm Lưu và kiểm tra!', 'warning');
+      void ttAutoLoginCloud(SETTINGS.scriptUrl).then(u => {
+        if (u) { ttApplyAuthenticatedCloudUser(u); void ttScheduleOutboxSync(); }
+      }).catch(() => {});
     }
   }
   return true;
@@ -9916,11 +9934,17 @@ async function deleteSelected() {
   }
   selectedIds.clear();selectedTicketId=null;
   renderTable(DB.tickets);
-  if (cleanScriptUrl(SETTINGS.scriptUrl) && ttCloudMode()) {
-    toast('Đang đồng bộ xóa phiếu lên Cloud…', 'info');
-    void ttScheduleOutboxSync();
+  if (cleanScriptUrl(SETTINGS.scriptUrl)) {
+    if (ttCloudMode()) {
+      toast('Đang đồng bộ xóa phiếu lên Cloud…', 'info');
+      void ttScheduleOutboxSync();
+    } else {
+      void ttAutoLoginCloud(SETTINGS.scriptUrl).then(u => {
+        if (u) { ttApplyAuthenticatedCloudUser(u); void ttScheduleOutboxSync(); }
+      }).catch(() => {});
+    }
   } else {
-    toast('Đã ghi nhận xóa cục bộ; đăng nhập Cloud ở Cài đặt để đồng bộ sang thiết bị khác.', 'warning');
+    toast('Đã ghi nhận xóa cục bộ; kiểm tra kết nối Cloud ở Cài đặt để đồng bộ sang thiết bị khác.', 'warning');
   }
   return true;
 }
@@ -9931,11 +9955,17 @@ async function deleteCurrentTicket() {
   try{await TTCandidateData.commitDelete([editingTicketId],ttDatasetBinding());}
   catch(e){toast('Chặn xóa: '+e.message,'error');return false;}
   closeForm();renderTable(DB.tickets);
-  if (cleanScriptUrl(SETTINGS.scriptUrl) && ttCloudMode()) {
-    toast('Đang đồng bộ xóa phiếu lên Cloud…', 'info');
-    void ttScheduleOutboxSync();
+  if (cleanScriptUrl(SETTINGS.scriptUrl)) {
+    if (ttCloudMode()) {
+      toast('Đang đồng bộ xóa phiếu lên Cloud…', 'info');
+      void ttScheduleOutboxSync();
+    } else {
+      void ttAutoLoginCloud(SETTINGS.scriptUrl).then(u => {
+        if (u) { ttApplyAuthenticatedCloudUser(u); void ttScheduleOutboxSync(); }
+      }).catch(() => {});
+    }
   } else {
-    toast('Đã ghi nhận xóa cục bộ; đăng nhập Cloud ở Cài đặt để đồng bộ sang thiết bị khác.', 'warning');
+    toast('Đã ghi nhận xóa cục bộ; kiểm tra kết nối Cloud ở Cài đặt để đồng bộ sang thiết bị khác.', 'warning');
   }
   return true;
 }
@@ -11314,8 +11344,9 @@ async function callScriptAny(payload) {
   throw Error('LEGACY_ACTION_BLOCKED');
 }
 
-async function fetchSheetsSnapshot() {
- return ttBackendRead('snapshot');
+async function fetchSheetsSnapshot(opts) {
+ const extra = (opts && Number.isSafeInteger(opts.knownRevision)) ? { knownRevision: opts.knownRevision } : {};
+ return ttBackendRead('snapshot', extra);
 }
 async function callScript(payload) {
   throw Error('LEGACY_ACTION_BLOCKED');
@@ -11418,25 +11449,38 @@ async function testDrive() {
   toast('Không kết nối được', 'error');
 }
 
+let _ttLastSnapshotRev = { url: '', datasetId: '', rev: -1 };
 async function pullFromSheets(opts) {
  const silent = !!(opts && opts.silent);
+ const forceFull = !!(opts && opts.forceFull);
  try{
   ttAssertCompatWritable('pullFromSheets');
   const cap=await ttRequireBackend();
   if(!ttCloudMode())throw Error('CLOUD_AUTH_REQUIRED');
-  const context=ttSessionIdentity(),snapshot=await fetchSheetsSnapshot();
+  const context=ttSessionIdentity();
+  let rescueMissingLocal=false;
+  try{rescueMissingLocal=localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';}catch(_){}
+  const canUseKnownRev = !forceFull && !rescueMissingLocal &&
+    _ttLastSnapshotRev.rev >= 0 &&
+    _ttLastSnapshotRev.url === cap.url &&
+    _ttLastSnapshotRev.datasetId === cap.datasetId &&
+    DB.tickets.some(t => !t.__demo);
+  const snapshot=await fetchSheetsSnapshot(canUseKnownRev ? { knownRevision: _ttLastSnapshotRev.rev } : undefined);
   if(!ttSameSession(context))throw Error('SESSION_CHANGED');
   if(cleanScriptUrl(SETTINGS.scriptUrl)!==cap.url||
      !ttBackendV2||ttBackendV2.url!==cap.url||
      ttBackendV2.datasetId!==cap.datasetId||
      snapshot.datasetId!==cap.datasetId)
     throw Error('ENDPOINT_OR_DATASET_ROTATED');
-  let rescueMissingLocal=false;
-  try{rescueMissingLocal=localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';}catch(_){}
+  if(snapshot.unchanged===true){
+   _ttLastSnapshotRev = { url: cap.url, datasetId: cap.datasetId, rev: snapshot.revision };
+   return {status:'applied',applied:0,deleted:0,unchanged:true,revision:snapshot.revision};
+  }
   const result=await TTCandidateData.applyServerSnapshot(snapshot.rows,
    {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url,rescueMissingLocal});
   try{localStorage.removeItem('tt_rescue_missing_taichay777_v1');}catch(_){}
   if(result&&result.rescued>0)ttBgSyncNeedsAnotherPass=true;
+  _ttLastSnapshotRev = { url: cap.url, datasetId: cap.datasetId, rev: snapshot.revision };
   if(!silent)toast('Đã áp dụng snapshot v2 đủ trang; '+result.applied+' phiếu cập nhật.','success');
   return {status:'applied',...result,revision:snapshot.revision};
  }catch(e){
@@ -11490,7 +11534,7 @@ async function syncDrive() {
   showCyberProgress(true, 40, 'ĐANG ĐỒNG BỘ DỮ LIỆU...');
   isSyncingDrive = true;
   try {
-    const stats = await backgroundSyncLoop();
+    const stats = await backgroundSyncLoop({ forceFull: true });
     if (syncBtnIcon) syncBtnIcon.classList.remove('spin-animation');
     
     if (stats.status !== "complete") throw new Error("Đồng bộ chưa hoàn tất ("+stats.status+").");
