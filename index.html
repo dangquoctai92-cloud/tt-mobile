@@ -4193,7 +4193,7 @@ input:focus, select:focus, textarea:focus,
           Dung lượng Google One của tài khoản Drive kết nối (Drive, Ảnh, Gmail).
         </p>
         <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn btn-blue" onclick="refreshDriveStorageOnce()">
+          <button class="btn btn-blue" id="btn-refresh-drive-storage" onclick="refreshDriveStorageOnce({ force: true })">
             <i data-lucide="refresh-cw" style="width:13px;height:13px"></i> Cập nhật ngay
           </button>
         </div>
@@ -4208,7 +4208,7 @@ input:focus, select:focus, textarea:focus,
           <div id="drive-storage-legend" class="g-storage-legend"></div>
           <div class="g-storage-app-note">
             Tài khoản: <b style="color:var(--accent)"><span id="drive-storage-email">…</span></b><br>
-            Thư mục ảnh app (<code style="font-size:11px">SuaChuaPro_Images</code>): <b><span id="drive-storage-count">…</span></b> tệp
+            Thư mục ảnh app (<code id="drive-storage-folder-name" style="font-size:11px">T&amp;T Mobile 0945 - Ảnh</code>): <b><span id="drive-storage-count">…</span></b> tệp
             · <b><span id="drive-storage-folder-size">…</span></b>
             · Cập nhật: <span id="drive-storage-ts">…</span>
           </div>
@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261205-pwa-1955"></script>
+<script src="./tt-candidate-data.js?v=20261205-pwa-2040"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261205-pwa-1955';
+const TT_EXPECTED_BUILD_ID = '20261205-pwa-2040';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6416,7 +6416,7 @@ function loadStorage() {
     'https://script.google.com/macros/s/AKfycbyXaep_MMGmj6-pUdEoEh3RFAYRTTn9-RevZCTVoaML2SV2BgUtkiaEQIf82KVWIrXlWA/exec',
     'https://script.google.com/macros/s/AKfycbyXaep_MMGmjG-pUdEoEh3RFAYRTTn9-RevZCTVoaML2SV2BgUtkiaEQIf82KVWIrXlWA/exec'
   ];
-  const MIGRATED_TAICHAY777_KEY = 'tt_migrated_taichay777_v1';
+  const MIGRATED_TAICHAY777_KEY = 'tt_migrated_taichay777_v2';
   let forceMigrated = false;
   try {
     if (HARDCODED_SCRIPT_URL && localStorage.getItem(MIGRATED_TAICHAY777_KEY) !== '1') {
@@ -6424,6 +6424,7 @@ function loadStorage() {
       SETTINGS.driveConnected = true;
       setPinnedUrl(HARDCODED_SCRIPT_URL);
       if (typeof ttClearPersistedCloudSession === 'function') ttClearPersistedCloudSession();
+      localStorage.setItem('tt_rescue_missing_taichay777_v1', '1');
       localStorage.setItem(MIGRATED_TAICHAY777_KEY, '1');
       forceMigrated = true;
     }
@@ -10754,7 +10755,7 @@ async function saveSettings() {
   updateDriveStatus(true);
   if (typeof ttRenderModeStatus === 'function') ttRenderModeStatus();
   setMsg('⏳ Đã xác thực Cloud v2 — đang tải danh sách phiếu & dung lượng Google Drive…', 'var(--yellow)');
-  await Promise.allSettled([refreshDriveStorageOnce(), backgroundSyncLoop()]);
+  await Promise.allSettled([refreshDriveStorageOnce({ force: true }), backgroundSyncLoop()]);
   const syncedCount = DB.tickets.filter(t => !t.__demo && t.status !== '__DELETED__').length;
   setMsg('✔ Đã kết nối Google Drive & đồng bộ thành công (<b>' + syncedCount + '</b> phiếu · Dataset: <b>' + escHtml(cap.datasetId) + '</b>).', 'var(--green)');
   toast('Đã kết nối Cloud & tải ' + syncedCount + ' phiếu', 'success');
@@ -10765,15 +10766,29 @@ async function saveSettings() {
 
 
 let driveStorageInterval = null;
-async function refreshDriveStorageOnce() {
+let driveStorageInFlight = null;
+let driveStorageLastLoadedAt = 0;
+let driveStorageLastUrl = '';
+let driveStorageHasData = false;
+
+async function refreshDriveStorageOnce(opts) {
+  const force = !!(opts && opts.force);
   const elHead = document.getElementById('drive-storage-headline');
   const elEmail = document.getElementById('drive-storage-email');
+  const elFolderName = document.getElementById('drive-storage-folder-name');
   const elCount = document.getElementById('drive-storage-count');
   const elFolderSz = document.getElementById('drive-storage-folder-size');
   const elTs = document.getElementById('drive-storage-ts');
   const elLeg = document.getElementById('drive-storage-legend');
   const elFoot = document.getElementById('drive-storage-foot');
+  const btnRefresh = document.getElementById('btn-refresh-drive-storage');
   if (!elHead || !elCount || !elFolderSz || !elTs) return;
+
+  const curUrl = cleanScriptUrl(SETTINGS.scriptUrl);
+  if (!force && driveStorageHasData && driveStorageLastUrl === curUrl && (Date.now() - driveStorageLastLoadedAt < 5 * 60 * 1000)) {
+    return;
+  }
+  if (driveStorageInFlight) return driveStorageInFlight;
 
   const setSeg = (id, pct) => {
     const el = document.getElementById(id);
@@ -10815,166 +10830,191 @@ async function refreshDriveStorageOnce() {
     setSeg('g-seg-free', 0);
   };
 
-  resetUi('Đang tải…', '');
-
-  if (!SETTINGS.scriptUrl) {
-    resetUi('Chưa kết nối Google. Hãy lưu URL Apps Script và dùng <strong>Lưu và kiểm tra</strong>.', '');
-    elCount.textContent = '—';
-    elFolderSz.textContent = '—';
-    elTs.textContent = '—';
-    if (elEmail) elEmail.textContent = '—';
-    return;
+  const prevBtnHtml = btnRefresh ? btnRefresh.innerHTML : '';
+  if (btnRefresh) {
+    btnRefresh.disabled = true;
+    btnRefresh.innerHTML = '<i data-lucide="refresh-cw" style="width:13px;height:13px"></i> Đang cập nhật…';
+  }
+  if (!driveStorageHasData) {
+    resetUi('Đang tải…', '');
   }
 
-  try {
-    const cap = await ttRequireBackend();
-    const ctx = ttSessionIdentity();
-    if (!ttCloudMode() || ctx.dataset !== cap.datasetId || ctx.endpoint !== cap.url) {
-      resetUi('Cần đăng nhập phiên Cloud v2 (Admin/Kỹ thuật) để đọc dung lượng Drive.', '');
+  driveStorageInFlight = (async () => {
+    if (!SETTINGS.scriptUrl) {
+      driveStorageHasData = false;
+      resetUi('Chưa kết nối Google. Hãy lưu URL Apps Script và dùng <strong>Lưu và kiểm tra</strong>.', '');
       elCount.textContent = '—';
       elFolderSz.textContent = '—';
       elTs.textContent = '—';
       if (elEmail) elEmail.textContent = '—';
       return;
     }
-    const resp = await fetch(cap.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'drive_storage',
-        appId: TT_APP_ID,
-        protocolVersion: 2,
-        datasetId: cap.datasetId,
-        sessionToken: ctx.token
-      })
-    });
-    if (!resp.ok) throw new Error('HTTP_' + resp.status);
-    const json = await resp.json();
-    if (!ttSameSession(ctx)) return;
-    if (json && json.ok === false && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(json.errorCode || ''))) {
-      if (typeof ttInvalidateSession === 'function') ttInvalidateSession('remote_' + String(json.errorCode).toLowerCase());
-      if (typeof updateDriveStatus === 'function') updateDriveStatus(false);
-      resetUi('Phiên đăng nhập Cloud v2 đã hết hạn hoặc bị thu hồi. Hãy nhập lại tài khoản quản trị và bấm <strong>Lưu và kiểm tra</strong>.', '');
-      elCount.textContent = '—';
-      elFolderSz.textContent = '—';
-      elTs.textContent = '—';
-      if (elEmail) elEmail.textContent = '—';
-      return;
-    }
-    if (!json || json.ok !== true || json.action !== 'drive_storage' || json.appId !== TT_APP_ID || json.datasetId !== cap.datasetId) {
-      throw new Error((json && json.errorCode) || 'bad_response');
-    }
 
-    const qn = (v) => {
-      if (v == null || v === '') return 0;
-      const n = typeof v === 'string' ? parseFloat(v.replace(/,/g, '')) : Number(v);
-      return isFinite(n) ? n : 0;
-    };
-    const used = qn(json.usedBytes);
-    const lim = qn(json.limitBytes);
-    const folderB = qn(json.folderUsedBytes);
-    const d = qn(json.usageInDrive);
-    const ph = qn(json.usageInPhotos);
-    const mail = qn(json.usageGmailOther);
-    const pctUsed = lim > 0 ? Math.min(100, (used / lim) * 100) : 0;
-
-    if (lim > 0) {
-      let wD = (d / lim) * 100;
-      let wP = (ph / lim) * 100;
-      let wM = (mail / lim) * 100;
-      let wF = ((lim - used) / lim) * 100;
-      if (wF < 0) wF = 0;
-      const sum = wD + wP + wM + wF;
-      if (sum > 0.01 && Math.abs(sum - 100) > 0.05) {
-        const k = 100 / sum;
-        wD *= k; wP *= k; wM *= k; wF *= k;
+    try {
+      const cap = await ttRequireBackend();
+      const ctx = ttSessionIdentity();
+      if (!ttCloudMode() || ctx.dataset !== cap.datasetId || ctx.endpoint !== cap.url) {
+        driveStorageHasData = false;
+        resetUi('Cần đăng nhập phiên Cloud v2 (Admin/Kỹ thuật) để đọc dung lượng Drive.', '');
+        elCount.textContent = '—';
+        elFolderSz.textContent = '—';
+        elTs.textContent = '—';
+        if (elEmail) elEmail.textContent = '—';
+        return;
       }
-      setSeg('g-seg-drive', wD);
-      setSeg('g-seg-photos', wP);
-      setSeg('g-seg-mail', wM);
-      setSeg('g-seg-free', wF);
-      elHead.innerHTML =
-        `Đã sử dụng <strong>${formatGbHeadline(used)}</strong> trong tổng <strong>${formatGbHeadline(lim)}</strong>` +
-        ` <span style="color:var(--text3);font-weight:500">(${Math.round(pctUsed)}%)</span>`;
-    } else if (used > 0) {
-      const u = used;
-      let wD = (d / u) * 100;
-      let wP = (ph / u) * 100;
-      let wM = (mail / u) * 100;
-      const s = wD + wP + wM || 1;
-      const k = 100 / s;
-      wD *= k; wP *= k; wM *= k;
-      setSeg('g-seg-drive', wD);
-      setSeg('g-seg-photos', wP);
-      setSeg('g-seg-mail', wM);
-      setSeg('g-seg-free', 0);
-      elHead.innerHTML =
-        `Đã sử dụng <strong>${formatGbHeadline(used)}</strong> <span style="color:var(--text3);font-weight:500">(Google không trả về hạn mức — thường gặp với Workspace / gói không giới hạn)</span>`;
-    } else if (folderB > 0) {
-      setSeg('g-seg-drive', 100);
-      setSeg('g-seg-photos', 0);
-      setSeg('g-seg-mail', 0);
-      setSeg('g-seg-free', 0);
-      elHead.innerHTML =
-        `Google chưa trả về tổng dung lượng tài khoản. Ước tính từ thư mục ảnh app: <strong>${formatGbHeadline(folderB)}</strong> <span style="color:var(--text3);font-weight:500">(chỉ một phần Drive)</span>`;
-    } else {
-      setSeg('g-seg-drive', 0);
-      setSeg('g-seg-photos', 0);
-      setSeg('g-seg-mail', 0);
-      setSeg('g-seg-free', 100);
-      elHead.textContent = 'Chưa có dữ liệu dung lượng hoặc tài khoản chưa dùng dung lượng.';
-    }
+      const resp = await fetch(cap.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'drive_storage',
+          appId: TT_APP_ID,
+          protocolVersion: 2,
+          datasetId: cap.datasetId,
+          sessionToken: ctx.token
+        })
+      });
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      const json = await resp.json();
+      if (!ttSameSession(ctx)) return;
+      if (json && json.ok === false && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(json.errorCode || ''))) {
+        if (typeof ttInvalidateSession === 'function') ttInvalidateSession('remote_' + String(json.errorCode).toLowerCase());
+        if (typeof updateDriveStatus === 'function') updateDriveStatus(false);
+        driveStorageHasData = false;
+        resetUi('Phiên đăng nhập Cloud v2 đã hết hạn hoặc bị thu hồi. Hãy nhập lại tài khoản quản trị và bấm <strong>Lưu và kiểm tra</strong>.', '');
+        elCount.textContent = '—';
+        elFolderSz.textContent = '—';
+        elTs.textContent = '—';
+        if (elEmail) elEmail.textContent = '—';
+        return;
+      }
+      if (!json || json.ok !== true || json.action !== 'drive_storage' || json.appId !== TT_APP_ID || json.datasetId !== cap.datasetId) {
+        throw new Error((json && json.errorCode) || 'bad_response');
+      }
 
-    if (elLeg) {
-      const cDrive = '#1a73e8';
-      const cPh = '#fbbc04';
-      const cMail = '#ea4335';
-      const cFree = '#dadce0';
-      const legRow = (color, label, b) =>
-        `<span class="g-leg"><span class="g-leg-dot" style="background:${color}"></span>${label}: <strong>${formatBytes(b)}</strong></span>`;
-      let html = legRow(cDrive, 'Drive (gồm thùng rác)', d) +
-        legRow(cPh, 'Google Ảnh', ph) +
-        legRow(cMail, 'Gmail &amp; khác', mail);
-      if (lim > 0) html += legRow(cFree, 'Còn trống', Math.max(0, lim - used));
-      elLeg.innerHTML = html;
-    }
+      const qn = (v) => {
+        if (v == null || v === '') return 0;
+        const n = typeof v === 'string' ? parseFloat(v.replace(/,/g, '')) : Number(v);
+        return isFinite(n) ? n : 0;
+      };
+      const used = qn(json.usedBytes);
+      const lim = qn(json.limitBytes);
+      const folderB = qn(json.folderUsedBytes);
+      const d = qn(json.usageInDrive);
+      const ph = qn(json.usageInPhotos);
+      const mail = qn(json.usageGmailOther);
+      const pctUsed = lim > 0 ? Math.min(100, (used / lim) * 100) : 0;
 
-    if (elFoot) {
-      const src = json.quotaSource || '';
-      elFoot.textContent =
-        src === 'about_v3'
-          ? 'Nguồn: Google Drive API.'
-          : src === 'mixed'
-            ? 'Một phần dung lượng lấy từ DriveApp; mục Drive/Gmail/Ảnh có thể gộp chung.'
-            : src === 'driveapp'
-              ? 'Chỉ đọc được DriveApp; thiếu chi tiết Google One.'
-              : '';
-    }
+      if (lim > 0) {
+        let wD = (d / lim) * 100;
+        let wP = (ph / lim) * 100;
+        let wM = (mail / lim) * 100;
+        let wF = ((lim - used) / lim) * 100;
+        if (wF < 0) wF = 0;
+        const sum = wD + wP + wM + wF;
+        if (sum > 0.01 && Math.abs(sum - 100) > 0.05) {
+          const k = 100 / sum;
+          wD *= k; wP *= k; wM *= k; wF *= k;
+        }
+        setSeg('g-seg-drive', wD);
+        setSeg('g-seg-photos', wP);
+        setSeg('g-seg-mail', wM);
+        setSeg('g-seg-free', wF);
+        elHead.innerHTML =
+          `Đã sử dụng <strong>${formatGbHeadline(used)}</strong> trong tổng <strong>${formatGbHeadline(lim)}</strong>` +
+          ` <span style="color:var(--text3);font-weight:500">(${Math.round(pctUsed)}%)</span>`;
+      } else if (used > 0) {
+        const u = used;
+        let wD = (d / u) * 100;
+        let wP = (ph / u) * 100;
+        let wM = (mail / u) * 100;
+        const s = wD + wP + wM || 1;
+        const k = 100 / s;
+        wD *= k; wP *= k; wM *= k;
+        setSeg('g-seg-drive', wD);
+        setSeg('g-seg-photos', wP);
+        setSeg('g-seg-mail', wM);
+        setSeg('g-seg-free', 0);
+        elHead.innerHTML =
+          `Đã sử dụng <strong>${formatGbHeadline(used)}</strong> <span style="color:var(--text3);font-weight:500">(Google không trả về hạn mức — thường gặp với Workspace / gói không giới hạn)</span>`;
+      } else if (folderB > 0) {
+        setSeg('g-seg-drive', 100);
+        setSeg('g-seg-photos', 0);
+        setSeg('g-seg-mail', 0);
+        setSeg('g-seg-free', 0);
+        elHead.innerHTML =
+          `Google chưa trả về tổng dung lượng tài khoản. Ước tính từ thư mục ảnh app: <strong>${formatGbHeadline(folderB)}</strong> <span style="color:var(--text3);font-weight:500">(chỉ một phần Drive)</span>`;
+      } else {
+        setSeg('g-seg-drive', 0);
+        setSeg('g-seg-photos', 0);
+        setSeg('g-seg-mail', 0);
+        setSeg('g-seg-free', 100);
+        elHead.textContent = 'Chưa có dữ liệu dung lượng hoặc tài khoản chưa dùng dung lượng.';
+      }
 
-    if (elEmail) elEmail.textContent = json.userEmail || 'Không rõ';
-    elCount.textContent = Number(json.fileCount || 0).toLocaleString('vi-VN');
-    elFolderSz.textContent = formatBytes(folderB);
-    const ts = json.scannedAt ? new Date(json.scannedAt) : null;
-    elTs.textContent = ts && !isNaN(ts.getTime()) ? ts.toLocaleString('vi-VN') : '—';
-  } catch (e) {
-    console.warn('[drive_storage]', e);
-    resetUi('<span style="color:var(--red)">Không tải được dung lượng.</span> Kiểm tra kết nối mạng hoặc URL Apps Script.', '');
-    elCount.textContent = '—';
-    elFolderSz.textContent = '—';
-    elTs.textContent = '—';
-    if (elEmail) elEmail.textContent = '—';
-  }
+      if (elLeg) {
+        const cDrive = '#1a73e8';
+        const cPh = '#fbbc04';
+        const cMail = '#ea4335';
+        const cFree = '#dadce0';
+        const legRow = (color, label, b) =>
+          `<span class="g-leg"><span class="g-leg-dot" style="background:${color}"></span>${label}: <strong>${formatBytes(b)}</strong></span>`;
+        let html = legRow(cDrive, 'Drive (gồm thùng rác)', d) +
+          legRow(cPh, 'Google Ảnh', ph) +
+          legRow(cMail, 'Gmail &amp; khác', mail);
+        if (lim > 0) html += legRow(cFree, 'Còn trống', Math.max(0, lim - used));
+        elLeg.innerHTML = html;
+      }
+
+      if (elFoot) {
+        const src = json.quotaSource || '';
+        elFoot.textContent =
+          src === 'about_v3'
+            ? 'Nguồn: Google Drive API.'
+            : src === 'mixed'
+              ? 'Một phần dung lượng lấy từ DriveApp; mục Drive/Gmail/Ảnh có thể gộp chung.'
+              : src === 'driveapp'
+                ? 'Chỉ đọc được DriveApp; thiếu chi tiết Google One.'
+                : '';
+      }
+
+      if (elEmail) elEmail.textContent = json.userEmail || 'Không rõ';
+      if (elFolderName && json.folderName) elFolderName.textContent = json.folderName;
+      elCount.textContent = Number(json.fileCount || 0).toLocaleString('vi-VN');
+      elFolderSz.textContent = formatBytes(folderB);
+      const ts = json.scannedAt ? new Date(json.scannedAt) : null;
+      elTs.textContent = ts && !isNaN(ts.getTime()) ? ts.toLocaleString('vi-VN') : '—';
+      driveStorageHasData = true;
+      driveStorageLastLoadedAt = Date.now();
+      driveStorageLastUrl = cap.url;
+    } catch (e) {
+      console.warn('[drive_storage]', e);
+      if (driveStorageHasData) {
+        if (typeof toast === 'function') toast('Không cập nhật được dung lượng Drive — giữ dữ liệu hiện tại', 'warning');
+      } else {
+        resetUi('<span style="color:var(--red)">Không tải được dung lượng.</span> Kiểm tra kết nối mạng hoặc URL Apps Script.', '');
+        elCount.textContent = '—';
+        elFolderSz.textContent = '—';
+        elTs.textContent = '—';
+        if (elEmail) elEmail.textContent = '—';
+      }
+    }
+  })().finally(() => {
+    driveStorageInFlight = null;
+    if (btnRefresh) {
+      btnRefresh.disabled = false;
+      btnRefresh.innerHTML = prevBtnHtml || '<i data-lucide="refresh-cw" style="width:13px;height:13px"></i> Cập nhật ngay';
+    }
+    try { if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); } catch (_) {}
+  });
+  return driveStorageInFlight;
 }
 
 function startDriveStorageAutoRefresh() {
-  if (driveStorageInterval) clearInterval(driveStorageInterval);
-  // Refresh ngay + mỗi 15s chỉ khi đang mở trang Cài đặt (tránh polling nền gây giật/hao pin)
-  refreshDriveStorageOnce();
-  driveStorageInterval = setInterval(() => {
-    if (document.visibilityState === 'visible' && document.getElementById('page-settings')?.classList.contains('active')) {
-      refreshDriveStorageOnce();
-    }
-  }, 15000);
+  if (driveStorageInterval) {
+    clearInterval(driveStorageInterval);
+    driveStorageInterval = null;
+  }
+  refreshDriveStorageOnce({ force: false });
 }
 
 // ══════ TICKET EDIT HISTORY (Admin) ══════
@@ -11330,7 +11370,7 @@ async function testDrive() {
       adoptScriptUrl(cap.url, { manual: true });
       updateDriveStatus(true);
       if (typeof ttRenderModeStatus === 'function') ttRenderModeStatus();
-      await Promise.allSettled([refreshDriveStorageOnce(), backgroundSyncLoop()]);
+      await Promise.allSettled([refreshDriveStorageOnce({ force: true }), backgroundSyncLoop()]);
       const syncedCount = DB.tickets.filter(t => !t.__demo && t.status !== '__DELETED__').length;
       setMsg('✔ Đã kết nối Google Drive & đồng bộ thành công (<b>' + syncedCount + '</b> phiếu · Dataset: <b>' + escHtml(cap.datasetId) + '</b>).', 'var(--green)');
       toast('Đã kết nối Cloud & đồng bộ xong', 'success');
@@ -11346,7 +11386,7 @@ async function testDrive() {
         ttApplyAuthenticatedCloudUser(autoUser);
         updateDriveStatus(true);
         if (typeof ttRenderModeStatus === 'function') ttRenderModeStatus();
-        await Promise.allSettled([refreshDriveStorageOnce(), backgroundSyncLoop()]);
+        await Promise.allSettled([refreshDriveStorageOnce({ force: true }), backgroundSyncLoop()]);
         const syncedCount = DB.tickets.filter(t => !t.__demo && t.status !== '__DELETED__').length;
         setMsg('✔ Đã kết nối Google Drive & đồng bộ thành công (<b>' + syncedCount + '</b> phiếu · Dataset: <b>' + escHtml(cap.datasetId) + '</b>).', 'var(--green)');
         toast('Đã kết nối Cloud & đồng bộ xong', 'success');
@@ -11391,8 +11431,12 @@ async function pullFromSheets(opts) {
      ttBackendV2.datasetId!==cap.datasetId||
      snapshot.datasetId!==cap.datasetId)
     throw Error('ENDPOINT_OR_DATASET_ROTATED');
+  let rescueMissingLocal=false;
+  try{rescueMissingLocal=localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';}catch(_){}
   const result=await TTCandidateData.applyServerSnapshot(snapshot.rows,
-   {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url});
+   {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url,rescueMissingLocal});
+  try{localStorage.removeItem('tt_rescue_missing_taichay777_v1');}catch(_){}
+  if(result&&result.rescued>0)ttBgSyncNeedsAnotherPass=true;
   if(!silent)toast('Đã áp dụng snapshot v2 đủ trang; '+result.applied+' phiếu cập nhật.','success');
   return {status:'applied',...result,revision:snapshot.revision};
  }catch(e){

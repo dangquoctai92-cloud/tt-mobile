@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261205-pwa-1955';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261205-pwa-2040';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -941,6 +941,7 @@ async function applyServerSnapshot(rows,binding){
  return lock(()=>{
   const db=read(),pending=new Map(),deleted=new Map(),
     updates=[],removals=[],graveUpdates=[],conflicts=[],skipped=[],seen=new Set();
+  let reboundEndpoint=false,rescued=0;
   const register=(map,id,revision,kind,source)=>{
    const key=String(id),previous=map.get(key);
    if(!previous||Number(previous.revision)<Number(revision))
@@ -948,10 +949,12 @@ async function applyServerSnapshot(rows,binding){
   };
   for(const op of [...(db.outbox||[]),...(db.tombstones||[])]){
    const id=String(op.ticketId),dataset=op.datasetId,endpoint=op.endpoint;
-   if((dataset&&dataset!==binding.datasetId)||
-      (endpoint&&endpoint!==binding.url))
+   if(dataset&&dataset!==binding.datasetId)
      register(pending,id,op.revision,'binding_mismatch',op);
-   else register(pending,id,op.revision,op.action==='delete'?'delete':'upsert',op);
+   else{
+     if(endpoint&&endpoint!==binding.url){op.endpoint=binding.url;reboundEndpoint=true;}
+     register(pending,id,op.revision,op.action==='delete'?'delete':'upsert',op);
+   }
   }
   for(const t of db.tickets){
    if(t.needs_sync||t.pending_operation_id)
@@ -960,9 +963,12 @@ async function applyServerSnapshot(rows,binding){
   for(const tomb of db.tombstones||[])
     register(deleted,tomb.ticketId,tomb.revision,'pending_delete',tomb);
   for(const acked of db.ackedDeletes||[]){
-   if(acked.datasetId!==binding.datasetId||acked.endpoint!==binding.url)
+   if(acked.datasetId!==binding.datasetId)
      register(pending,acked.ticketId,acked.revision,'binding_mismatch',acked);
-   else register(deleted,acked.ticketId,acked.revision,'acked_delete',acked);
+   else{
+     if(acked.endpoint!==binding.url){acked.endpoint=binding.url;reboundEndpoint=true;}
+     register(deleted,acked.ticketId,acked.revision,'acked_delete',acked);
+   }
   }
   for(const entry of rows){
    if(!entry||entry.ticketId===null||entry.ticketId===undefined||
@@ -1041,9 +1047,25 @@ async function applyServerSnapshot(rows,binding){
      }
      return false;
     };
-    if(Object.keys(entry.row).some(k=>!ignored.has(k)&&
-       !sameField(k,old[k],entry.row[k]))){
+    const sameImageIdentity=(a,b)=>{
+     try{
+      const norm=v=>strictArray(v,'img').map(x=>x&&typeof x==='object'&&!Array.isArray(x)
+       ?{imageId:x.imageId??null,sha256:x.sha256??null}:x);
+      return same(norm(a),norm(b));
+     }catch(_){return false;}
+    };
+    let contentMismatch=false,urlMigrated=false;
+    for(const k of Object.keys(entry.row)){
+     if(ignored.has(k))continue;
+     if(sameField(k,old[k],entry.row[k]))continue;
+     if(slots.includes(k)&&sameImageIdentity(old[k],entry.row[k])){urlMigrated=true;continue;}
+     contentMismatch=true;break;
+    }
+    if(contentMismatch){
       conflicts.push(id+':EQUAL_REVISION_CONTENT_MISMATCH');continue;
+    }
+    if(urlMigrated){
+      updates.push(clean);continue;
     }
     skipped.push({ticketId:id,reason:'ALREADY_ACKNOWLEDGED',
       serverRevision:rev});continue;
@@ -1053,8 +1075,35 @@ async function applyServerSnapshot(rows,binding){
   if(conflicts.length)
     fail('Snapshot xung đột. Không thay đổi bất kỳ phiếu nào: '+conflicts.join(','),
       'SNAPSHOT_CONFLICT');
-  if(!updates.length&&!removals.length&&!graveUpdates.length)
-    return {applied:0,deleted:0,skipped:skipped.length,outbox:db.outbox.length,
+  if(binding.rescueMissingLocal===true){
+   db.outbox=Array.isArray(db.outbox)?db.outbox:[];
+   for(const t of db.tickets){
+    if(!t||t.__demo)continue;
+    const tid=String(t.id);
+    if(seen.has(tid)||deleted.has(tid)||pending.has(tid))continue;
+    t.server_revision=0;
+    t.local_revision=Math.max(1,Number(t.local_revision)||1);
+    t.needs_sync=true;
+    t.pending_operation_id=uid();
+    t.local_updated_at=Date.now();
+    db.outbox.push({
+     ticketId:t.id,
+     operationId:t.pending_operation_id,
+     revision:t.local_revision,
+     expectedRevision:0,
+     datasetId:binding.datasetId,
+     endpoint:binding.url,
+     appId:'tt-mobile',
+     protocolVersion:2,
+     action:'upsert',
+     row:clone(t),
+     createdAt:Date.now()
+    });
+    rescued++;
+   }
+  }
+  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued)
+    return {applied:0,deleted:0,skipped:skipped.length,rescued:0,outbox:db.outbox.length,
       tombstones:db.tombstones.length};
   for(const r of graveUpdates)
    ttPersistRemoteDeleteWatermark(db,{ticketId:r.id,revision:r.revision,
@@ -1070,7 +1119,7 @@ async function applyServerSnapshot(rows,binding){
   }
   pendingActiveBinding={datasetId:binding.datasetId,endpoint:binding.url};
   const saved=stage(db,{});
-  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,
+  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,rescued,
     outbox:saved.outbox.length,tombstones:saved.tombstones.length};
  });
 }
