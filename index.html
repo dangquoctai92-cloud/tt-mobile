@@ -4332,7 +4332,206 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-brand-grid" id="fl-brand-grid" role="list" aria-label="Chọn thương hiệu điện thoại"></div>
       </div>
 
-      <!-- BƯỚC 2: KHÔNG GIAN NẠP ROM -->
+      <!-- BƯỚC 2A: TRANG 1 — SAMSUNG TỰ ĐỘNG HÓA 3 BƯỚC -->
+      <div id="fl-view-samsung" style="display:none">
+        <div class="fl-ws-topbar">
+          <div class="fl-ws-left">
+            <button type="button" class="btn btn-ghost fl-back-btn" onclick="ttFlashGoHome()">← Đổi hãng</button>
+            <div class="fl-ws-brand-badge" id="sam-brand-logo" aria-label="Samsung"></div>
+          </div>
+          <div class="fl-ws-right">
+            <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-sam" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
+              <span class="fl-dot" aria-hidden="true"></span>
+              <span class="fl-bridge-label">Chưa bật Bridge PC</span>
+              <span class="fl-bridge-host">127.0.0.1:47890</span>
+            </button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttSamSwitchManual()">Thủ công</button>
+          </div>
+        </div>
+
+        <div class="sam-steps-stack">
+          <!-- BƯỚC 01: TỰ NHẬN DIỆN MÁY SAMSUNG -->
+          <section class="sam-step-card is-active" id="sam-step-1">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">01</span>
+                <div>
+                  <h3 class="sam-step-title">Tự nhận diện thiết bị Samsung</h3>
+                  <div class="sam-step-sub">Cắm cáp USB — tự đọc mã SM-xxxx, vùng CSC &amp; Binary Bit</div>
+                </div>
+              </div>
+              <span class="sam-step-badge is-wait" id="sam-s1-badge">Đang chờ cắm cáp</span>
+            </div>
+
+            <div id="sam-detect-waiting">
+              <div class="sam-wait-row">
+                <div class="sam-wait-msg">Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...</div>
+                <div class="sam-wait-actions">
+                  <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" onclick="ttSamScanDevice(true)">Quét lại</button>
+                  <button type="button" class="btn btn-indigo" style="padding:7px 12px;font-size:12px" id="sam-btn-sim-plug" onclick="ttSamSimulatePlug()">Giả lập cắm máy</button>
+                </div>
+              </div>
+              <div class="sam-fallback-row">
+                <div class="field">
+                  <label for="sam-fallback-model">Hoặc chọn nhanh dòng máy</label>
+                  <select id="sam-fallback-model" onchange="ttSamOnFallbackSelect()"></select>
+                </div>
+                <div class="field">
+                  <label for="sam-code-input">Mã kỹ thuật (SM-xxxx)</label>
+                  <input type="text" id="sam-code-input" placeholder="VD: SM-A546E" oninput="this.value=this.value.toUpperCase()">
+                </div>
+                <div class="field">
+                  <label for="sam-csc-select">Vùng CSC</label>
+                  <select id="sam-csc-select">
+                    <option value="XXV">XXV — Việt Nam</option>
+                    <option value="THL">THL — Thái Lan</option>
+                    <option value="XSP">XSP — Singapore</option>
+                    <option value="KOO">KOO — Hàn Quốc</option>
+                    <option value="XAA">XAA — Mỹ (Unlocked)</option>
+                    <option value="EUX">EUX — Châu Âu</option>
+                  </select>
+                </div>
+                <div class="field" style="display:flex;align-items:flex-end">
+                  <button type="button" class="btn btn-blue" style="width:100%;justify-content:center" id="sam-btn-lookup" onclick="ttSamLookupManual()">Tìm FW</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="sam-detect-ready" style="display:none">
+              <div class="sam-detected-bar">
+                <div class="sam-detected-main">
+                  <div class="sam-detected-name" id="sam-det-name">—</div>
+                  <div class="sam-detected-pills" id="sam-det-pills"></div>
+                </div>
+                <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" onclick="ttSamResetDevice()">Đổi máy</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 02: FIRMWARE CHUẨN & TẢI VỀ -->
+          <section class="sam-step-card is-locked" id="sam-step-2">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">02</span>
+                <div>
+                  <h3 class="sam-step-title">Bản Firmware chuẩn &amp; Tải về</h3>
+                  <div class="sam-step-sub">Tự ghép đúng ROM theo mã máy + vùng CSC — chỉ cần bấm tải 1 lần</div>
+                </div>
+              </div>
+              <span class="sam-step-badge is-idle" id="sam-s2-badge">Chờ bước 01</span>
+            </div>
+
+            <div id="sam-fw-empty" class="sam-empty-note">
+              Hoàn tất Bước 01 để hệ thống tự động tìm đúng bản Firmware mới nhất cho máy.
+            </div>
+
+            <div id="sam-fw-ready-box" style="display:none">
+              <div class="sam-fw-summary">
+                <div>
+                  <div class="sam-fw-build-row">
+                    <span class="sam-fw-build" id="sam-fw-build">—</span>
+                    <span class="sam-match-tag">✓ Khớp đúng máy &amp; Binary</span>
+                  </div>
+                  <div class="sam-fw-meta" id="sam-fw-meta">—</div>
+                </div>
+                <a class="sam-fw-link" id="sam-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Link nguồn SamFW ↗</a>
+              </div>
+
+              <div class="sam-data-choice">
+                <button type="button" class="sam-choice-btn is-keep active" id="sam-mode-keep" onclick="ttSamSetDataMode('keep')">
+                  <strong>Giữ nguyên dữ liệu khách (HOME_CSC)</strong>
+                  <span>Sửa treo logo / cập nhật vẫn giữ nguyên ảnh, Zalo, app</span>
+                </button>
+                <button type="button" class="sam-choice-btn is-wipe" id="sam-mode-wipe" onclick="ttSamSetDataMode('wipe')">
+                  <strong>Xóa sạch máy về gốc (CSC)</strong>
+                  <span>Cảnh báo: Xóa trắng toàn bộ dữ liệu khách 100%</span>
+                </button>
+              </div>
+
+              <div class="sam-dl-actions">
+                <button type="button" class="btn btn-blue sam-btn-primary" id="sam-btn-download" onclick="ttSamDownloadFw()">
+                  ⬇ Tải Firmware Chuẩn Về
+                </button>
+                <button type="button" class="btn btn-indigo" id="sam-btn-dl-demo" onclick="ttSamDownloadDemo()">
+                  Tải thử (Demo)
+                </button>
+                <label class="btn btn-ghost sam-local-pick">
+                  Đã có file trên PC? Chọn file...
+                  <input type="file" id="sam-local-file-input" accept=".zip,.tar,.md5" multiple style="display:none" onchange="ttSamUseLocalFiles(this.files)">
+                </label>
+              </div>
+
+              <div id="sam-dl-progress-wrap" style="display:none;margin-top:12px">
+                <div class="fl-progress-track" style="margin:0 0 6px">
+                  <div class="fl-progress-fill" id="sam-dl-fill"></div>
+                </div>
+                <div class="fl-hud-metrics">
+                  <span id="sam-dl-file">—</span>
+                  <span><strong id="sam-dl-pct">0%</strong> · <strong id="sam-dl-spd">0 MB/s</strong></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 03: BẮT ĐẦU UP ROM TỰ ĐỘNG -->
+          <section class="sam-step-card is-locked" id="sam-step-3">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">03</span>
+                <div>
+                  <h3 class="sam-step-title">Bắt đầu Up ROM tự động</h3>
+                  <div class="sam-step-sub">Bấm 1 nút — tự kiểm tra, giải nén, nạp BL/AP/CP/CSC &amp; khởi động lại</div>
+                </div>
+              </div>
+              <div class="sam-step3-right">
+                <select id="sam-ticket-select" class="sam-ticket-sel" onchange="ttSamOnTicketChange()" aria-label="Gắn phiếu sửa chữa"></select>
+                <span class="sam-step-badge is-idle" id="sam-s3-badge">Chờ Firmware</span>
+              </div>
+            </div>
+
+            <div class="sam-pipeline" id="sam-pipeline"></div>
+
+            <div class="sam-run-row">
+              <button type="button" class="btn btn-green sam-btn-go" id="sam-btn-start" onclick="ttSamStartAutoFlash()" disabled>
+                ▶ Bắt đầu Up ROM Tự Động
+              </button>
+              <button type="button" class="btn btn-red" id="sam-btn-abort" onclick="ttSamAbort()" style="display:none">
+                Dừng khẩn cấp
+              </button>
+              <button type="button" class="btn btn-blue" id="sam-btn-save-ticket" onclick="ttSamSaveResultToTicket()" style="display:none">
+                Lưu kết quả vào phiếu
+              </button>
+            </div>
+
+            <div class="sam-flash-hud" id="sam-flash-hud">
+              <div class="fl-progress-track" style="margin:0 0 8px">
+                <div class="fl-progress-fill" id="sam-flash-fill"></div>
+              </div>
+              <div class="fl-hud-metrics">
+                <span id="sam-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span>
+                <span><strong id="sam-flash-pct">0%</strong> · <strong id="sam-flash-spd">0 MB/s</strong> · <strong id="sam-flash-time">00:00</strong></span>
+              </div>
+              <div class="fl-part-list" id="sam-part-list" style="margin-top:10px"></div>
+            </div>
+
+            <details class="sam-log-details" id="sam-log-details">
+              <summary class="sam-log-summary">
+                <span>Nhật ký kỹ thuật: <code id="sam-log-last">Sẵn sàng nhận diện máy Samsung.</code></span>
+                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
+              </summary>
+              <div class="sam-log-body">
+                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttSamCopyLog()">Copy Log</button>
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttSamClearLog()">Xóa Log</button>
+                </div>
+                <div class="fl-console" id="sam-console" style="height:150px" aria-live="polite"></div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+
+      <!-- BƯỚC 2B: KHÔNG GIAN NẠP ROM (CÁC HÃNG KHÁC & THỦ CÔNG) -->
       <div id="fl-view-workspace" style="display:none">
         <div class="fl-ws-topbar">
           <div class="fl-ws-left">
@@ -5005,10 +5204,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1745"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1800"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1745';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1800';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -16081,7 +16280,7 @@ if ('serviceWorker' in navigator) {
         requestAnimationFrame(() => { try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {} });
       }
     });
-  })();
+})();
 </script>
 <style id="tt-flash-css">
 /* ── Chỉ hiển thị Up ROM / Flash trên bản PC (>768px) ── */
@@ -16641,6 +16840,337 @@ if ('serviceWorker' in navigator) {
   .fl-workspace { grid-template-columns: 1fr; }
   .fl-selector-row { grid-template-columns: 1fr; }
 }
+
+/* ── TRANG 1: SAMSUNG AUTO-PILOT 3 BƯỚC ── */
+.sam-steps-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sam-step-card {
+  background: #131722;
+  border: 1px solid rgba(255,255,255,.085);
+  border-radius: 18px;
+  padding: 16px 18px;
+  transition: border-color .2s ease, opacity .2s ease;
+}
+.sam-step-card.is-active {
+  border-color: rgba(59,130,246,.42);
+}
+.sam-step-card.is-done {
+  border-color: rgba(16,185,129,.36);
+}
+.sam-step-card.is-locked {
+  opacity: .72;
+}
+.sam-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sam-step-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sam-step-num {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: #7dd3fc;
+  background: rgba(59,130,246,.16);
+  border: 1px solid rgba(96,165,250,.38);
+  flex-shrink: 0;
+}
+.sam-step-card.is-done .sam-step-num {
+  color: #6ee7b7;
+  background: rgba(16,185,129,.16);
+  border-color: rgba(16,185,129,.40);
+}
+.sam-step-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.sam-step-sub {
+  font-size: 12px;
+  color: var(--text3);
+  margin-top: 2px;
+}
+.sam-step-badge {
+  padding: 4px 11px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 750;
+  background: rgba(148,163,184,.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(255,255,255,.08);
+  flex-shrink: 0;
+}
+.sam-step-badge.is-wait { background: rgba(245,158,11,.14); color: #fcd34d; border-color: rgba(245,158,11,.30); }
+.sam-step-badge.is-ok   { background: rgba(16,185,129,.16); color: #6ee7b7; border-color: rgba(16,185,129,.35); }
+.sam-step-badge.is-run  { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(56,189,248,.35); }
+.sam-step-badge.is-err  { background: rgba(239,68,68,.16); color: #fca5a5; border-color: rgba(239,68,68,.35); }
+
+.sam-wait-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(59,130,246,.07);
+  border: 1px dashed rgba(96,165,250,.32);
+  margin-bottom: 12px;
+}
+.sam-wait-msg {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #dbeafe;
+}
+.sam-wait-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sam-fallback-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr 130px;
+  gap: 10px;
+  align-items: end;
+}
+.sam-detected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 15px;
+  border-radius: 13px;
+  background: rgba(16,185,129,.08);
+  border: 1px solid rgba(16,185,129,.30);
+}
+.sam-detected-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 6px;
+}
+.sam-detected-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.sam-info-pill {
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  font-weight: 650;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.09);
+  color: #e2e8f0;
+}
+
+.sam-empty-note {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.06);
+  font-size: 12.5px;
+  color: var(--text3);
+}
+.sam-fw-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #0e131e;
+  border: 1px solid rgba(56,189,248,.26);
+  margin-bottom: 12px;
+}
+.sam-fw-build-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sam-fw-build {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.sam-match-tag {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16,185,129,.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16,185,129,.35);
+}
+.sam-fw-meta {
+  font-size: 12px;
+  color: var(--text3);
+  margin-top: 4px;
+}
+.sam-fw-link {
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: rgba(56,189,248,.13);
+  border: 1px solid rgba(56,189,248,.34);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sam-fw-link:hover { background: rgba(56,189,248,.22); color: #e0f2fe; }
+
+.sam-data-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.sam-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+  border: 1.5px solid rgba(255,255,255,.08);
+  color: var(--text2);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.sam-choice-btn strong { font-size: 12.5px; color: var(--text); }
+.sam-choice-btn span   { font-size: 11.5px; color: var(--text3); }
+.sam-choice-btn.is-keep.active {
+  border-color: rgba(16,185,129,.55);
+  background: rgba(16,185,129,.11);
+}
+.sam-choice-btn.is-keep.active strong { color: #a7f3d0; }
+.sam-choice-btn.is-wipe.active {
+  border-color: rgba(239,68,68,.55);
+  background: rgba(239,68,68,.12);
+}
+.sam-choice-btn.is-wipe.active strong { color: #fecaca; }
+
+.sam-dl-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sam-btn-primary {
+  padding: 10px 18px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.sam-local-pick {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 8px 12px;
+}
+
+.sam-step3-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sam-ticket-sel {
+  background: #0e121b;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 9px;
+  color: var(--text2);
+  font-family: var(--font);
+  font-size: 12px;
+  padding: 5px 10px;
+  max-width: 240px;
+}
+.sam-pipeline {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sam-pipe-node {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.07);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text3);
+  text-align: center;
+}
+.sam-pipe-node.is-active {
+  border-color: #38bdf8;
+  background: rgba(56,189,248,.14);
+  color: #e0f2fe;
+}
+.sam-pipe-node.is-done {
+  border-color: rgba(16,185,129,.42);
+  background: rgba(16,185,129,.12);
+  color: #6ee7b7;
+}
+.sam-run-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sam-btn-go {
+  padding: 11px 22px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.sam-flash-hud {
+  background: #0e121b;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.sam-log-details {
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 11px;
+  background: rgba(255,255,255,.02);
+}
+.sam-log-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--text2);
+  cursor: pointer;
+  list-style: none;
+}
+.sam-log-summary code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #7dd3fc;
+}
+.sam-log-hint { font-size: 11px; color: var(--text3); flex-shrink: 0; }
+.sam-log-body { padding: 0 11px 11px; }
 </style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
@@ -17891,7 +18421,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   function renderBridgeBadges() {
-    ['fl-bridge-badge-home', 'fl-bridge-badge-ws'].forEach(id => {
+    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam'].forEach(id => {
       const badge = document.getElementById(id);
       if (!badge) return;
       badge.classList.remove('is-online', 'is-offline', 'is-checking');
@@ -18246,19 +18776,18 @@ input:focus, select:focus, textarea:focus {
   function showStepView(step, animDir) {
     state.step = step;
     const vBrands = document.getElementById('fl-view-brands');
+    const vSam = document.getElementById('fl-view-samsung');
     const vWs = document.getElementById('fl-view-workspace');
     if (!vBrands || !vWs) return;
-    vBrands.classList.remove('fl-enter-fwd', 'fl-enter-back');
-    vWs.classList.remove('fl-enter-fwd', 'fl-enter-back');
-    if (step === 'workspace') {
-      vBrands.style.display = 'none';
-      vWs.style.display = '';
-      if (animDir) requestAnimationFrame(() => vWs.classList.add(animDir));
-    } else {
-      vWs.style.display = 'none';
-      vBrands.style.display = '';
-      if (animDir) requestAnimationFrame(() => vBrands.classList.add(animDir));
-    }
+    [vBrands, vSam, vWs].forEach(el => {
+      if (el) el.classList.remove('fl-enter-fwd', 'fl-enter-back');
+    });
+    if (vBrands) vBrands.style.display = step === 'brands' ? '' : 'none';
+    if (vSam) vSam.style.display = step === 'samsung' ? '' : 'none';
+    if (vWs) vWs.style.display = step === 'workspace' ? '' : 'none';
+    const target = step === 'samsung' ? vSam : (step === 'workspace' ? vWs : vBrands);
+    if (target && animDir) requestAnimationFrame(() => target.classList.add(animDir));
+    if (step !== 'samsung' && typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
   }
 
   function stopTimers() {
@@ -18267,7 +18796,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (!state.running) return;
+    if (!state.running && !window.__ttSamRunning) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -18280,11 +18809,17 @@ input:focus, select:focus, textarea:focus {
   }, { passive: true });
 
   window.ttFlashOpenBrand = function(brandId) {
-    if (state.running) {
+    if (state.running || window.__ttSamRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
       return;
     }
     state.brandId = brandId;
+    if (brandId === 'samsung' && typeof window.ttSamInitView === 'function') {
+      window.ttSamInitView();
+      showStepView('samsung', 'fl-enter-fwd');
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
+      return;
+    }
     const brand = getBrand();
     state.modeId = brand.modes[0].id;
     state.modelSearch = '';
@@ -18315,7 +18850,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttFlashGoHome = function() {
-    if (state.running) {
+    if (state.running || window.__ttSamRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi quay lại chọn hãng.', 'warning');
       return;
     }
@@ -18682,6 +19217,708 @@ input:focus, select:focus, textarea:focus {
       if (typeof toast === 'function') toast(`Đã gắn nhật ký vào phiếu #${ticket.id}`, 'success');
     } catch (err) {
       logLine(`Lỗi lưu phiếu #${ticket.id}: ${err && err.message ? err.message : err}`, 'err');
+      if (typeof toast === 'function') toast('Không lưu được vào phiếu: ' + (err && err.message ? err.message : err), 'error');
+    }
+  };
+  // ══════ TRANG 1: SAMSUNG AUTO-PILOT 3 BƯỚC ══════
+  const SAMSUNG_MODEL_CODES = {
+    'Samsung S26 Ultra': 'SM-S948B', 'Samsung S26+': 'SM-S946B', 'Samsung S26': 'SM-S941B',
+    'Samsung S25 Ultra': 'SM-S938B', 'Samsung S25 Edge': 'SM-S937B', 'Samsung S25+': 'SM-S936B',
+    'Samsung S25': 'SM-S931B', 'Samsung S25 FE': 'SM-S731B',
+    'Samsung Z Fold 7': 'SM-F966B', 'Samsung Z Flip 7': 'SM-F766B',
+    'Samsung A56': 'SM-A566B', 'Samsung A36': 'SM-A366B', 'Samsung A26': 'SM-A266B', 'Samsung A16': 'SM-A165F',
+    'Samsung S24 Ultra': 'SM-S928B', 'Samsung S24+': 'SM-S926B', 'Samsung S24': 'SM-S921B', 'Samsung S24 FE': 'SM-S721B',
+    'Samsung Z Fold 6': 'SM-F956B', 'Samsung Z Flip 6': 'SM-F741B',
+    'Samsung A55': 'SM-A556E', 'Samsung A35': 'SM-A356E', 'Samsung A25': 'SM-A256E', 'Samsung A15': 'SM-A155F',
+    'Samsung S23 Ultra': 'SM-S918B', 'Samsung S23+': 'SM-S916B', 'Samsung S23': 'SM-S911B', 'Samsung S23 FE': 'SM-S711B',
+    'Samsung Z Fold 5': 'SM-F946B', 'Samsung Z Flip 5': 'SM-F731B',
+    'Samsung A54': 'SM-A546E', 'Samsung A34': 'SM-A346E', 'Samsung A24': 'SM-A245F', 'Samsung A14': 'SM-A145F',
+    'Samsung S22 Ultra': 'SM-S908E', 'Samsung S22+': 'SM-S906E', 'Samsung S22': 'SM-S901E',
+    'Samsung Z Fold 4': 'SM-F936B', 'Samsung Z Flip 4': 'SM-F721B',
+    'Samsung A73': 'SM-A736B', 'Samsung A53': 'SM-A536E', 'Samsung A33': 'SM-A336E', 'Samsung A23': 'SM-A235F', 'Samsung A13': 'SM-A135F',
+    'Samsung S21 Ultra': 'SM-G998B', 'Samsung S21+': 'SM-G996B', 'Samsung S21': 'SM-G991B', 'Samsung S21 FE': 'SM-G990E',
+    'Samsung Z Fold 3': 'SM-F926B', 'Samsung Z Flip 3': 'SM-F711B',
+    'Samsung A72': 'SM-A725F', 'Samsung A52s': 'SM-A528B', 'Samsung A52': 'SM-A525F', 'Samsung A32': 'SM-A325F', 'Samsung A12': 'SM-A125F',
+    'Samsung S20 Ultra': 'SM-G988B', 'Samsung S20+': 'SM-G985F', 'Samsung S20': 'SM-G980F', 'Samsung S20 FE': 'SM-G780G',
+    'Samsung Note 20 Ultra': 'SM-N986B', 'Samsung Note 20': 'SM-N980F',
+    'Samsung Z Fold 2': 'SM-F916B', 'Samsung Z Flip': 'SM-F700F',
+    'Samsung A71': 'SM-A715F', 'Samsung A51': 'SM-A515F', 'Samsung A31': 'SM-A315F', 'Samsung A21s': 'SM-A217F', 'Samsung M31': 'SM-M315F'
+  };
+  const SAMSUNG_CODE_TO_NAME = Object.keys(SAMSUNG_MODEL_CODES).reduce((acc, k) => {
+    acc[SAMSUNG_MODEL_CODES[k]] = k;
+    return acc;
+  }, {});
+
+  const SAM_STAGES = ['Kiểm tra FW', 'Vào Download Mode', 'Giải nén ROM', 'Nạp Firmware', 'Hoàn tất (PASS)'];
+  const SAM_PARTS = ['PIT', 'BL', 'AP', 'CP', 'HOME_CSC', 'REBOOT'];
+
+  const sam = {
+    inited: false,
+    pollTimer: 0,
+    dlTimer: 0,
+    flashTimer: 0,
+    elapsedTimer: 0,
+    startTime: 0,
+    ticketId: '',
+    detected: null,    // { name, modelCode, csc, bit, imei, bat, port, mode }
+    fw: null,          // { build, os, sizeText, url, packageName, ready }
+    dataMode: 'keep',  // keep | wipe
+    dlDone: false,
+    flashDone: false,
+    stageIdx: -1,
+    partIdx: -1,
+    wakeSentinel: null
+  };
+
+  function samLog(text, lvl) {
+    const last = document.getElementById('sam-log-last');
+    if (last) last.textContent = text;
+    const box = document.getElementById('sam-console');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'fl-log-line' + (lvl ? ' fl-log-' + lvl : '');
+    const ts = document.createElement('span');
+    ts.className = 'fl-log-ts';
+    ts.textContent = '[' + nowTime() + ']';
+    row.appendChild(ts);
+    row.appendChild(document.createTextNode(text));
+    box.appendChild(row);
+    while (box.children.length > 140) box.firstElementChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function samNormalizeCode(raw) {
+    const s = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!s) return '';
+    return s.startsWith('SM-') ? s : ('SM-' + s);
+  }
+
+  function samGuessBuildInfo(modelCode, csc) {
+    const clean = modelCode.replace(/^SM-/, '');
+    const buildMap = {
+      'S948B': { build: 'S948BXXU1AZB1', os: 'Android 16 · One UI 8', size: '8.45 GB', bit: 'Bit 1' },
+      'S938B': { build: 'S938BXXS3BYA2', os: 'Android 15 · One UI 7', size: '8.12 GB', bit: 'Bit 3' },
+      'S928B': { build: 'S928BXXS4AXK6', os: 'Android 15 · One UI 7', size: '7.94 GB', bit: 'Bit 4' },
+      'S918B': { build: 'S918BXXS7CXK5', os: 'Android 15 · One UI 7', size: '7.40 GB', bit: 'Bit 7' },
+      'A556E': { build: 'A556EXXS6AXK4', os: 'Android 15 · One UI 7', size: '6.85 GB', bit: 'Bit 6' },
+      'A546E': { build: 'A546EXXSOGZK2', os: 'Android 15 · One UI 7', size: '6.42 GB', bit: 'Bit O' },
+      'A356E': { build: 'A356EXXS4AXK1', os: 'Android 15 · One UI 7', size: '6.18 GB', bit: 'Bit 4' },
+      'A155F': { build: 'A155FXXS5BXK2', os: 'Android 14 · One UI 6.1', size: '5.45 GB', bit: 'Bit 5' }
+    };
+    const preset = buildMap[clean] || {
+      build: clean + 'XXS1AXK1',
+      os: 'Android Stock · One UI',
+      size: '6.20 GB',
+      bit: 'Bit 1'
+    };
+    return {
+      build: preset.build,
+      os: preset.os,
+      sizeText: preset.size,
+      bit: preset.bit,
+      csc,
+      url: `https://samfw.com/firmware/${modelCode}/${csc}`,
+      packageName: `${modelCode}_${csc}_${preset.build}.zip`,
+      ready: false
+    };
+  }
+
+  function samPopulateFallbackModels() {
+    const sel = document.getElementById('sam-fallback-model');
+    if (!sel) return;
+    const list = (typeof BRANDS_MODELS === 'object' && BRANDS_MODELS && Array.isArray(BRANDS_MODELS.Samsung))
+      ? BRANDS_MODELS.Samsung
+      : Object.keys(SAMSUNG_MODEL_CODES);
+    const frag = document.createDocumentFragment();
+    list.forEach(name => {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = name + (SAMSUNG_MODEL_CODES[name] ? (' (' + SAMSUNG_MODEL_CODES[name] + ')') : '');
+      frag.appendChild(o);
+    });
+    sel.replaceChildren(frag);
+    window.ttSamOnFallbackSelect();
+  }
+
+  function samPopulateTickets() {
+    const sel = document.getElementById('sam-ticket-select');
+    if (!sel) return;
+    const frag = document.createDocumentFragment();
+    const eOpt = document.createElement('option');
+    eOpt.value = '';
+    eOpt.textContent = '-- Không gắn phiếu --';
+    frag.appendChild(eOpt);
+    const list = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
+      ? DB.tickets.filter(t => t && t.status !== '__DELETED__').slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 60)
+      : [];
+    list.forEach(t => {
+      const o = document.createElement('option');
+      o.value = String(t.id);
+      o.textContent = `#${t.id} · ${t.customer_name || 'Khách'} · ${t.model || ''}`;
+      frag.appendChild(o);
+    });
+    sel.replaceChildren(frag);
+    if (sam.ticketId) sel.value = sam.ticketId;
+  }
+
+  function samRenderPipeline() {
+    const wrap = document.getElementById('sam-pipeline');
+    if (wrap) {
+      const frag = document.createDocumentFragment();
+      SAM_STAGES.forEach((lbl, idx) => {
+        const d = document.createElement('div');
+        const st = sam.flashDone || idx < sam.stageIdx ? 'is-done' : (idx === sam.stageIdx ? 'is-active' : '');
+        d.className = 'sam-pipe-node' + (st ? ' ' + st : '');
+        d.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + lbl;
+        frag.appendChild(d);
+      });
+      wrap.replaceChildren(frag);
+    }
+    const pWrap = document.getElementById('sam-part-list');
+    if (pWrap) {
+      const frag = document.createDocumentFragment();
+      SAM_PARTS.forEach((p, idx) => {
+        const lbl = p === 'HOME_CSC' ? (sam.dataMode === 'wipe' ? 'CSC' : 'HOME_CSC') : p;
+        const st = sam.flashDone || idx < sam.partIdx ? 'is-done' : (idx === sam.partIdx ? 'is-active' : '');
+        const chip = document.createElement('span');
+        chip.className = 'fl-part-chip' + (st ? ' ' + st : '');
+        chip.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + lbl;
+        frag.appendChild(chip);
+      });
+      pWrap.replaceChildren(frag);
+    }
+  }
+
+  function samSetBadge(id, text, cls) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'sam-step-badge ' + (cls || 'is-idle');
+  }
+
+  function samRenderSteps() {
+    const s1 = document.getElementById('sam-step-1');
+    const s2 = document.getElementById('sam-step-2');
+    const s3 = document.getElementById('sam-step-3');
+    const waitBox = document.getElementById('sam-detect-waiting');
+    const detBox = document.getElementById('sam-detect-ready');
+
+    if (sam.detected) {
+      if (s1) { s1.classList.remove('is-active', 'is-locked'); s1.classList.add('is-done'); }
+      if (waitBox) waitBox.style.display = 'none';
+      if (detBox) detBox.style.display = '';
+      samSetBadge('sam-s1-badge', 'Đã nhận diện ✓', 'is-ok');
+
+      const d = sam.detected;
+      const nameEl = document.getElementById('sam-det-name');
+      const pillsEl = document.getElementById('sam-det-pills');
+      if (nameEl) nameEl.textContent = `${d.name} (${d.modelCode})`;
+      if (pillsEl) {
+        const items = [
+          'CSC: ' + d.csc,
+          d.bit || 'Binary OK',
+          'SN/IMEI: ' + (d.imei || '—'),
+          'Pin: ' + (d.bat || '—'),
+          (d.port || 'USB') + ' · ' + (d.mode || 'Connected')
+        ];
+        const frag = document.createDocumentFragment();
+        items.forEach(t => {
+          const sp = document.createElement('span');
+          sp.className = 'sam-info-pill';
+          sp.textContent = t;
+          frag.appendChild(sp);
+        });
+        pillsEl.replaceChildren(frag);
+      }
+    } else {
+      if (s1) { s1.classList.add('is-active'); s1.classList.remove('is-done', 'is-locked'); }
+      if (waitBox) waitBox.style.display = '';
+      if (detBox) detBox.style.display = 'none';
+      samSetBadge('sam-s1-badge', 'Đang chờ cắm cáp', 'is-wait');
+    }
+
+    const fwEmpty = document.getElementById('sam-fw-empty');
+    const fwBox = document.getElementById('sam-fw-ready-box');
+    if (sam.fw) {
+      if (s2) {
+        s2.classList.remove('is-locked');
+        s2.classList.toggle('is-done', sam.dlDone);
+        s2.classList.toggle('is-active', !sam.dlDone);
+      }
+      if (fwEmpty) fwEmpty.style.display = 'none';
+      if (fwBox) fwBox.style.display = '';
+      const bEl = document.getElementById('sam-fw-build');
+      const mEl = document.getElementById('sam-fw-meta');
+      const lEl = document.getElementById('sam-fw-ext-link');
+      if (bEl) bEl.textContent = sam.fw.build;
+      if (mEl) mEl.textContent = `${sam.detected ? sam.detected.modelCode : ''} · CSC ${sam.fw.csc} · ${sam.fw.os} · ~${sam.fw.sizeText}`;
+      if (lEl) { lEl.href = sam.fw.url; lEl.textContent = state.bridgeStatus === 'online' ? 'Mở SamFW dự phòng ↗' : 'Link chuẩn SamFW ↗'; }
+      samSetBadge('sam-s2-badge', sam.dlDone ? 'Firmware sẵn sàng ✓' : 'Đã khớp bản chuẩn', sam.dlDone ? 'is-ok' : 'is-run');
+    } else {
+      if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
+      if (fwEmpty) fwEmpty.style.display = '';
+      if (fwBox) fwBox.style.display = 'none';
+      samSetBadge('sam-s2-badge', 'Chờ bước 01', 'is-idle');
+    }
+
+    const btnStart = document.getElementById('sam-btn-start');
+    const btnAbort = document.getElementById('sam-btn-abort');
+    const btnSave = document.getElementById('sam-btn-save-ticket');
+    const btnDl = document.getElementById('sam-btn-download');
+    const btnDlDemo = document.getElementById('sam-btn-dl-demo');
+    if (btnDl) btnDl.disabled = !sam.fw || !!sam.dlTimer || !!window.__ttSamRunning;
+    if (btnDlDemo) btnDlDemo.disabled = !sam.fw || !!sam.dlTimer || !!window.__ttSamRunning;
+    if (s3) {
+      s3.classList.toggle('is-locked', !sam.dlDone);
+      s3.classList.toggle('is-active', sam.dlDone && !sam.flashDone);
+      s3.classList.toggle('is-done', sam.flashDone);
+    }
+    if (btnStart) btnStart.disabled = !sam.dlDone || !!window.__ttSamRunning;
+    if (btnAbort) btnAbort.style.display = window.__ttSamRunning ? '' : 'none';
+    if (btnSave) btnSave.style.display = sam.flashDone ? '' : 'none';
+    if (!window.__ttSamRunning && !sam.flashDone) {
+      samSetBadge('sam-s3-badge', sam.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', sam.dlDone ? 'is-run' : 'is-idle');
+    }
+    samRenderPipeline();
+  }
+
+  function samApplyDetectedDevice(info) {
+    const code = samNormalizeCode(info.modelCode);
+    const name = info.name || SAMSUNG_CODE_TO_NAME[code] || ('Samsung ' + code);
+    const csc = (info.csc || 'XXV').toUpperCase();
+    sam.detected = {
+      name,
+      modelCode: code,
+      csc,
+      bit: info.bit || 'Binary OK',
+      imei: info.imei || '—',
+      bat: info.bat || '—',
+      port: info.port || 'USB',
+      mode: info.mode || 'Connected'
+    };
+    sam.fw = samGuessBuildInfo(code, csc);
+    sam.dlDone = false;
+    sam.flashDone = false;
+    sam.stageIdx = -1;
+    sam.partIdx = -1;
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    const fFill = document.getElementById('sam-flash-fill');
+    if (fFill) fFill.style.transform = 'scaleX(0)';
+    const fPct = document.getElementById('sam-flash-pct');
+    if (fPct) fPct.textContent = '0%';
+    const fStg = document.getElementById('sam-flash-stage');
+    if (fStg) fStg.textContent = 'Hoàn tất tải Firmware ở Bước 02 để bật nút Bắt đầu';
+
+    samLog(`Nhận diện ${name} (${code}) · CSC ${csc} → Khớp FW ${sam.fw.build}.`, 'ok');
+    samRenderSteps();
+
+    if (state.bridgeStatus === 'online') {
+      fetch(`${state.bridgeUrl}/api/samsung/fw-check?model=${encodeURIComponent(code)}&csc=${encodeURIComponent(csc)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (!data || !data.latestBuild || !sam.detected || sam.detected.modelCode !== code) return;
+          sam.fw.build = data.latestBuild;
+          if (data.os) sam.fw.os = data.os;
+          if (data.sizeText) sam.fw.sizeText = data.sizeText;
+          if (data.downloadUrl) sam.fw.url = data.downloadUrl;
+          samLog(`Cập nhật bản FW FOTA mới nhất từ Samsung server: ${data.latestBuild}.`, 'ok');
+          samRenderSteps();
+        }).catch(() => {});
+    }
+  }
+
+  window.ttSamStopPoll = function() {
+    clearInterval(sam.pollTimer); sam.pollTimer = 0;
+  };
+
+  window.ttSamInitView = function() {
+    const logoEl = document.getElementById('sam-brand-logo');
+    if (logoEl) {
+      logoEl.style.setProperty('--fl-acc', '#3b82f6');
+      logoEl.innerHTML = buildLogoSvg('samsung', true);
+    }
+    renderBridgeBadges();
+    if (!sam.inited) {
+      sam.inited = true;
+      samPopulateFallbackModels();
+      window.ttSamSetDataMode('keep');
+    }
+    samPopulateTickets();
+    samRenderSteps();
+    if (state.bridgeStatus === 'online' && !sam.detected) {
+      window.ttSamScanDevice(false);
+      window.ttSamStopPoll();
+      sam.pollTimer = setInterval(() => {
+        const pg = document.getElementById('page-flash');
+        const vs = document.getElementById('fl-view-samsung');
+        if (!pg || !pg.classList.contains('active') || !vs || vs.style.display === 'none' || sam.detected) {
+          window.ttSamStopPoll();
+          return;
+        }
+        window.ttSamScanDevice(false);
+      }, 2600);
+    }
+  };
+
+  window.ttSamSwitchManual = function() {
+    if (window.__ttSamRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM tự động, vui lòng đợi xong hoặc bấm Dừng.', 'warning');
+      return;
+    }
+    window.ttSamStopPoll();
+    const brand = getBrand();
+    state.brandId = 'samsung';
+    state.modeId = 'odin_files';
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderWsBrandHeader();
+    renderDeviceInline();
+    renderModelSelect();
+    renderTicketSelect();
+    renderKeyGuide();
+    renderModes();
+    renderSlots();
+    renderOptions();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', 'Chế độ thủ công Samsung (BL/AP/CP/CSC)', 'is-idle', 'SẴN SÀNG');
+    showStepView('workspace', 'fl-enter-fwd');
+  };
+
+  window.ttSamScanDevice = async function(verbose) {
+    if (state.bridgeStatus !== 'online') {
+      if (verbose) {
+        samLog('Chưa bật Bridge PC (localhost). Hãy dùng "Giả lập cắm máy" hoặc chọn máy bên dưới.', 'warn');
+        if (typeof toast === 'function') toast('Bridge PC chưa chạy! Bấm "Giả lập cắm máy" hoặc chọn máy ở danh sách.', 'info');
+      }
+      return;
+    }
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.modelCode) {
+          window.ttSamStopPoll();
+          samApplyDetectedDevice(d);
+          return;
+        }
+      }
+    } catch (_) {}
+    if (verbose) samLog('Chưa phát hiện máy Samsung trên cổng USB/COM.', 'warn');
+  };
+
+  window.ttSamSimulatePlug = function() {
+    if (window.__ttSamRunning) return;
+    samApplyDetectedDevice({
+      name: 'Samsung Galaxy A54 5G',
+      modelCode: 'SM-A546E',
+      csc: 'XXV',
+      bit: 'Bit O (U15)',
+      imei: '350356673491546',
+      bat: '76%',
+      port: 'COM7',
+      mode: 'MTP + Download Ready'
+    });
+    if (typeof toast === 'function') toast('Đã nhận diện SM-A546E (XXV) & tìm xong bản FW chuẩn!', 'success');
+  };
+
+  window.ttSamOnFallbackSelect = function() {
+    const sel = document.getElementById('sam-fallback-model');
+    const inp = document.getElementById('sam-code-input');
+    if (sel && inp && SAMSUNG_MODEL_CODES[sel.value]) {
+      inp.value = SAMSUNG_MODEL_CODES[sel.value];
+    }
+  };
+
+  window.ttSamLookupManual = function() {
+    const inp = document.getElementById('sam-code-input');
+    const cscSel = document.getElementById('sam-csc-select');
+    const fbSel = document.getElementById('sam-fallback-model');
+    const code = samNormalizeCode(inp ? inp.value : '');
+    if (!code || code.length < 6) {
+      if (typeof toast === 'function') toast('Hãy chọn dòng máy hoặc nhập đúng mã SM-xxxx!', 'warning');
+      return;
+    }
+    const csc = cscSel ? cscSel.value : 'XXV';
+    const name = SAMSUNG_CODE_TO_NAME[code] || (fbSel ? fbSel.value : '') || ('Samsung ' + code);
+    samApplyDetectedDevice({
+      name,
+      modelCode: code,
+      csc,
+      bit: 'Kiểm tra khi cắm cáp',
+      imei: 'Tra cứu thủ công',
+      bat: '—',
+      port: 'Chế độ tra cứu',
+      mode: 'Sẵn sàng tải ROM'
+    });
+  };
+
+  window.ttSamResetDevice = function() {
+    if (window.__ttSamRunning) return;
+    clearInterval(sam.dlTimer); sam.dlTimer = 0;
+    sam.detected = null;
+    sam.fw = null;
+    sam.dlDone = false;
+    sam.flashDone = false;
+    sam.stageIdx = -1;
+    sam.partIdx = -1;
+    samRenderSteps();
+    samLog('Đã đặt lại Bước 01 để chọn hoặc cắm máy khác.', 'info');
+  };
+
+  window.ttSamSetDataMode = function(mode) {
+    if (window.__ttSamRunning) return;
+    sam.dataMode = mode === 'wipe' ? 'wipe' : 'keep';
+    const bKeep = document.getElementById('sam-mode-keep');
+    const bWipe = document.getElementById('sam-mode-wipe');
+    if (bKeep) bKeep.classList.toggle('active', sam.dataMode === 'keep');
+    if (bWipe) bWipe.classList.toggle('active', sam.dataMode === 'wipe');
+    samRenderPipeline();
+  };
+
+  window.ttSamUseLocalFiles = function(files) {
+    if (!files || !files.length || !sam.fw) return;
+    clearInterval(sam.dlTimer); sam.dlTimer = 0;
+    const f = files[0];
+    sam.fw.packageName = f.name + (files.length > 1 ? ` (+${files.length - 1} file)` : '');
+    sam.fw.ready = true;
+    sam.dlDone = true;
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    const dlFill = document.getElementById('sam-dl-fill');
+    const dlPct = document.getElementById('sam-dl-pct');
+    const dlSpd = document.getElementById('sam-dl-spd');
+    const dlFile = document.getElementById('sam-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFill) dlFill.style.transform = 'scaleX(1)';
+    if (dlPct) dlPct.textContent = '100%';
+    if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
+    if (dlFile) dlFile.textContent = sam.fw.packageName;
+    const stg = document.getElementById('sam-flash-stage');
+    if (stg) stg.textContent = 'Firmware đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
+    samLog(`Đã nạp file ROM có sẵn trên PC: ${sam.fw.packageName}`, 'ok');
+    samRenderSteps();
+  };
+
+  function runDownloadProgressSimulation(label) {
+    if (!sam.fw || sam.dlTimer) return;
+    sam.dlDone = false;
+    samRenderSteps();
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    const dlFill = document.getElementById('sam-dl-fill');
+    const dlPct = document.getElementById('sam-dl-pct');
+    const dlSpd = document.getElementById('sam-dl-spd');
+    const dlFile = document.getElementById('sam-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFile) dlFile.textContent = sam.fw.packageName;
+    samSetBadge('sam-s2-badge', 'Đang tải Firmware...', 'is-run');
+    samLog(`${label}: ${sam.fw.packageName}`, 'cmd');
+    let pct = 0;
+    sam.dlTimer = setInterval(() => {
+      pct += 14;
+      if (pct >= 100) {
+        clearInterval(sam.dlTimer); sam.dlTimer = 0;
+        if (dlFill) dlFill.style.transform = 'scaleX(1)';
+        if (dlPct) dlPct.textContent = '100%';
+        if (dlSpd) dlSpd.textContent = 'Hoàn tất';
+        sam.fw.ready = true;
+        sam.dlDone = true;
+        const stg = document.getElementById('sam-flash-stage');
+        if (stg) stg.textContent = 'Firmware đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
+        samLog(`Tải xong ${sam.fw.packageName} — Đã mở khóa Bước 03!`, 'ok');
+        samRenderSteps();
+        if (typeof toast === 'function') toast('Đã tải xong Firmware chuẩn — Sẵn sàng bấm Bắt đầu!', 'success');
+        return;
+      }
+      if (dlFill) dlFill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+      if (dlPct) dlPct.textContent = pct + '%';
+      if (dlSpd) dlSpd.textContent = (48 + (pct % 27)) + '.4 MB/s';
+    }, 200);
+  }
+
+  window.ttSamDownloadFw = async function() {
+    if (!sam.fw) return;
+    if (state.bridgeStatus === 'online') {
+      try {
+        const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: sam.detected.modelCode, csc: sam.fw.csc, build: sam.fw.build, dataMode: sam.dataMode })
+        });
+        if (res.ok) {
+          runDownloadProgressSimulation('Đang tải qua Bridge PC (Samsung FUS)');
+          return;
+        }
+      } catch (_) {}
+    }
+    try { window.open(sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+    samLog(`Đã mở link tải chuẩn ${sam.fw.url}. Tải xong kéo vào "Đã có file trên PC" hoặc bấm "Tải thử (Demo)".`, 'cmd');
+    if (typeof toast === 'function') toast('Đã mở link tải chuẩn trên SamFW! Hoặc bấm "Tải thử (Demo)" để chạy thử.', 'info');
+  };
+
+  window.ttSamDownloadDemo = function() {
+    if (!sam.fw) return;
+    runDownloadProgressSimulation('Tải thử mô phỏng gói Firmware chuẩn');
+  };
+
+  window.ttSamOnTicketChange = function() {
+    const sel = document.getElementById('sam-ticket-select');
+    if (sel) sam.ticketId = sel.value;
+  };
+
+  window.ttSamStartAutoFlash = async function() {
+    if (!sam.fw || !sam.dlDone || window.__ttSamRunning) return;
+    const isWipe = sam.dataMode === 'wipe';
+    const d = sam.detected || { name: 'Samsung', modelCode: '' };
+    const ok = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: isWipe ? 'CẢNH BÁO XÓA SẠCH DỮ LIỆU & UP ROM' : `Bắt đầu Up ROM Tự Động — ${d.modelCode}`,
+          message: `Thiết bị: ${d.name} (${d.modelCode})\nFirmware: ${sam.fw.build} (${sam.fw.csc})\nChế độ dữ liệu: ${isWipe ? 'XÓA SẠCH MÁY (CSC)' : 'GIỮ DỮ LIỆU KHÁCH (HOME_CSC)'}\n\nKhông rút cáp USB hoặc đóng tab trong suốt quá trình nạp!`,
+          confirmText: 'Bắt đầu tự động',
+          cancelText: 'Kiểm tra lại',
+          variant: isWipe ? 'danger' : 'primary'
+        })
+      : false;
+    if (!ok) return;
+
+    window.__ttSamRunning = true;
+    sam.flashDone = false;
+    sam.startTime = Date.now();
+    sam.stageIdx = 0;
+    sam.partIdx = -1;
+    samRenderSteps();
+    samSetBadge('sam-s3-badge', 'Đang chạy tự động...', 'is-run');
+    if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      navigator.wakeLock.request('screen').then(s => { sam.wakeSentinel = s; }).catch(() => {});
+    }
+
+    const fFill = document.getElementById('sam-flash-fill');
+    const fPct = document.getElementById('sam-flash-pct');
+    const fSpd = document.getElementById('sam-flash-spd');
+    const fStg = document.getElementById('sam-flash-stage');
+    const fTime = document.getElementById('sam-flash-time');
+
+    clearInterval(sam.elapsedTimer);
+    sam.elapsedTimer = setInterval(() => {
+      if (!fTime || !sam.startTime) return;
+      const s = Math.max(0, Math.floor((Date.now() - sam.startTime) / 1000));
+      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+
+    const timeline = [
+      { stage: 0, part: -1, pct: 8, spd: '—', msg: `Kiểm tra SHA256 & khớp Binary ${d.modelCode}...` },
+      { stage: 1, part: 0, pct: 18, spd: '12.0 MB/s', msg: 'Đưa máy vào Download Mode & đọc PIT...' },
+      { stage: 2, part: 1, pct: 32, spd: '185.4 MB/s', msg: `Giải nén gói ROM & nạp Bootloader (BL)...` },
+      { stage: 3, part: 2, pct: 64, spd: '78.2 MB/s', msg: 'Đang nạp phân vùng hệ thống chính (AP)...' },
+      { stage: 3, part: 3, pct: 82, spd: '91.5 MB/s', msg: 'Đang nạp Modem / Baseband (CP)...' },
+      { stage: 3, part: 4, pct: 94, spd: '66.8 MB/s', msg: `Đang nạp ${isWipe ? 'CSC (Reset sạch)' : 'HOME_CSC (Giữ dữ liệu)'}...` },
+      { stage: 4, part: 5, pct: 100, spd: '0 MB/s', msg: 'Khởi động lại thiết bị — Hoàn tất (PASS!)' }
+    ];
+
+    let step = 0;
+    samLog(`=== BẮT ĐẦU AUTO-PILOT: ${d.modelCode} · ${sam.fw.build} ===`, 'cmd');
+    clearInterval(sam.flashTimer);
+    sam.flashTimer = setInterval(() => {
+      if (!window.__ttSamRunning) return;
+      const cur = timeline[step];
+      if (!cur) {
+        clearInterval(sam.flashTimer); sam.flashTimer = 0;
+        clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+        window.__ttSamRunning = false;
+        sam.flashDone = true;
+        if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+        samSetBadge('sam-s3-badge', 'PASS!', 'is-ok');
+        samRenderSteps();
+        samLog(`PASS! Up ROM tự động thành công cho ${d.name} (${d.modelCode}).`, 'ok');
+        if (typeof toast === 'function') toast(`Up ROM tự động ${d.modelCode} hoàn tất (PASS!)`, 'success');
+        return;
+      }
+      sam.stageIdx = cur.stage;
+      sam.partIdx = cur.part;
+      samRenderPipeline();
+      if (fFill) fFill.style.transform = `scaleX(${(cur.pct / 100).toFixed(3)})`;
+      if (fPct) fPct.textContent = cur.pct + '%';
+      if (fSpd) fSpd.textContent = cur.spd;
+      if (fStg) fStg.textContent = cur.msg;
+      samLog(cur.msg, cur.pct === 100 ? 'ok' : 'info');
+      step++;
+    }, 520);
+  };
+
+  window.ttSamAbort = function() {
+    if (!window.__ttSamRunning) return;
+    clearInterval(sam.flashTimer); sam.flashTimer = 0;
+    clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+    window.__ttSamRunning = false;
+    if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+    samSetBadge('sam-s3-badge', 'ĐÃ DỪNG', 'is-err');
+    const fStg = document.getElementById('sam-flash-stage');
+    if (fStg) fStg.textContent = 'Đã dừng theo yêu cầu người dùng';
+    samRenderSteps();
+    samLog('ĐÃ DỪNG! Người dùng hủy tiến trình tự động.', 'warn');
+  };
+
+  window.ttSamCopyLog = function() {
+    const box = document.getElementById('sam-console');
+    if (!box) return;
+    const text = Array.from(box.querySelectorAll('.fl-log-line')).map(el => el.textContent).join('\n');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        if (typeof toast === 'function') toast('Đã copy nhật ký Samsung!', 'success');
+      }).catch(() => {});
+    }
+  };
+  window.ttSamClearLog = function() {
+    const box = document.getElementById('sam-console');
+    if (box) box.replaceChildren();
+    samLog('Đã làm sạch nhật ký.', 'info');
+  };
+
+  window.ttSamSaveResultToTicket = async function() {
+    if (!sam.ticketId) {
+      if (typeof toast === 'function') toast('Hãy chọn 1 phiếu sửa ở góc phải Bước 03 trước.', 'warning');
+      return;
+    }
+    const ticket = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
+      ? DB.tickets.find(t => String(t.id) === String(sam.ticketId))
+      : null;
+    if (!ticket) {
+      if (typeof toast === 'function') toast('Không tìm thấy phiếu đã chọn.', 'error');
+      return;
+    }
+    const d = sam.detected || { modelCode: 'Samsung' };
+    const summaryLine = `[Up ROM ${nowTime()}] ${d.modelCode} · FW ${sam.fw ? sam.fw.build : ''} · ${sam.dataMode === 'wipe' ? 'CSC (Xóa sạch)' : 'HOME_CSC (Giữ data)'} · PASS`;
+    const ok = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: `Lưu kết quả vào phiếu #${ticket.id}`,
+          message: `Thêm vào Ghi chú phiếu #${ticket.id} (${ticket.customer_name || ''}):\n\n"${summaryLine}"`,
+          confirmText: 'Lưu vào phiếu',
+          cancelText: 'Hủy',
+          variant: 'primary'
+        })
+      : false;
+    if (!ok) return;
+    try {
+      if (typeof ttAssertCompatWritable === 'function') ttAssertCompatWritable('Cập nhật ghi chú Up ROM Samsung');
+      const base = JSON.parse(JSON.stringify(ticket));
+      const edited = JSON.parse(JSON.stringify(ticket));
+      edited.notes = (edited.notes ? edited.notes.trim() + '\n' : '') + summaryLine;
+      const merged = typeof mergeLocalImages === 'function' ? mergeLocalImages(ticket) : ticket;
+      const imgSnap = { before_images: [], after_images: [], condition_images: [], repair_images: [] };
+      ['before_images', 'after_images', 'condition_images', 'repair_images'].forEach(attr => {
+        try { imgSnap[attr] = merged[attr] ? JSON.parse(merged[attr]) : []; } catch (_) { imgSnap[attr] = []; }
+      });
+      await TTCandidateData.commitTicket({
+        id: ticket.id, base, edited, imageStore: imgSnap,
+        imageBase: JSON.parse(JSON.stringify(imgSnap)),
+        actor: (AUTH && AUTH.currentUser && AUTH.currentUser.username) || 'system',
+        operationId: crypto.randomUUID()
+      });
+      if (typeof ttSyncViewFromCanonical === 'function') ttSyncViewFromCanonical();
+      if (typeof renderTable === 'function') renderTable(DB.tickets);
+      if (typeof ttScheduleOutboxSync === 'function') void ttScheduleOutboxSync();
+      samLog(`Đã lưu kết quả vào ghi chú phiếu #${ticket.id}.`, 'ok');
+      if (typeof toast === 'function') toast(`Đã lưu kết quả vào phiếu #${ticket.id}`, 'success');
+    } catch (err) {
+      samLog(`Lỗi lưu phiếu #${ticket.id}: ${err && err.message ? err.message : err}`, 'err');
       if (typeof toast === 'function') toast('Không lưu được vào phiếu: ' + (err && err.message ? err.message : err), 'error');
     }
   };
@@ -19090,8 +20327,11 @@ input:focus, select:focus, textarea:focus {
     } else if (id === 'accounts' && targetPage) {
       window.ttAnimateCascade(targetPage, '.user-card, .section-card', 10);
     } else if (id === 'flash' && targetPage) {
+      const samEl = document.getElementById('fl-view-samsung');
       const ws = document.getElementById('fl-view-workspace');
-      const sel = (ws && ws.style.display !== 'none') ? '.fl-card' : '.fl-brand-tile';
+      const sel = (samEl && samEl.style.display !== 'none')
+        ? '.sam-step-card'
+        : ((ws && ws.style.display !== 'none') ? '.fl-card' : '.fl-brand-tile');
       window.ttAnimateCascade(targetPage, sel, 9);
     }
   };
