@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1045"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1100"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1045';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1100';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -15884,201 +15884,152 @@ if ('serviceWorker' in navigator) {
 
 <style id="tt-luxe-motion-css">
 /* ═══════════════════════════════════════════════════════════
-   TT KINETIC 2026 — Hyper-Glass Motion & Prismatic Physics
+   TT KINETIC 2026 — 100% GPU-Composited Butter 60/120fps Engine
    ═══════════════════════════════════════════════════════════ */
-@property --tt-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
 :root {
-  --tt-spring: cubic-bezier(.22, 1.18, .36, 1);
+  --tt-fluid: cubic-bezier(.22, 1, .36, 1);
   --tt-expo: cubic-bezier(.16, 1, .3, 1);
-  --tt-smooth: cubic-bezier(.22, 1, .36, 1);
 }
 
-@keyframes ttAngleSpin {
-  to { --tt-angle: 360deg; }
+@keyframes ttSpinGpu {
+  from { transform: translate3d(-50%, -50%, 0) rotate(0deg); }
+  to   { transform: translate3d(-50%, -50%, 0) rotate(360deg); }
 }
-@keyframes ttPrismFlow {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
+@keyframes ttSlideX {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
 }
-@keyframes ttAuroraFloatA {
-  0%   { transform: translate3d(-4%, -3%, 0) scale(1); opacity: .72; }
-  50%  { transform: translate3d(5%, 4%, 0) scale(1.08); opacity: .95; }
-  100% { transform: translate3d(-2%, 6%, 0) scale(.96); opacity: .78; }
+@keyframes ttSheenSweep {
+  from { transform: translate3d(-130%, 0, 0); }
+  to   { transform: translate3d(260%, 0, 0); }
 }
-@keyframes ttAuroraFloatB {
-  0%   { transform: translate3d(4%, 3%, 0) scale(1); opacity: .65; }
-  50%  { transform: translate3d(-5%, -4%, 0) scale(1.1); opacity: .88; }
-  100% { transform: translate3d(3%, -2%, 0) scale(.98); opacity: .72; }
-}
-@keyframes ttTitleShimmer {
-  0%, 100% { background-position: 0% 50%; }
-  50%      { background-position: 100% 50%; }
-}
-@keyframes ttPageLuxeIn {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.99); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+@keyframes ttDotGpu {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: .55; transform: scale(.82); }
 }
 @keyframes ttPageForward {
-  from { opacity: 0; transform: translate3d(26px, 0, 0) scale(.988); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(16px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes ttPageBack {
-  from { opacity: 0; transform: translate3d(-26px, 0, 0) scale(.988); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes ttCardCascadeIn {
-  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.965); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-@keyframes ttRowLuxeIn {
-  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
   to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes ttModalLuxeIn {
-  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.95); }
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.965); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes ttChoiceCardPop {
-  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.92); }
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.95); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-@keyframes ttBtnSheen {
-  0%, 74% { opacity: 0; transform: translate3d(-140%, 0, 0) skewX(-22deg); }
-  82%     { opacity: .65; }
-  100%    { opacity: 0; transform: translate3d(240%, 0, 0) skewX(-22deg); }
-}
 @keyframes ttRippleOut {
-  from { opacity: .48; transform: translate(-50%, -50%) scale(0); }
-  to   { opacity: 0; transform: translate(-50%, -50%) scale(2.8); }
+  from { opacity: .42; transform: translate(-50%, -50%) scale(0); }
+  to   { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
 }
 @keyframes ttSparkFly {
   0%   { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px)), 0) scale(.18); }
-}
-@keyframes ttLiquidBar {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
+  100% { opacity: 0; transform: translate3d(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px)), 0) scale(.2); }
 }
 @keyframes ttSelBarPop {
-  from { opacity: 0; transform: translate3d(0, -8px, 0) scale(.97); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes ttToastLuxeIn {
-  from { opacity: 0; transform: translate3d(24px, 10px, 0) scale(.92); }
+  from { opacity: 0; transform: translate3d(18px, 8px, 0) scale(.95); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-@keyframes ttFabBreathe {
-  0%, 100% { box-shadow: 0 6px 22px rgba(77,148,255,.46), 0 0 0 0 rgba(56,189,248,.38); }
-  50%      { box-shadow: 0 10px 30px rgba(56,189,248,.68), 0 0 0 9px rgba(77,148,255,0); }
-}
-@keyframes ttNavPillIn {
-  from { opacity: 0; transform: scaleY(.3); }
-  to   { opacity: 1; transform: scaleY(1); }
-}
 
-/* ── 1. Top Prismatic Horizon Ribbon + Desktop Starfield Canvas ── */
+/* ── 1. GPU-Only Top Prismatic Horizon Ribbon (zero box-shadow / bg-pos repaint) ── */
 #tt-top-prism-bar {
   position: fixed;
   top: 0; left: 0; right: 0;
   height: 2.5px;
   z-index: 99999;
   pointer-events: none;
-  background: linear-gradient(90deg, #38bdf8, #3b82f6, #a855f7, #ec4899, #38bdf8);
-  background-size: 200% 100%;
-  box-shadow: 0 0 14px rgba(56,189,248,.62), 0 0 28px rgba(168,85,247,.32);
-  opacity: .84;
-  transition: height .24s var(--tt-expo), opacity .24s ease, box-shadow .24s ease;
-  animation: ttPrismFlow 4.2s linear infinite;
+  overflow: hidden;
+  opacity: .88;
+  transform-origin: top center;
+  transition: transform .22s var(--tt-fluid), opacity .22s ease;
+}
+#tt-top-prism-bar::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 200%; height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #3b82f6, #a855f7, #ec4899, #38bdf8, #3b82f6, #a855f7, #ec4899, #38bdf8);
+  will-change: transform;
+  animation: ttSlideX 4.5s linear infinite;
 }
 #tt-top-prism-bar.flare {
-  height: 4px;
+  transform: scaleY(1.8);
   opacity: 1;
-  box-shadow: 0 0 22px rgba(56,189,248,.98), 0 2px 34px rgba(168,85,247,.72);
 }
 
-#tt-ambient-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 0;
-  opacity: .75;
+/* ── 2. Eliminate Continuous Skia Backdrop Re-Blur + Static Crisp Titles ── */
+.sidebar {
+  background: linear-gradient(180deg, rgba(20, 24, 34, .97), rgba(12, 15, 22, .98)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-@media (max-width: 899px) {
-  #tt-ambient-canvas { display: none !important; }
+.btn-ghost, .search-wrap, .chip, .mobile-search {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
-
-/* ── 2. Desktop Ambient Aurora Nebula ── */
 @media (min-width: 769px) {
   body { position: relative; }
-  body::before,
-  body::after {
+  body::before, body::after {
     content: '';
     position: fixed;
     border-radius: 50%;
     pointer-events: none;
     z-index: 0;
-    will-change: transform, opacity;
   }
   body::before {
-    width: 680px; height: 680px;
+    width: 620px; height: 620px;
     top: -220px; right: -140px;
-    background: radial-gradient(circle, rgba(59,140,237,.14) 0%, rgba(56,189,248,.055) 42%, transparent 72%);
-    animation: ttAuroraFloatA 20s ease-in-out infinite alternate;
+    background: radial-gradient(circle, rgba(59,140,237,.11) 0%, rgba(56,189,248,.04) 45%, transparent 72%);
   }
   body::after {
-    width: 620px; height: 620px;
+    width: 560px; height: 560px;
     bottom: -240px; left: 8%;
-    background: radial-gradient(circle, rgba(167,139,250,.12) 0%, rgba(77,148,255,.045) 45%, transparent 72%);
-    animation: ttAuroraFloatB 24s ease-in-out infinite alternate;
+    background: radial-gradient(circle, rgba(167,139,250,.09) 0%, rgba(77,148,255,.035) 45%, transparent 72%);
   }
   #app { position: relative; z-index: 1; }
 }
-
-/* ── 3. Liquid-Metal Shimmering Titles ── */
 .page-title {
-  background: linear-gradient(105deg, #ffffff 0%, #c8dcff 35%, #7dd3fc 52%, #e2e8f0 70%, #ffffff 100%);
-  background-size: 220% 100%;
+  background: linear-gradient(105deg, #ffffff 0%, #c8dcff 40%, #7dd3fc 70%, #ffffff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: ttTitleShimmer 7s ease-in-out infinite;
 }
 .brand-name, .sidebar-logo {
-  background: linear-gradient(105deg, #60a5fa 0%, #38bdf8 40%, #c4b5fd 70%, #60a5fa 100%);
-  background-size: 220% 100%;
+  background: linear-gradient(105deg, #60a5fa 0%, #38bdf8 50%, #c4b5fd 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: ttTitleShimmer 8s ease-in-out infinite;
 }
 
-/* ── 4. Spatial Directional Page & Staggered Card Entrances ── */
+/* ── 3. Zero-Double-Blink Spatial Page & Staggered Card Entrances ── */
 .page.active {
-  animation: ttPageLuxeIn .34s var(--tt-expo) both;
+  animation: none !important;
 }
 .page.active.tt-dir-forward {
-  animation: ttPageForward .34s var(--tt-expo) both !important;
+  animation: ttPageForward .25s var(--tt-fluid) both !important;
 }
 .page.active.tt-dir-back {
-  animation: ttPageBack .34s var(--tt-expo) both !important;
+  animation: ttPageBack .25s var(--tt-fluid) both !important;
 }
 .tt-cascade {
-  animation: ttCardCascadeIn .40s var(--tt-expo) both !important;
-  animation-delay: calc(var(--tt-stagger, 0) * 42ms) !important;
-}
-#ticket-tbody > tr.tt-row-enter {
-  animation: ttRowLuxeIn .28s var(--tt-expo) both;
-  animation-delay: calc(var(--tt-stagger, 0) * 22ms);
+  animation: ttCardCascadeIn .30s var(--tt-fluid) both !important;
+  animation-delay: calc(var(--tt-stagger, 0) * 32ms) !important;
 }
 
-/* ── 5. Morphing Liquid-Glass Gliders (Sidebar, Status Chips, Mobile Bottom Nav) ── */
+/* ── 4. Layout-Space Morphing Liquid-Glass Gliders (Zero Hover Drift / Focus Ring) ── */
 .sidebar-nav { position: relative; }
 .nav-item { position: relative; z-index: 1; }
 .sidebar-nav.tt-has-glider .nav-item.active {
@@ -16096,12 +16047,13 @@ if ('serviceWorker' in navigator) {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
+  will-change: transform, opacity;
   background: linear-gradient(95deg, rgba(56,189,248,.22), rgba(59,130,246,.14) 58%, rgba(168,85,247,.10));
   border: 1px solid rgba(96,165,250,.40);
-  box-shadow: 0 6px 24px rgba(59,130,246,.24), inset 0 1px 0 rgba(255,255,255,.16);
+  box-shadow: 0 6px 22px rgba(59,130,246,.20), inset 0 1px 0 rgba(255,255,255,.16);
 }
 .tt-nav-glider.tt-anim {
-  transition: transform .36s var(--tt-spring), width .28s var(--tt-expo), height .28s var(--tt-expo), opacity .18s ease;
+  transition: transform .28s var(--tt-fluid), opacity .16s ease;
 }
 .tt-nav-glider::before {
   content: '';
@@ -16110,11 +16062,20 @@ if ('serviceWorker' in navigator) {
   width: 3.5px;
   border-radius: 0 4px 4px 0;
   background: linear-gradient(180deg, #38bdf8, #60a5fa, #c084fc);
-  box-shadow: 0 0 14px rgba(56,189,248,.95);
+  box-shadow: 0 0 12px rgba(56,189,248,.85);
 }
 
 #status-chips { position: relative; }
-#status-chips .chip { position: relative; z-index: 1; }
+#status-chips .chip {
+  position: relative;
+  z-index: 1;
+}
+#status-chips .chip:hover {
+  transform: none !important;
+}
+#status-chips .chip:focus:not(:focus-visible) {
+  outline: none !important;
+}
 #status-chips.tt-has-glider .chip.active {
   background: transparent !important;
   border-color: transparent !important;
@@ -16128,17 +16089,18 @@ if ('serviceWorker' in navigator) {
   z-index: 0;
   opacity: 0;
   box-sizing: border-box;
+  will-change: transform, opacity;
   --glider-color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--glider-color) 68%, transparent);
   background: linear-gradient(180deg,
-    color-mix(in srgb, var(--glider-color) 32%, transparent),
-    color-mix(in srgb, var(--glider-color) 12%, transparent));
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--glider-color) 36%, transparent),
+    color-mix(in srgb, var(--glider-color) 30%, transparent),
+    color-mix(in srgb, var(--glider-color) 11%, transparent));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--glider-color) 32%, transparent),
               inset 0 1px 0 rgba(255,255,255,.18);
 }
 .tt-chip-glider.tt-anim {
-  transition: transform .34s var(--tt-spring), width .3s var(--tt-expo), height .3s var(--tt-expo),
-              border-color .28s ease, box-shadow .28s ease, opacity .18s ease;
+  transition: transform .28s var(--tt-fluid), width .26s var(--tt-fluid), height .26s var(--tt-fluid),
+              border-color .22s ease, opacity .16s ease;
 }
 
 .bottom-nav-inner .bn-item { position: relative; z-index: 1; }
@@ -16152,9 +16114,10 @@ if ('serviceWorker' in navigator) {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
+  will-change: transform, opacity;
 }
 .tt-bn-glider.tt-anim {
-  transition: transform .32s var(--tt-spring), width .26s var(--tt-expo), opacity .18s ease;
+  transition: transform .26s var(--tt-fluid), opacity .16s ease;
 }
 .tt-bn-glider::before {
   content: '';
@@ -16163,42 +16126,64 @@ if ('serviceWorker' in navigator) {
   height: 3px;
   border-radius: 0 0 6px 6px;
   background: linear-gradient(90deg, #38bdf8, #60a5fa, #c084fc);
-  box-shadow: 0 0 14px rgba(56,189,248,.95);
+  box-shadow: 0 0 12px rgba(56,189,248,.90);
 }
 .tt-bn-glider::after {
   content: '';
   position: absolute;
   top: 3px; left: 10%; right: 10%; bottom: 4px;
   border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 0%, rgba(96,165,250,.28), rgba(167,139,250,.06) 58%, transparent 80%);
+  background: radial-gradient(ellipse at 50% 0%, rgba(96,165,250,.26), rgba(167,139,250,.06) 58%, transparent 80%);
 }
 
-/* ── 6. Rotating Conic Holographic Rims (@property --tt-angle) ── */
-.btn-add-main {
-  border: 1.5px solid transparent !important;
-  background:
-    linear-gradient(140deg, #4b91ff, #2563eb) padding-box,
-    conic-gradient(from var(--tt-angle), #38bdf8, #60a5fa, #a855f7, #ec4899, #38bdf8) border-box !important;
-  animation: ttAngleSpin 3.6s linear infinite;
+/* ── 5. Pure-GPU Spinning Holographic Rim (.btn-add-main & .bn-fab-btn) ── */
+.btn-add-main, .bn-fab-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: none !important;
+  box-shadow: 0 6px 20px rgba(59,130,246,.36);
 }
-.bn-fab-btn {
-  border: 2px solid transparent !important;
-  background:
-    linear-gradient(140deg, #5b9dff, #2563eb) padding-box,
-    conic-gradient(from var(--tt-angle), #38bdf8, #60a5fa, #a855f7, #ec4899, #38bdf8) border-box !important;
-  animation: ttAngleSpin 3.6s linear infinite, ttFabBreathe 3.2s ease-in-out infinite !important;
+.btn-add-main > *, .bn-fab-btn > * {
+  position: relative;
+  z-index: 1;
 }
-@media (min-width: 769px) {
-  .modal-overlay.open:not(#choice-modal) > .modal {
-    border: 1.5px solid transparent !important;
-    background:
-      linear-gradient(180deg, rgba(22,27,39,.98), rgba(14,17,26,.98)) padding-box,
-      conic-gradient(from var(--tt-angle), rgba(56,189,248,.68), rgba(59,130,246,.32), rgba(168,85,247,.68), rgba(236,72,153,.45), rgba(56,189,248,.68)) border-box !important;
-    animation: ttModalLuxeIn 260ms var(--tt-spring) both, ttAngleSpin 4.8s linear infinite !important;
-  }
+.btn-add-main::before, .bn-fab-btn::before {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 260%;
+  aspect-ratio: 1;
+  background: conic-gradient(from 0deg, #38bdf8, #3b82f6, #a855f7, #ec4899, #38bdf8);
+  will-change: transform;
+  animation: ttSpinGpu 3.4s linear infinite;
+  z-index: -2;
+  pointer-events: none;
+}
+.btn-add-main::after, .bn-fab-btn::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(140deg, #4b91ff, #2563eb);
+  z-index: -1;
+  width: auto !important;
+  height: auto !important;
+  top: 1.5px !important; left: 1.5px !important; right: 1.5px !important; bottom: 1.5px !important;
+  transform: none !important;
+  animation: none !important;
+  pointer-events: none;
+}
+.bn-fab-btn::after {
+  inset: 2px;
+  top: 2px !important; left: 2px !important; right: 2px !important; bottom: 2px !important;
+}
+.btn-add-main:hover:not(:disabled)::after {
+  transform: none !important;
+  background: linear-gradient(140deg, #5ea0ff, #2563eb);
 }
 
-/* ── 7. Desktop 3D Perspective Tilt, Specular Glare & Magnetic Pull ── */
+/* ── 6. Desktop 3D Perspective Tilt, Specular Glare & Magnetic Pull ── */
 .stat-card, .section-card, .choice-card, .user-card {
   position: relative;
 }
@@ -16209,98 +16194,76 @@ if ('serviceWorker' in navigator) {
   .stat-card::after,
   .section-card::after,
   .choice-card::after,
-  .user-card::after,
-  .modal::after {
+  .user-card::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
     opacity: 0;
-    transition: opacity .24s var(--tt-smooth);
-    background:
-      radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(125,211,252,.18), rgba(167,139,250,.06) 44%, transparent 72%),
-      linear-gradient(var(--glare-a, 125deg), rgba(255,255,255,.07) 0%, transparent 42%);
+    transition: opacity .20s ease;
+    background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(125,211,252,.15), rgba(167,139,250,.05) 45%, transparent 72%);
     z-index: 1;
   }
   .stat-card:hover::after,
   .section-card:hover::after,
   .choice-card:hover::after,
-  .user-card:hover::after,
-  .modal:hover::after {
+  .user-card:hover::after {
     opacity: 1;
   }
   .stat-card, .section-card, .choice-card, .user-card {
-    transition: transform .22s var(--tt-spring), box-shadow .24s var(--tt-smooth), border-color .24s var(--tt-smooth) !important;
+    transition: transform .24s var(--tt-fluid), box-shadow .22s ease, border-color .22s ease !important;
     transform-style: preserve-3d;
   }
   .stat-card:hover {
-    border: 1.5px solid transparent !important;
-    background:
-      linear-gradient(180deg, rgba(30,37,54,.96), rgba(18,22,33,.96)) padding-box,
-      conic-gradient(from var(--tt-angle), #38bdf8, #3b82f6, #a855f7, #38bdf8) border-box !important;
-    animation: ttAngleSpin 3.4s linear infinite !important;
-    box-shadow: 0 18px 42px rgba(0,0,0,.48), 0 0 28px rgba(56,189,248,.18) !important;
-  }
-  .choice-card.repair-card:hover {
-    border: 1.5px solid transparent !important;
-    background:
-      linear-gradient(135deg, rgba(30,58,138,.45), rgba(15,23,42,.92)) padding-box,
-      conic-gradient(from var(--tt-angle), #38bdf8, #3b82f6, #a855f7, #38bdf8) border-box !important;
-    animation: ttAngleSpin 3.2s linear infinite !important;
-    box-shadow: 0 16px 38px rgba(59,130,246,.30) !important;
-  }
-  .choice-card.sale-card:hover {
-    border: 1.5px solid transparent !important;
-    background:
-      linear-gradient(135deg, rgba(6,78,59,.45), rgba(15,23,42,.92)) padding-box,
-      conic-gradient(from var(--tt-angle), #34d399, #10b981, #38bdf8, #34d399) border-box !important;
-    animation: ttAngleSpin 3.2s linear infinite !important;
-    box-shadow: 0 16px 38px rgba(16,185,129,.30) !important;
+    border: 1px solid rgba(56,189,248,.48) !important;
+    box-shadow: 0 14px 34px rgba(0,0,0,.44), 0 0 22px rgba(56,189,248,.14) !important;
   }
   .stat-card.tt-tilting,
   .choice-card.tt-tilting,
   .user-card.tt-tilting {
-    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -5px, 0) scale(1.016) !important;
+    transition: transform 55ms linear, box-shadow .22s ease, border-color .22s ease !important;
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -4px, 0) scale(1.012) !important;
   }
   .user-card:hover {
     border-color: rgba(96,165,250,.45) !important;
-    box-shadow: 0 14px 36px rgba(0,0,0,.42), 0 0 24px rgba(59,130,246,.16) !important;
+    box-shadow: 0 14px 32px rgba(0,0,0,.40), 0 0 20px rgba(59,130,246,.14) !important;
   }
   .section-card:hover {
-    border-color: rgba(96,165,250,.26) !important;
-    box-shadow: 0 12px 32px rgba(0,0,0,.34), 0 0 20px rgba(59,130,246,.08) !important;
+    border-color: rgba(96,165,250,.24) !important;
+    box-shadow: 0 12px 28px rgba(0,0,0,.32) !important;
   }
-  /* Magnetic Pull Controls */
   .tt-magnetic {
+    transition: transform 55ms linear, box-shadow .2s ease !important;
     transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0);
   }
   .btn-add-main.tt-magnetic:hover:not(:disabled) {
-    transform: translate3d(var(--tx, 0px), calc(var(--ty, 0px) - 2px), 0) scale(1.02) !important;
+    transform: translate3d(var(--tx, 0px), calc(var(--ty, 0px) - 2px), 0) scale(1.015) !important;
   }
   #page-list .tbl tbody tr {
-    transition: transform .18s var(--tt-smooth), background .18s ease, box-shadow .18s ease !important;
+    transition: background-color .14s ease !important;
   }
   #page-list .tbl tbody tr:hover:not(.selected):not(.msel) {
-    transform: translate3d(4px, 0, 0);
-    box-shadow: inset 3px 0 0 rgba(56,189,248,.92), 0 6px 22px rgba(0,0,0,.30) !important;
+    transform: none !important;
+    background: rgba(59,130,246,.08) !important;
+    box-shadow: inset 3px 0 0 rgba(56,189,248,.90) !important;
   }
   .img-preview img {
-    transition: transform .28s var(--tt-expo), filter .28s ease;
+    transition: transform .24s var(--tt-fluid), filter .24s ease;
   }
   .img-preview:hover img {
-    transform: scale(1.045);
-    filter: brightness(1.06);
+    transform: scale(1.04);
+    filter: brightness(1.05);
   }
 }
 
-/* ── 8. Tactile Spring Buttons, Sheen, Ripples & Micro-Sparks ── */
+/* ── 7. Tactile Spring Buttons, Ripples & Micro-Sparks ── */
 .btn, .chip, .nav-item, .choice-card, .bn-fab-btn {
   position: relative;
   overflow: hidden;
 }
 .btn, .chip, .nav-item, .bn-item, .bn-fab-btn, .fab, .chat-fab, .notes-fab {
-  transition: transform .22s var(--tt-spring), box-shadow .22s var(--tt-smooth), border-color .22s ease, background .22s ease !important;
+  transition: transform .20s var(--tt-fluid), border-color .18s ease, background-color .18s ease !important;
   -webkit-tap-highlight-color: transparent;
 }
 .btn:active:not(:disabled),
@@ -16312,63 +16275,62 @@ if ('serviceWorker' in navigator) {
 .fab:active,
 .chat-fab:active,
 .notes-fab:active {
-  transform: scale(.945) !important;
-}
-.btn-blue::after,
-.btn-primary::after,
-.bn-fab-btn::after {
-  content: '';
-  position: absolute;
-  top: -20%; left: 0;
-  width: 45%; height: 140%;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.34), transparent);
-  pointer-events: none;
-  animation: ttBtnSheen 6.2s var(--tt-smooth) infinite;
+  transform: scale(.95) !important;
 }
 .tt-ripple {
   position: absolute;
   width: 90px; height: 90px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,255,255,.55) 0%, rgba(56,189,248,.30) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(255,255,255,.48) 0%, rgba(56,189,248,.24) 45%, transparent 72%);
   pointer-events: none;
   z-index: 5;
-  animation: ttRippleOut .52s var(--tt-expo) forwards;
+  animation: ttRippleOut .46s var(--tt-expo) forwards;
 }
 .tt-spark {
   position: fixed;
-  width: 5px; height: 5px;
+  width: 4.5px; height: 4.5px;
   border-radius: 999px;
   pointer-events: none;
   z-index: 99998;
   background: var(--sc, #38bdf8);
-  box-shadow: 0 0 10px var(--sc, #38bdf8), 0 0 18px var(--sc, #a855f7);
-  animation: ttSparkFly .48s var(--tt-expo) forwards;
+  box-shadow: 0 0 8px var(--sc, #38bdf8);
+  will-change: transform, opacity;
+  animation: ttSparkFly .44s var(--tt-expo) forwards;
 }
 
-/* ── 9. Liquid Progress Bars, Modals, Selection Bar & Search Focus ── */
+/* ── 8. GPU Liquid Progress Bars, Modals, Selection Bar & Focus ── */
 #g-seg-drive, .cyber-progress-fill {
-  background-image: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.30) 48%, rgba(255,255,255,0) 100%) !important;
-  background-size: 200% 100% !important;
-  animation: ttLiquidBar 2.6s linear infinite;
+  position: relative;
+  overflow: hidden;
+}
+#g-seg-drive::after, .cyber-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent);
+  pointer-events: none;
+  will-change: transform;
+  animation: ttSheenSweep 2.4s linear infinite;
 }
 .search-wrap:focus-within, .mobile-search:focus-within {
   border-color: rgba(56,189,248,.65) !important;
-  box-shadow: 0 0 0 3px rgba(56,189,248,.16), 0 0 20px rgba(59,130,246,.22) !important;
-  transition: box-shadow .24s ease, border-color .24s ease !important;
+  box-shadow: 0 0 0 3px rgba(56,189,248,.16) !important;
+  transition: box-shadow .20s ease, border-color .20s ease !important;
 }
 .modal-overlay.open > .modal {
-  animation: ttModalLuxeIn 260ms var(--tt-spring) both !important;
+  animation: ttModalLuxeIn 220ms var(--tt-fluid) both !important;
 }
 @media (max-width: 640px) {
   .modal-overlay:not(#choice-modal).open > .modal {
-    animation: ttSheetIn 280ms var(--tt-expo) both !important;
+    animation: ttSheetIn 240ms var(--tt-expo) both !important;
   }
 }
 #choice-modal.open .choice-card {
-  animation: ttChoiceCardPop .34s var(--tt-spring) both !important;
+  animation: ttChoiceCardPop .28s var(--tt-fluid) both !important;
 }
 #choice-modal.open .choice-card:nth-child(2) {
-  animation-delay: 75ms !important;
+  animation-delay: 55ms !important;
 }
 .modal-overlay.open:not(#choice-modal) .modal-header::before,
 .mb-overlay.open .mb-bar::before,
@@ -16379,24 +16341,26 @@ if ('serviceWorker' in navigator) {
   animation: ttTopGlint 420ms var(--tt-expo) 1 both;
 }
 .sel-bar.show {
-  animation: ttSelBarPop 280ms var(--tt-spring) both !important;
+  animation: ttSelBarPop 240ms var(--tt-fluid) both !important;
   box-shadow: 0 8px 26px rgba(59,130,246,.22), inset 0 1px 0 rgba(255,255,255,.10);
 }
 .toast {
-  animation: ttToastLuxeIn 300ms var(--tt-spring) both !important;
+  animation: ttToastLuxeIn 240ms var(--tt-fluid) both !important;
   box-shadow: 0 14px 36px rgba(0,0,0,.48), 0 0 0 1px rgba(255,255,255,.08);
 }
 
-/* ── 10. Living Sync Indicator & Luminous Input Focus ── */
-.drive-dot:not(.inactive) {
-  animation: pulse-dot 2.4s ease-in-out infinite !important;
+/* ── 9. GPU Living Sync Indicator & Input Focus ── */
+.drive-dot:not(.inactive),
+.chat-online-dot {
+  will-change: transform, opacity;
+  animation: ttDotGpu 2.4s ease-in-out infinite !important;
 }
 input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 3px rgba(59,130,246,.18), 0 0 16px rgba(56,189,248,.14) !important;
-  transition: box-shadow .2s ease, border-color .2s ease !important;
+  box-shadow: 0 0 0 3px rgba(59,130,246,.18) !important;
+  transition: box-shadow .18s ease, border-color .18s ease !important;
 }
 
-/* ── 11. Dark-Glass Custom Confirm Modal (ttConfirm) with Kinetic Rim ── */
+/* ── 10. Dark-Glass Custom Confirm Modal (ttConfirm) ── */
 .tt-confirm-overlay {
   position: fixed; inset: 0;
   z-index: 25000;
@@ -16410,12 +16374,12 @@ input:focus, select:focus, textarea:focus {
 }
 .tt-confirm-overlay.open {
   display: flex;
-  animation: ttOvIn 200ms var(--tt-expo) both;
+  animation: ttOvIn 180ms var(--tt-expo) both;
 }
 .tt-confirm-overlay.closing {
   display: flex;
   pointer-events: none;
-  animation: ttOvOut 150ms ease-in both;
+  animation: ttOvOut 140ms ease-in both;
 }
 .tt-confirm-card {
   width: 100%;
@@ -16425,24 +16389,22 @@ input:focus, select:focus, textarea:focus {
   border-radius: 20px;
   padding: 24px 22px 20px;
   background:
-    radial-gradient(28rem 14rem at 50% -15%, rgba(239,68,68,.16), transparent 65%) padding-box,
-    linear-gradient(180deg, #171b27, #10131c) padding-box,
-    conic-gradient(from var(--tt-angle), rgba(248,113,113,.58), rgba(251,146,60,.26), rgba(239,68,68,.68), rgba(168,85,247,.38), rgba(248,113,113,.58)) border-box;
-  border: 1.5px solid transparent;
+    radial-gradient(28rem 14rem at 50% -15%, rgba(239,68,68,.16), transparent 65%),
+    linear-gradient(180deg, #171b27, #10131c);
+  border: 1px solid rgba(255,255,255,.12);
   box-shadow: 0 28px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.08);
   text-align: center;
 }
 .tt-confirm-card.is-primary {
   background:
-    radial-gradient(28rem 14rem at 50% -15%, rgba(77,148,255,.18), transparent 65%) padding-box,
-    linear-gradient(180deg, #171b27, #10131c) padding-box,
-    conic-gradient(from var(--tt-angle), rgba(56,189,248,.65), rgba(59,130,246,.32), rgba(168,85,247,.65), rgba(236,72,153,.42), rgba(56,189,248,.65)) border-box;
+    radial-gradient(28rem 14rem at 50% -15%, rgba(77,148,255,.18), transparent 65%),
+    linear-gradient(180deg, #171b27, #10131c);
 }
 .tt-confirm-overlay.open > .tt-confirm-card {
-  animation: ttModalLuxeIn 240ms var(--tt-spring) both, ttAngleSpin 4.4s linear infinite;
+  animation: ttModalLuxeIn 220ms var(--tt-fluid) both;
 }
 .tt-confirm-overlay.closing > .tt-confirm-card {
-  animation: ttModalOut 150ms ease-in both;
+  animation: ttModalOut 140ms ease-in both;
 }
 .tt-confirm-card::before {
   content: '';
@@ -16525,21 +16487,21 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 8px 22px rgba(59,140,237,.35);
 }
 @media (max-width: 768px) {
-  .tt-confirm-overlay { background: rgba(4, 6, 12, .86); }
+  .tt-confirm-overlay {
+    background: rgba(4, 6, 12, .88);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
-/* ── 12. Reduced Motion Guardrail ── */
+/* ── 11. Reduced Motion Guardrail ── */
 @media (prefers-reduced-motion: reduce) {
-  #tt-top-prism-bar, #tt-ambient-canvas,
-  body::before, body::after,
-  .page-title, .brand-name, .sidebar-logo,
+  #tt-top-prism-bar, #tt-top-prism-bar::before,
   .page.active, .page.active.tt-dir-forward, .page.active.tt-dir-back,
-  .tt-cascade, #ticket-tbody > tr.tt-row-enter,
-  .btn-add-main, .btn-blue::after, .btn-primary::after, .bn-fab-btn::after,
-  .bn-fab-btn, .drive-dot, .tt-ripple, .tt-spark,
-  #g-seg-drive, .cyber-progress-fill,
+  .tt-cascade, .btn-add-main::before, .bn-fab-btn::before,
+  .drive-dot, .chat-online-dot, .tt-ripple, .tt-spark,
+  #g-seg-drive::after, .cyber-progress-fill::after,
   .tt-nav-glider, .tt-chip-glider, .tt-bn-glider,
-  .nav-item.active::before, .bn-item.active::before,
   #choice-modal.open .choice-card, .sel-bar.show, .toast,
   .tt-confirm-overlay.open, .tt-confirm-overlay.closing,
   .tt-confirm-overlay.open > .tt-confirm-card, .tt-confirm-overlay.closing > .tt-confirm-card,
@@ -16556,7 +16518,31 @@ input:focus, select:focus, textarea:focus {
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-  // 0. Top Prismatic Horizon Ribbon
+  // Layout-space coordinate helper (immune to :hover / :active transforms & scroll offsets)
+  function getLayoutBox(el, container) {
+    let x = 0, y = 0;
+    let cur = el;
+    let found = false;
+    while (cur && cur !== container) {
+      x += cur.offsetLeft || 0;
+      y += cur.offsetTop || 0;
+      cur = cur.offsetParent;
+      if (cur === container) { found = true; break; }
+    }
+    if (!found && el && container) {
+      const er = el.getBoundingClientRect();
+      const cr = container.getBoundingClientRect();
+      return {
+        x: er.left - cr.left + (container.scrollLeft || 0),
+        y: er.top - cr.top + (container.scrollTop || 0),
+        w: el.offsetWidth || er.width || 0,
+        h: el.offsetHeight || er.height || 0
+      };
+    }
+    return { x, y, w: el.offsetWidth || 0, h: el.offsetHeight || 0 };
+  }
+
+  // 0. Top Prismatic Horizon Ribbon (GPU-only)
   function ensurePrismBar() {
     let bar = document.getElementById('tt-top-prism-bar');
     if (!bar && document.body) {
@@ -16572,14 +16558,12 @@ input:focus, select:focus, textarea:focus {
     if (reducedMotion()) return;
     const bar = ensurePrismBar();
     if (!bar) return;
-    bar.classList.remove('flare');
-    void bar.offsetWidth;
     bar.classList.add('flare');
     clearTimeout(prismTimer);
-    prismTimer = setTimeout(() => bar.classList.remove('flare'), 650);
+    prismTimer = setTimeout(() => bar.classList.remove('flare'), 420);
   };
 
-  // 1. Micro-Spark Celebration Bursts
+  // 1. Micro-Spark Celebration Bursts (GPU transform + opacity)
   window.ttSparkBurst = function(x, y, baseColor) {
     if (reducedMotion() || !document.body) return;
     const palette = baseColor
@@ -16589,15 +16573,15 @@ input:focus, select:focus, textarea:focus {
     for (let i = 0; i < count; i++) {
       const spark = document.createElement('span');
       spark.className = 'tt-spark';
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const dist = 26 + Math.random() * 28;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const dist = 24 + Math.random() * 24;
       spark.style.left = x + 'px';
       spark.style.top = y + 'px';
       spark.style.setProperty('--sx', (Math.cos(angle) * dist).toFixed(1) + 'px');
       spark.style.setProperty('--sy', (Math.sin(angle) * dist).toFixed(1) + 'px');
       spark.style.setProperty('--sc', palette[i % palette.length]);
       document.body.appendChild(spark);
-      setTimeout(() => { if (spark.parentNode) spark.remove(); }, 520);
+      setTimeout(() => { if (spark.parentNode) spark.remove(); }, 480);
     }
   };
 
@@ -16622,7 +16606,7 @@ input:focus, select:focus, textarea:focus {
     target.appendChild(rip);
     const cleanup = () => { if (rip.parentNode) rip.remove(); };
     rip.addEventListener('animationend', cleanup, { once: true });
-    setTimeout(cleanup, 580);
+    setTimeout(cleanup, 520);
   }, { passive: true });
 
   document.addEventListener('click', (e) => {
@@ -16636,7 +16620,7 @@ input:focus, select:focus, textarea:focus {
     window.ttSparkBurst(cx, cy, color);
   }, { passive: true });
 
-  // 3. Morphing Liquid-Glass Gliders (Sidebar, Status Chips, Mobile Bottom Nav)
+  // 3. Layout-Space Morphing Liquid-Glass Gliders (Sidebar, Status Chips, Mobile Bottom Nav)
   window.ttSyncNavGlider = function(animate) {
     const nav = document.querySelector('.sidebar-nav');
     if (!nav) return;
@@ -16652,15 +16636,16 @@ input:focus, select:focus, textarea:focus {
       glider.style.opacity = '0';
       return;
     }
-    const navRect = nav.getBoundingClientRect();
-    const itemRect = active.getBoundingClientRect();
-    const x = itemRect.left - navRect.left + nav.scrollLeft;
-    const y = itemRect.top - navRect.top + nav.scrollTop;
+    const box = getLayoutBox(active, nav);
     glider.classList.toggle('tt-anim', !!animate && !reducedMotion());
-    if (!animate) void glider.offsetWidth;
-    glider.style.width = itemRect.width.toFixed(1) + 'px';
-    glider.style.height = itemRect.height.toFixed(1) + 'px';
-    glider.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0)';
+    if (!animate) {
+      glider.style.width = box.w.toFixed(1) + 'px';
+      glider.style.height = box.h.toFixed(1) + 'px';
+    } else if (!glider.style.width || glider.style.width === '0px') {
+      glider.style.width = box.w.toFixed(1) + 'px';
+      glider.style.height = box.h.toFixed(1) + 'px';
+    }
+    glider.style.transform = 'translate3d(' + box.x.toFixed(1) + 'px, ' + box.y.toFixed(1) + 'px, 0)';
     glider.style.opacity = '1';
   };
 
@@ -16679,17 +16664,13 @@ input:focus, select:focus, textarea:focus {
       glider.style.opacity = '0';
       return;
     }
-    const wrapRect = wrap.getBoundingClientRect();
-    const chipRect = active.getBoundingClientRect();
-    const x = chipRect.left - wrapRect.left + wrap.scrollLeft;
-    const y = chipRect.top - wrapRect.top + wrap.scrollTop;
+    const box = getLayoutBox(active, wrap);
     const chipColor = (getComputedStyle(active).getPropertyValue('--chip') || '').trim() || '#3b8ced';
     glider.style.setProperty('--glider-color', chipColor);
     glider.classList.toggle('tt-anim', !!animate && !reducedMotion());
-    if (!animate) void glider.offsetWidth;
-    glider.style.width = chipRect.width.toFixed(1) + 'px';
-    glider.style.height = chipRect.height.toFixed(1) + 'px';
-    glider.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0)';
+    glider.style.width = box.w.toFixed(1) + 'px';
+    glider.style.height = box.h.toFixed(1) + 'px';
+    glider.style.transform = 'translate3d(' + box.x.toFixed(1) + 'px, ' + box.y.toFixed(1) + 'px, 0)';
     glider.style.opacity = '1';
   };
 
@@ -16708,17 +16689,16 @@ input:focus, select:focus, textarea:focus {
       glider.style.opacity = '0';
       return;
     }
-    const innerRect = inner.getBoundingClientRect();
-    const itemRect = active.getBoundingClientRect();
-    const x = itemRect.left - innerRect.left;
+    const box = getLayoutBox(active, inner);
     glider.classList.toggle('tt-anim', !!animate && !reducedMotion());
-    if (!animate) void glider.offsetWidth;
-    glider.style.width = itemRect.width.toFixed(1) + 'px';
-    glider.style.transform = 'translate3d(' + x.toFixed(1) + 'px, 0, 0)';
+    if (!animate || !glider.style.width || glider.style.width === '0px') {
+      glider.style.width = box.w.toFixed(1) + 'px';
+    }
+    glider.style.transform = 'translate3d(' + box.x.toFixed(1) + 'px, 0, 0)';
     glider.style.opacity = '1';
   };
 
-  // 4. Desktop 3D Perspective Tilt + Specular Glare + Magnetic Pull
+  // 4. Desktop 3D Perspective Tilt + Spotlight + Magnetic Pull (55ms responsive tracking)
   let pointerRaf = 0;
   let lastEv = null;
   let activeTiltCard = null;
@@ -16729,7 +16709,6 @@ input:focus, select:focus, textarea:focus {
     card.classList.remove('tt-tilting');
     card.style.removeProperty('--rx');
     card.style.removeProperty('--ry');
-    card.style.removeProperty('--glare-a');
   }
   function resetMag(btn) {
     if (!btn) return;
@@ -16747,7 +16726,7 @@ input:focus, select:focus, textarea:focus {
       const ev = lastEv;
       if (!ev || !ev.target || !ev.target.closest) return;
 
-      const spotCard = ev.target.closest('.stat-card, .section-card, .choice-card, .user-card, .modal');
+      const spotCard = ev.target.closest('.stat-card, .section-card, .choice-card, .user-card');
       if (spotCard) {
         const r = spotCard.getBoundingClientRect();
         const px = ev.clientX - r.left;
@@ -16760,12 +16739,8 @@ input:focus, select:focus, textarea:focus {
           activeTiltCard = spotCard;
           const nx = (px / r.width) - 0.5;
           const ny = (py / r.height) - 0.5;
-          const rx = (-ny * 10.5).toFixed(2) + 'deg';
-          const ry = (nx * 12.5).toFixed(2) + 'deg';
-          const deg = ((Math.atan2(ny, nx) * 180) / Math.PI + 90).toFixed(1) + 'deg';
-          spotCard.style.setProperty('--rx', rx);
-          spotCard.style.setProperty('--ry', ry);
-          spotCard.style.setProperty('--glare-a', deg);
+          spotCard.style.setProperty('--rx', (-ny * 8.5).toFixed(2) + 'deg');
+          spotCard.style.setProperty('--ry', (nx * 10.0).toFixed(2) + 'deg');
           spotCard.classList.add('tt-tilting');
         } else if (activeTiltCard) {
           resetTilt(activeTiltCard);
@@ -16781,10 +16756,10 @@ input:focus, select:focus, textarea:focus {
         if (activeMagBtn && activeMagBtn !== magBtn) resetMag(activeMagBtn);
         activeMagBtn = magBtn;
         const r = magBtn.getBoundingClientRect();
-        const dx = ((ev.clientX - (r.left + r.width / 2)) / Math.max(r.width / 2, 1)) * 4;
-        const dy = ((ev.clientY - (r.top + r.height / 2)) / Math.max(r.height / 2, 1)) * 4;
-        magBtn.style.setProperty('--tx', Math.max(-4.5, Math.min(4.5, dx)).toFixed(2) + 'px');
-        magBtn.style.setProperty('--ty', Math.max(-4.5, Math.min(4.5, dy)).toFixed(2) + 'px');
+        const dx = ((ev.clientX - (r.left + r.width / 2)) / Math.max(r.width / 2, 1)) * 3.5;
+        const dy = ((ev.clientY - (r.top + r.height / 2)) / Math.max(r.height / 2, 1)) * 3.5;
+        magBtn.style.setProperty('--tx', Math.max(-4, Math.min(4, dx)).toFixed(2) + 'px');
+        magBtn.style.setProperty('--ty', Math.max(-4, Math.min(4, dy)).toFixed(2) + 'px');
         magBtn.classList.add('tt-magnetic');
       } else if (activeMagBtn) {
         resetMag(activeMagBtn);
@@ -16804,81 +16779,8 @@ input:focus, select:focus, textarea:focus {
     }
   }, { passive: true });
 
-  // 5. Desktop-Only Micro-Bokeh Starfield Canvas
-  let starCanvas = null;
-  let starRaf = 0;
-  let stars = [];
-  let parallaxX = 0, parallaxY = 0;
-  let targetPx = 0, targetPy = 0;
-
-  function initStarfield() {
-    const enabled = window.innerWidth >= 900 && !reducedMotion() && !document.hidden;
-    if (!enabled) {
-      if (starRaf) { cancelAnimationFrame(starRaf); starRaf = 0; }
-      if (starCanvas) starCanvas.style.display = 'none';
-      return;
-    }
-    if (!starCanvas) {
-      starCanvas = document.createElement('canvas');
-      starCanvas.id = 'tt-ambient-canvas';
-      starCanvas.setAttribute('aria-hidden', 'true');
-      document.body.prepend(starCanvas);
-      const colors = ['rgba(56,189,248,', 'rgba(96,165,250,', 'rgba(168,85,247,', 'rgba(236,72,153,'];
-      stars = Array.from({ length: 24 }, (_, i) => ({
-        x: Math.random(),
-        y: Math.random(),
-        r: 1.1 + Math.random() * 2.1,
-        vx: (Math.random() - 0.5) * 0.00018,
-        vy: -0.00012 - Math.random() * 0.00022,
-        a: 0.16 + Math.random() * 0.28,
-        depth: 0.4 + Math.random() * 0.8,
-        color: colors[i % colors.length]
-      }));
-    }
-    starCanvas.style.display = 'block';
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (starCanvas.width !== Math.floor(w * dpr) || starCanvas.height !== Math.floor(h * dpr)) {
-      starCanvas.width = Math.floor(w * dpr);
-      starCanvas.height = Math.floor(h * dpr);
-    }
-    const ctx = starCanvas.getContext('2d');
-    if (!ctx || starRaf) return;
-    const draw = () => {
-      if (window.innerWidth < 900 || reducedMotion() || document.hidden) {
-        starRaf = 0;
-        if (starCanvas) starCanvas.style.display = 'none';
-        return;
-      }
-      parallaxX += (targetPx - parallaxX) * 0.05;
-      parallaxY += (targetPy - parallaxY) * 0.05;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      for (const s of stars) {
-        s.x = (s.x + s.vx + 1) % 1;
-        s.y = (s.y + s.vy + 1) % 1;
-        const px = s.x * w + parallaxX * s.depth;
-        const py = s.y * h + parallaxY * s.depth;
-        ctx.beginPath();
-        ctx.arc(px, py, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = s.color + s.a + ')';
-        ctx.fill();
-      }
-      starRaf = requestAnimationFrame(draw);
-    };
-    starRaf = requestAnimationFrame(draw);
-  }
-
-  document.addEventListener('pointermove', (e) => {
-    if (!finePointer() || window.innerWidth < 900) return;
-    targetPx = ((e.clientX / Math.max(window.innerWidth, 1)) - 0.5) * -18;
-    targetPy = ((e.clientY / Math.max(window.innerHeight, 1)) - 0.5) * -14;
-  }, { passive: true });
-  document.addEventListener('visibilitychange', initStarfield);
-
-  // 6. Staggered Card Cascade Helper (auto-clears animation class so 3D hover tilt always works)
-  window.ttAnimateCascade = function(rootOrSelector, itemSelector, maxItems = 12) {
+  // 5. Staggered Card Cascade Helper (auto-clears after animationend so hover tilt works)
+  window.ttAnimateCascade = function(rootOrSelector, itemSelector, maxItems = 10) {
     if (reducedMotion()) return;
     const root = typeof rootOrSelector === 'string' ? document.querySelector(rootOrSelector) : rootOrSelector;
     if (!root) return;
@@ -16890,11 +16792,11 @@ input:focus, select:focus, textarea:focus {
     void root.offsetWidth;
     items.forEach((el, idx) => {
       el.classList.add('tt-cascade');
-      setTimeout(() => el.classList.remove('tt-cascade'), 520 + idx * 45);
+      setTimeout(() => el.classList.remove('tt-cascade'), 380 + idx * 35);
     });
   };
 
-  // 7. Stat Counter Animation (520ms ease-out cubic on #page-stats)
+  // 6. Stat Counter Animation (420ms ease-out cubic on #page-stats)
   let statCounterRafs = [];
   window.ttAnimateStatCounters = function() {
     statCounterRafs.forEach(id => cancelAnimationFrame(id));
@@ -16910,7 +16812,7 @@ input:focus, select:focus, textarea:focus {
       if (!Number.isFinite(target) || target <= 0) return;
       const suffix = m[2] || '';
       const t0 = performance.now();
-      const dur = 520;
+      const dur = 420;
       const step = (now) => {
         const p = Math.min(1, (now - t0) / dur);
         const eased = 1 - Math.pow(1 - p, 3);
@@ -16926,34 +16828,14 @@ input:focus, select:focus, textarea:focus {
     });
   };
 
-  // 8. Smart Zero-Flicker Ticket Row Entrance (only on explicit page/chip switch, NEVER during 2s sync)
-  let rowEnterTimer = null;
-  window.ttTriggerTicketRowEntrance = function() {
-    if (reducedMotion()) return;
-    const tbody = document.getElementById('ticket-tbody');
-    if (!tbody) return;
-    clearTimeout(rowEnterTimer);
-    const rows = Array.from(tbody.children).slice(0, 12);
-    rows.forEach((tr, idx) => {
-      tr.classList.remove('tt-row-enter');
-      tr.style.setProperty('--tt-stagger', String(idx));
-    });
-    void tbody.offsetWidth;
-    rows.forEach((tr) => tr.classList.add('tt-row-enter'));
-    rowEnterTimer = setTimeout(() => {
-      rows.forEach((tr) => tr.classList.remove('tt-row-enter'));
-    }, 600);
-  };
-
   window.ttOnRenderStatsMotion = function() {
     window.ttAnimateCascade('#stats-grid', '.stat-card', 8);
     window.ttAnimateStatCounters();
   };
 
-  // 9. Directional Spatial Page Transitions + Glider & Prism Sync
+  // 7. Zero-Double-Blink Directional Spatial Page Transitions + Glider Sync
   const PAGE_ORDER = { list: 0, stats: 1, notes: 2, chat: 3, 'ticket-history': 4, accounts: 5, settings: 6 };
   let lastPageId = 'list';
-  let pageDirTimer = 0;
 
   window.ttOnShowPageMotion = function(id, targetPage) {
     const prevIdx = PAGE_ORDER[lastPageId] ?? 0;
@@ -16961,26 +16843,22 @@ input:focus, select:focus, textarea:focus {
     const dir = nextIdx >= prevIdx ? 'tt-dir-forward' : 'tt-dir-back';
     lastPageId = id;
 
+    document.querySelectorAll('.page').forEach((p) => {
+      if (p !== targetPage) p.classList.remove('tt-dir-forward', 'tt-dir-back');
+    });
+
     if (targetPage && !reducedMotion()) {
       targetPage.classList.remove('tt-dir-forward', 'tt-dir-back');
       void targetPage.offsetWidth;
       targetPage.classList.add(dir);
-      clearTimeout(pageDirTimer);
-      pageDirTimer = setTimeout(() => {
-        targetPage.classList.remove('tt-dir-forward', 'tt-dir-back');
-      }, 380);
     }
 
     window.ttPulsePrismBar();
-    requestAnimationFrame(() => {
-      window.ttSyncNavGlider(true);
-      window.ttSyncBottomNavGlider(true);
-      if (id === 'list') window.ttSyncChipGlider(false);
-    });
+    window.ttSyncNavGlider(true);
+    window.ttSyncBottomNavGlider(true);
+    if (id === 'list') window.ttSyncChipGlider(false);
 
-    if (id === 'list') {
-      window.ttTriggerTicketRowEntrance();
-    } else if (id === 'settings' && targetPage) {
+    if (id === 'settings' && targetPage) {
       window.ttAnimateCascade(targetPage, '.section-card', 8);
     } else if (id === 'accounts' && targetPage) {
       window.ttAnimateCascade(targetPage, '.user-card, .section-card', 10);
@@ -16990,10 +16868,7 @@ input:focus, select:focus, textarea:focus {
   document.addEventListener('click', (e) => {
     const chip = e.target && e.target.closest ? e.target.closest('#status-chips .chip') : null;
     if (chip) {
-      requestAnimationFrame(() => {
-        window.ttTriggerTicketRowEntrance();
-        window.ttSyncChipGlider(true);
-      });
+      requestAnimationFrame(() => window.ttSyncChipGlider(true));
     }
   }, true);
 
@@ -17010,16 +16885,20 @@ input:focus, select:focus, textarea:focus {
 
   function bootstrapKinetic() {
     ensurePrismBar();
-    initStarfield();
     window.ttSyncNavGlider(false);
     window.ttSyncChipGlider(false);
     window.ttSyncBottomNavGlider(false);
 
     if (typeof ResizeObserver === 'function') {
+      let roRaf = 0;
       const ro = new ResizeObserver(() => {
-        window.ttSyncNavGlider(false);
-        window.ttSyncChipGlider(false);
-        window.ttSyncBottomNavGlider(false);
+        if (roRaf) return;
+        roRaf = requestAnimationFrame(() => {
+          roRaf = 0;
+          window.ttSyncNavGlider(false);
+          window.ttSyncChipGlider(false);
+          window.ttSyncBottomNavGlider(false);
+        });
       });
       const nav = document.querySelector('.sidebar-nav');
       const chips = document.getElementById('status-chips');
@@ -17028,12 +16907,7 @@ input:focus, select:focus, textarea:focus {
       if (chips) ro.observe(chips);
       if (bn) ro.observe(bn);
     }
-    const chipsWrap = document.getElementById('status-chips');
-    if (chipsWrap) {
-      chipsWrap.addEventListener('scroll', () => window.ttSyncChipGlider(false), { passive: true });
-    }
     window.addEventListener('resize', () => {
-      initStarfield();
       window.ttSyncNavGlider(false);
       window.ttSyncChipGlider(false);
       window.ttSyncBottomNavGlider(false);
@@ -17054,7 +16928,7 @@ input:focus, select:focus, textarea:focus {
     bootstrapKinetic();
   }
 
-  // 10. Custom Dark-Glass Confirm Dialog (replaces jarring native browser confirm boxes)
+  // 8. Custom Dark-Glass Confirm Dialog (replaces jarring native browser confirm boxes)
   let confirmResolver = null;
   let confirmCloseTimer = null;
   function ensureConfirmModal() {
@@ -17082,7 +16956,7 @@ input:focus, select:focus, textarea:focus {
       el.classList.remove('open');
       el.classList.add('closing');
       clearTimeout(confirmCloseTimer);
-      confirmCloseTimer = setTimeout(() => { el.classList.remove('closing'); }, 160);
+      confirmCloseTimer = setTimeout(() => { el.classList.remove('closing'); }, 150);
       if (resolve) resolve(val);
     };
     el.querySelector('#tt-confirm-cancel').addEventListener('click', () => finish(false));
