@@ -72,6 +72,10 @@ namespace TTMobileBridge
         private readonly string _logPath;
         private string _customSaveDir = "";
         private readonly object _logLock = new object();
+        private readonly object _comLock = new object();
+        private string _lastDvifPort = "";
+        private DateTime _lastDvifTime = DateTime.MinValue;
+        private Dictionary<string, string> _lastDvifMap = null;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly object _flashLock = new object();
         private FlashJobState _flash = new FlashJobState();
@@ -141,7 +145,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v1.4.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v1.5.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -202,10 +206,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v1.4.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v1.5.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.4.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.5.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -673,7 +677,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.4.0";
+            res["version"] = "1.5.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -912,6 +916,13 @@ namespace TTMobileBridge
                 }
                 if (hasDlMode)
                 {
+                    string dlCom = "";
+                    string mdCom = "";
+                    FindSamsungComPorts(out dlCom, out mdCom);
+                    Dictionary<string, string> dvif = !string.IsNullOrEmpty(dlCom) ? ReadDownloadModeDvif(dlCom) : new Dictionary<string, string>();
+                    string dvModel;
+                    if (dvif.TryGetValue("MODEL", out dvModel) && !string.IsNullOrEmpty(dvModel)) res["model"] = NormalizeModel(dvModel);
+                    if (!string.IsNullOrEmpty(dlCom)) res["port"] = dlCom;
                     res["connected"] = true;
                     res["channel"] = "download_mode";
                     res["status"] = "check_screen";
@@ -940,6 +951,134 @@ namespace TTMobileBridge
             return res;
         }
 
+        private void FindSamsungComPorts(out string downloadCom, out string modemCom)
+        {
+            downloadCom = "";
+            modemCom = "";
+            try
+            {
+                ManagementObjectSearcher s1 = new ManagementObjectSearcher("SELECT AttachedTo, PNPDeviceID, Name FROM Win32_POTSModem WHERE Status='OK'");
+                foreach (ManagementObject o in s1.Get())
+                {
+                    string com = Convert.ToString(o["AttachedTo"] ?? "").Trim().ToUpperInvariant();
+                    string pid = Convert.ToString(o["PNPDeviceID"] ?? "").ToUpperInvariant();
+                    string nm = Convert.ToString(o["Name"] ?? "");
+                    if (string.IsNullOrEmpty(com)) continue;
+                    if (!pid.Contains("VID_04E8") && nm.IndexOf("SAMSUNG", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (pid.Contains("PID_685D") || pid.Contains("PID_68C3"))
+                    {
+                        if (string.IsNullOrEmpty(downloadCom)) downloadCom = com;
+                    }
+                    else if (string.IsNullOrEmpty(modemCom)) modemCom = com;
+                }
+            }
+            catch { }
+
+            if (!string.IsNullOrEmpty(downloadCom)) return;
+            try
+            {
+                ManagementObjectSearcher s2 = new ManagementObjectSearcher("SELECT DeviceID, PNPDeviceID, Name FROM Win32_SerialPort WHERE Status='OK'");
+                foreach (ManagementObject o in s2.Get())
+                {
+                    string com = Convert.ToString(o["DeviceID"] ?? "").Trim().ToUpperInvariant();
+                    string pid = Convert.ToString(o["PNPDeviceID"] ?? "").ToUpperInvariant();
+                    string nm = Convert.ToString(o["Name"] ?? "");
+                    if (string.IsNullOrEmpty(com)) continue;
+                    if (!pid.Contains("VID_04E8") && nm.IndexOf("SAMSUNG", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (pid.Contains("PID_685D") || pid.Contains("PID_68C3"))
+                    {
+                        if (string.IsNullOrEmpty(downloadCom)) downloadCom = com;
+                    }
+                    else if (string.IsNullOrEmpty(modemCom)) modemCom = com;
+                }
+            }
+            catch { }
+        }
+
+        private Dictionary<string, string> ReadDownloadModeDvif(string comPort)
+        {
+            Dictionary<string, string> empty = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(comPort)) return empty;
+
+            lock (_comLock)
+            {
+                if (_lastDvifMap != null && _lastDvifPort == comPort && (DateTime.UtcNow - _lastDvifTime).TotalSeconds < 3.0)
+                {
+                    return new Dictionary<string, string>(_lastDvifMap, StringComparer.OrdinalIgnoreCase);
+                }
+
+                Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                SerialPort sp = null;
+                try
+                {
+                    sp = new SerialPort(comPort, 115200, Parity.None, 8, StopBits.One);
+                    sp.ReadTimeout = 900;
+                    sp.WriteTimeout = 900;
+                    sp.DtrEnable = true;
+                    sp.RtsEnable = true;
+                    sp.Open();
+                    Thread.Sleep(50);
+                    try { sp.DiscardInBuffer(); } catch { }
+                    byte[] cmd = Encoding.ASCII.GetBytes("DVIF");
+                    sp.Write(cmd, 0, cmd.Length);
+
+                    byte[] buf = new byte[4096];
+                    int total = 0;
+                    DateTime deadline = DateTime.UtcNow.AddMilliseconds(900);
+                    while (DateTime.UtcNow < deadline && total < buf.Length)
+                    {
+                        int avail = sp.BytesToRead;
+                        if (avail > 0)
+                        {
+                            int n = sp.Read(buf, total, Math.Min(avail, buf.Length - total));
+                            total += n;
+                            if (total > 10 && buf[total - 1] == 0x23) break;
+                        }
+                        else
+                        {
+                            Thread.Sleep(35);
+                        }
+                    }
+                    if (total > 0)
+                    {
+                        string raw = Encoding.ASCII.GetString(buf, 0, total).Trim();
+                        raw = raw.Replace("@#", "");
+                        string[] parts = raw.Split(';');
+                        for (int i = 0; i < parts.Length; i++)
+                        {
+                            int eq = parts[i].IndexOf('=');
+                            if (eq > 0)
+                            {
+                                string k = parts[i].Substring(0, eq).Trim().ToUpperInvariant();
+                                string v = parts[i].Substring(eq + 1).Trim();
+                                if (!string.IsNullOrEmpty(k)) map[k] = v;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogLine("[WARN] DVIF read failed on " + comPort + ": " + ex.Message);
+                }
+                finally
+                {
+                    if (sp != null)
+                    {
+                        try { if (sp.IsOpen) sp.Close(); } catch { }
+                        try { sp.Dispose(); } catch { }
+                    }
+                }
+
+                if (map.Count > 0)
+                {
+                    _lastDvifPort = comPort;
+                    _lastDvifTime = DateTime.UtcNow;
+                    _lastDvifMap = new Dictionary<string, string>(map, StringComparer.OrdinalIgnoreCase);
+                }
+                return map;
+            }
+        }
+
         private Dictionary<string, object> DetectSamsung()
         {
             Dictionary<string, object> res = new Dictionary<string, object>();
@@ -951,6 +1090,7 @@ namespace TTMobileBridge
 
             string downloadCom = "";
             string modemCom = "";
+            FindSamsungComPorts(out downloadCom, out modemCom);
             string mtpName = "";
             List<string> pnpList = new List<string>();
 
@@ -975,7 +1115,7 @@ namespace TTMobileBridge
                     {
                         res["connected"] = true;
                         res["inDownloadMode"] = true;
-                        if (!string.IsNullOrEmpty(com)) downloadCom = com;
+                        if (!string.IsNullOrEmpty(com) && string.IsNullOrEmpty(downloadCom)) downloadCom = com;
                     }
                     else if (!string.IsNullOrEmpty(com) &&
                              (pnpClass.Equals("Modem", StringComparison.OrdinalIgnoreCase) ||
@@ -1004,8 +1144,36 @@ namespace TTMobileBridge
 
             if (!string.IsNullOrEmpty(downloadCom))
             {
+                res["connected"] = true;
+                res["inDownloadMode"] = true;
                 res["port"] = downloadCom;
                 res["mode"] = "Download Mode (Odin)";
+
+                Dictionary<string, string> dvif = ReadDownloadModeDvif(downloadCom);
+                if (dvif.Count > 0)
+                {
+                    res["source"] = "download-dvif";
+                    string dvModel, dvSales, dvVer, dvUn, dvDid, dvCapa, dvTemp;
+                    if (dvif.TryGetValue("MODEL", out dvModel) && !string.IsNullOrEmpty(dvModel))
+                        res["modelCode"] = NormalizeModel(dvModel);
+                    if (dvif.TryGetValue("SALES", out dvSales) && !string.IsNullOrEmpty(dvSales))
+                        res["csc"] = dvSales.Trim().ToUpperInvariant();
+                    if (dvif.TryGetValue("VER", out dvVer) && !string.IsNullOrEmpty(dvVer))
+                    {
+                        string ap = dvVer.Split('/')[0].Trim();
+                        res["currentBuild"] = ap;
+                        string bit = ExtractBitFromAp(ap);
+                        if (!string.IsNullOrEmpty(bit)) res["bit"] = bit;
+                    }
+                    if (dvif.TryGetValue("UN", out dvUn) && !string.IsNullOrEmpty(dvUn))
+                        res["imei"] = dvUn.Trim();
+                    else if (dvif.TryGetValue("DID", out dvDid) && !string.IsNullOrEmpty(dvDid))
+                        res["imei"] = dvDid.Trim();
+                    if (dvif.TryGetValue("CAPA", out dvCapa) && !string.IsNullOrEmpty(dvCapa))
+                        res["storage"] = dvCapa.Trim() + " GB";
+                    if (dvif.TryGetValue("TMU_TEMP", out dvTemp) && !string.IsNullOrEmpty(dvTemp))
+                        res["temp"] = dvTemp.Trim() + "\u00b0C";
+                }
             }
             else if ((bool)res["inDownloadMode"])
             {

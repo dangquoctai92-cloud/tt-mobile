@@ -5271,10 +5271,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1945"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2000"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1945';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2000';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19977,10 +19977,11 @@ input:focus, select:focus, textarea:focus {
         const items = [
           { txt: 'CSC: ' + d.csc },
           { txt: d.bit || 'Binary OK' },
-          { txt: 'SN/IMEI: ' + (d.imei || '—') },
-          { txt: 'Pin: ' + (d.bat || '—') },
-          { txt: (d.port || 'USB') + ' · ' + (d.mode || 'Connected') }
+          { txt: 'SN/IMEI: ' + (d.imei || '—') }
         ];
+        if (d.storage) items.push({ txt: 'Bộ nhớ: ' + d.storage });
+        items.push({ txt: 'Pin: ' + (d.bat || '—') });
+        items.push({ txt: (d.port || 'USB') + ' · ' + (d.mode || 'Connected'), cls: d.inDownloadMode ? 'is-ok' : '' });
         if (sam.bootloader && sam.bootloader.status && sam.bootloader.status !== 'none') {
           const bl = sam.bootloader;
           const blCls = bl.status === 'unlocked' ? 'is-ok' : (bl.status === 'locked' ? 'is-lock' : 'is-warn');
@@ -20082,9 +20083,11 @@ input:focus, select:focus, textarea:focus {
       csc,
       bit: info.bit || 'Binary OK',
       imei: info.imei || '—',
+      storage: info.storage || '',
       bat: info.bat || '—',
       port: info.port || 'USB',
-      mode: info.mode || 'Connected'
+      mode: info.mode || 'Connected',
+      inDownloadMode: !!info.inDownloadMode
     };
     sam.fw = samGuessBuildInfo(code, csc);
     if (info.currentBuild) sam.fw.build = info.currentBuild;
@@ -20218,9 +20221,13 @@ input:focus, select:focus, textarea:focus {
           }
           const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
           if (waitMsg) {
+            const ver = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+            const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
-              ? `Đã thấy Samsung ở Download Mode (${d.port}). Chọn dòng máy bên dưới rồi bấm Tìm FW để nạp ngay!`
-              : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc chọn dòng máy bên dưới!`;
+              ? (oldBridge
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v1.5.0) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
+                  : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" hoặc chọn dòng máy bên dưới!`)
+              : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }
           if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc chọn máy ở danh sách dưới.`, 'warn');
           return;
@@ -20300,6 +20307,15 @@ input:focus, select:focus, textarea:focus {
     renderBootloaderCard('sam-bl-card', null);
     samRenderSteps();
     samLog('Đã đặt lại Bước 01 để chọn hoặc cắm máy khác.', 'info');
+    if (state.bridgeStatus === 'online') {
+      setTimeout(() => {
+        const pg = document.getElementById('page-flash');
+        const vs = document.getElementById('fl-view-samsung');
+        if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none' && !sam.detected) {
+          window.ttSamScanDevice(false);
+        }
+      }, 1600);
+    }
   };
 
   window.ttSamSetDataMode = function(mode) {
