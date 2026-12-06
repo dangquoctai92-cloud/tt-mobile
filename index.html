@@ -5271,10 +5271,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2000"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2015"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2000';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2015';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -20225,7 +20225,7 @@ input:focus, select:focus, textarea:focus {
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v1.5.0) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v1.5.1) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
                   : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" hoặc chọn dòng máy bên dưới!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }

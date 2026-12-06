@@ -25,6 +25,7 @@ using System.IO.Ports;
 using System.Management;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -137,15 +138,131 @@ namespace TTMobileBridge
             catch { }
         }
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+
+        private const uint HANDLE_FLAG_INHERIT = 1;
+
+        private void DisableHandleInheritance(Socket s)
+        {
+            if (s == null) return;
+            try
+            {
+                SetHandleInformation(s.Handle, HANDLE_FLAG_INHERIT, 0);
+            }
+            catch { }
+        }
+
+        private bool TryBindListener()
+        {
+            TcpListener next = new TcpListener(IPAddress.Loopback, _port);
+            try
+            {
+                next.Start();
+                DisableHandleInheritance(next.Server);
+                _listener = next;
+                return true;
+            }
+            catch
+            {
+                try { next.Stop(); } catch { }
+                throw;
+            }
+        }
+
+        private void KillPreviousBridgeProcesses()
+        {
+            int selfPid = Process.GetCurrentProcess().Id;
+            try
+            {
+                ManagementObjectSearcher s = new ManagementObjectSearcher(
+                    "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'powershell.exe'"
+                );
+                foreach (ManagementObject o in s.Get())
+                {
+                    try
+                    {
+                        int pid = Convert.ToInt32(o["ProcessId"]);
+                        if (pid == selfPid) continue;
+                        string cmd = Convert.ToString(o["CommandLine"] ?? "");
+                        if (cmd.IndexOf("TT-Mobile-Bridge.ps1", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        bool hasPortArg = Regex.IsMatch(cmd, @"-Port\s+\d+", RegexOptions.IgnoreCase);
+                        bool matchesThisPort = (_port == 47890 && !hasPortArg) ||
+                            Regex.IsMatch(cmd, @"-Port\s+" + _port + @"\b", RegexOptions.IgnoreCase);
+                        if (!matchesThisPort) continue;
+                        using (Process p = Process.GetProcessById(pid))
+                        {
+                            p.Kill();
+                            p.WaitForExit(1500);
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        private void KillStaleAdbDaemons()
+        {
+            try
+            {
+                Process[] adbs = Process.GetProcessesByName("adb");
+                for (int i = 0; i < adbs.Length; i++)
+                {
+                    try
+                    {
+                        adbs[i].Kill();
+                        adbs[i].WaitForExit(1500);
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { adbs[i].Dispose(); } catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void StartListenerWithRecovery()
+        {
+            try
+            {
+                TryBindListener();
+                return;
+            }
+            catch (SocketException ex)
+            {
+                if (ex.ErrorCode != 10048) throw;
+                LogLine("[WARN] Cong " + _port + " dang bi chiem, dang don tien trinh Bridge cu...");
+                KillPreviousBridgeProcesses();
+                Thread.Sleep(400);
+            }
+
+            try
+            {
+                TryBindListener();
+                return;
+            }
+            catch (SocketException ex2)
+            {
+                if (ex2.ErrorCode != 10048) throw;
+                LogLine("[WARN] Phat hien socket treo (co the do adb.exe tu ban cu giu cong " + _port + "), dang khoi dong lai adb daemon...");
+                KillStaleAdbDaemons();
+                Thread.Sleep(450);
+            }
+
+            TryBindListener();
+        }
+
         public void StartBlocking()
         {
             TryStopPreviousInstance();
-            _listener = new TcpListener(IPAddress.Loopback, _port);
-            _listener.Start();
+            StartListenerWithRecovery();
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v1.5.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v1.5.1 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -206,10 +323,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v1.5.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v1.5.1 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.5.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.5.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -248,7 +365,22 @@ namespace TTMobileBridge
             }
             catch { }
 
-            Task.Run(delegate { StartBlocking(); });
+            Task.Run(delegate {
+                try
+                {
+                    StartBlocking();
+                }
+                catch (Exception ex)
+                {
+                    LogLine("[ERR] Khong the mo cong " + _port + ": " + ex.Message);
+                    try
+                    {
+                        tray.Text = "T&T Bridge LOI CONG " + _port;
+                        tray.ShowBalloonTip(5000, "T&T Mobile Bridge PC - L\u1ed7i c\u1ed5ng", "Kh\u00f4ng m\u1edf \u0111\u01b0\u1ee3c c\u1ed5ng 127.0.0.1:" + _port + ". Xem bridge.log!", ToolTipIcon.Error);
+                    }
+                    catch { }
+                }
+            });
             Application.Run();
         }
 
@@ -314,6 +446,7 @@ namespace TTMobileBridge
             {
                 try
                 {
+                    DisableHandleInheritance(client.Client);
                     client.ReceiveTimeout = 10000;
                     client.SendTimeout = 15000;
                     NetworkStream ns = client.GetStream();
@@ -677,7 +810,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.5.0";
+            res["version"] = "1.5.1";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
