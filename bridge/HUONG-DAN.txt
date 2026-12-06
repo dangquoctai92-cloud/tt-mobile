@@ -1,0 +1,17 @@
+T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 1.0.0)
+=====================================================
+
+CACH CHAY NHANH (KHONG CAN CAI DAT):
+1. Giai nen toan bo thu muc nay ra Desktop hoac o D:\ (vi du D:\TT-Mobile-Bridge\).
+2. Bam dup file: Chay-TT-Bridge.bat
+   - Giu cua so den mo thu nho o thanh taskbar.
+   - Quay lai trinh duyet Web T&T Mobile -> muc "Up ROM / Flash", nut trang thai se tu dong chuyen XANH LA ("Da ket noi Bridge PC").
+
+CAM DIEN THOAI SAMSUNG DE TU NHAN DIEN:
+- Cai Samsung USB Driver (neu PC chua nhan cong Samsung Mobile USB Modem / Download Mode).
+- Hoac bat "Go loi USB" (USB Debugging) tren may khach de doc nhanh Model, CSC, Binary Bit, Pin va tu vao Download Mode.
+
+NAP ROM 1 CHAM TU DONG (ODIN4):
+- Khi ban da tai file ROM .zip ve thu muc Downloads cua trinh duyet (hoac chon file trong tab "Da co file tren PC"), Web + Bridge se tu dong phat hien file.
+- De nap truc tiep khong can mo cua so Odin thu cong, chep file odin4.exe vao thu muc tools\ nam cung cho voi Chay-TT-Bridge.bat.
+- ADB & Fastboot co the bam nut "Cai tu dong ADB / Fastboot" ngay trong popup Cau hinh Bridge PC tren web.

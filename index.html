@@ -4323,11 +4323,17 @@ input:focus, select:focus, textarea:focus,
       <div id="fl-view-brands">
         <div class="fl-home-header">
           <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
-          <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-home" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
-            <span class="fl-dot" aria-hidden="true"></span>
-            <span class="fl-bridge-label">Chưa bật Bridge PC</span>
-            <span class="fl-bridge-host">127.0.0.1:47890</span>
-          </button>
+          <div class="fl-home-actions">
+            <a class="fl-bridge-dl-btn" id="fl-btn-dl-bridge-home" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows để đồng bộ USB &amp; Up ROM">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải App PC</span>
+            </a>
+            <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-home" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
+              <span class="fl-dot" aria-hidden="true"></span>
+              <span class="fl-bridge-label">Chưa bật Bridge PC</span>
+              <span class="fl-bridge-host">127.0.0.1:47890</span>
+            </button>
+          </div>
         </div>
         <div class="fl-brand-grid" id="fl-brand-grid" role="list" aria-label="Chọn thương hiệu điện thoại"></div>
       </div>
@@ -4340,6 +4346,10 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="sam-brand-logo" aria-label="Samsung"></div>
           </div>
           <div class="fl-ws-right">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-sam" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải App PC</span>
+            </a>
             <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-sam" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
               <span class="fl-dot" aria-hidden="true"></span>
               <span class="fl-bridge-label">Chưa bật Bridge PC</span>
@@ -4455,10 +4465,10 @@ input:focus, select:focus, textarea:focus,
                 <button type="button" class="btn btn-indigo" id="sam-btn-dl-demo" onclick="ttSamDownloadDemo()">
                   Tải thử (Demo)
                 </button>
-                <label class="btn btn-ghost sam-local-pick">
+                <button type="button" class="btn btn-ghost sam-local-pick" id="sam-btn-pick-local" onclick="ttSamPickLocalFile()">
                   Đã có file trên PC? Chọn file...
-                  <input type="file" id="sam-local-file-input" accept=".zip,.tar,.md5" multiple style="display:none" onchange="ttSamUseLocalFiles(this.files)">
-                </label>
+                </button>
+                <input type="file" id="sam-local-file-input" accept=".zip,.tar,.md5" multiple style="display:none" onchange="ttSamUseLocalFiles(this.files)">
               </div>
 
               <div id="sam-dl-progress-wrap" style="display:none;margin-top:12px">
@@ -4539,6 +4549,10 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="fl-ws-brand-badge"></div>
           </div>
           <div class="fl-ws-right">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-ws" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải App PC</span>
+            </a>
             <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-ws" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
               <span class="fl-dot" aria-hidden="true"></span>
               <span class="fl-bridge-label">Chưa bật Bridge PC</span>
@@ -4669,6 +4683,21 @@ input:focus, select:focus, textarea:focus,
       <button type="button" class="modal-close" onclick="ttFlashCloseBridgeModal()" aria-label="Đóng">×</button>
     </div>
     <div class="modal-body" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+      <div class="fl-bridge-dl-card">
+        <div class="fl-bridge-dl-top">
+          <div>
+            <div style="font-size:13px;font-weight:800;color:#e0f2fe">T&amp;T Mobile Bridge PC (Windows 10/11)</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:2px">Giải nén → Bấm đúp <code style="font-family:var(--mono);color:#7dd3fc">Chay-TT-Bridge.bat</code> → Web tự kết nối xanh lá sau 3 giây</div>
+          </div>
+          <a class="btn btn-blue" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" style="white-space:nowrap">
+            ⬇ Tải App PC (.zip)
+          </a>
+        </div>
+        <div class="fl-bridge-tools-row" id="fl-bridge-tools-status">Trạng thái: Đang chờ bật Bridge PC trên máy tính</div>
+        <div id="fl-bridge-setup-wrap" style="display:none;margin-top:8px">
+          <button type="button" class="btn btn-indigo" id="fl-btn-setup-adb" onclick="ttFlashSetupAdb()" style="font-size:12px;padding:6px 12px">Cài tự động ADB / Fastboot</button>
+        </div>
+      </div>
       <div class="fl-bridge-explain">
         <div class="fl-bridge-explain-title">Kiến trúc Hướng B (Web UI + Local Bridge PC)</div>
         <p style="font-size:12.5px;color:var(--text2);line-height:1.55;margin:6px 0 0">
@@ -5204,10 +5233,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1800"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1830"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1800';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1830';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -7664,6 +7693,7 @@ function showPage(id) {
   if (id === 'settings') loadSettingsForm();
   if (id === 'ticket-history') loadTicketEditHistory();
   if (id === 'flash' && typeof window.ttFlashInitPage === 'function') window.ttFlashInitPage();
+  else if (typeof window.ttFlashLeavePage === 'function') window.ttFlashLeavePage();
   if (id === 'accounts') { renderUserList(); updateMyAvatarPreview(); }
   if (id === 'notes') {
     renderPersonalNotes();
@@ -17171,6 +17201,65 @@ if ('serviceWorker' in navigator) {
 }
 .sam-log-hint { font-size: 11px; color: var(--text3); flex-shrink: 0; }
 .sam-log-body { padding: 0 11px 11px; }
+
+.fl-home-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fl-bridge-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font);
+  text-decoration: none;
+  background: rgba(56,189,248,.13);
+  border: 1px solid rgba(56,189,248,.38);
+  color: #7dd3fc;
+  cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.fl-bridge-dl-btn:hover {
+  transform: translate3d(0, -1px, 0);
+  background: rgba(56,189,248,.22);
+  border-color: rgba(56,189,248,.65);
+  color: #f0f9ff;
+}
+.fl-bridge-dl-btn.is-compact {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.fl-bridge-dl-btn.is-connected {
+  background: rgba(255,255,255,.04);
+  border-color: rgba(255,255,255,.11);
+  color: var(--text2);
+}
+.fl-bridge-dl-card {
+  padding: 13px 14px;
+  border-radius: 13px;
+  background: rgba(56,189,248,.07);
+  border: 1px solid rgba(56,189,248,.28);
+}
+.fl-bridge-dl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fl-bridge-tools-row {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,.08);
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--text2);
+}
 </style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
@@ -18368,6 +18457,8 @@ input:focus, select:focus, textarea:focus {
     toolsOpen: false,
     bridgeUrl: DEFAULT_BRIDGE,
     bridgeStatus: 'offline',
+    bridgeInfo: null,
+    heartbeatTimer: 0,
     device: { port: '', mode: '', model: '', serial: '', bat: '', ready: false },
     slotFiles: {},
     slotEnabled: {},
@@ -18435,6 +18526,24 @@ input:focus, select:focus, textarea:focus {
       }
       if (host) host.textContent = state.bridgeUrl.replace(/^https?:\/\//i, '');
     });
+    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-ws'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.classList.toggle('is-connected', state.bridgeStatus === 'online');
+    });
+    const toolsRow = document.getElementById('fl-bridge-tools-status');
+    const setupWrap = document.getElementById('fl-bridge-setup-wrap');
+    if (toolsRow) {
+      if (state.bridgeStatus === 'online' && state.bridgeInfo) {
+        const t = state.bridgeInfo.tools || {};
+        toolsRow.style.color = '#6ee7b7';
+        toolsRow.textContent = `Đã đồng bộ Bridge v${state.bridgeInfo.version || '1.0'} · ADB: ${t.adb ? 'Sẵn sàng' : 'Chưa cài'} · Odin4: ${t.odin ? 'Sẵn sàng' : 'Chưa có trong tools\\'}`;
+        if (setupWrap) setupWrap.style.display = t.adb ? 'none' : '';
+      } else {
+        toolsRow.style.color = '';
+        toolsRow.textContent = 'Trạng thái: Đang chờ bật Bridge PC trên máy tính';
+        if (setupWrap) setupWrap.style.display = 'none';
+      }
+    }
   }
 
   function renderBrandGrid() {
@@ -18869,6 +18978,28 @@ input:focus, select:focus, textarea:focus {
     }
   };
 
+  function startBridgeHeartbeat() {
+    clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = setInterval(() => {
+      if (document.hidden) return;
+      const pg = document.getElementById('page-flash');
+      if (!pg || !pg.classList.contains('active')) {
+        stopBridgeHeartbeat();
+        return;
+      }
+      window.ttFlashPingBridge(false, true);
+    }, 3000);
+  }
+  function stopBridgeHeartbeat() {
+    clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = 0;
+  }
+
+  window.ttFlashLeavePage = function() {
+    stopBridgeHeartbeat();
+    if (typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
+  };
+
   window.ttFlashInitPage = function() {
     if (window.innerWidth <= 768) {
       if (typeof showPage === 'function') showPage('list');
@@ -18900,13 +19031,37 @@ input:focus, select:focus, textarea:focus {
       renderBrandGrid();
       renderBridgeBadges();
       logLine('Sẵn sàng kết nối Bridge PC (localhost).', 'cmd');
-      window.ttFlashPingBridge(false);
+      window.ttFlashPingBridge(false, false);
     } else {
       renderBrandGrid();
       renderBridgeBadges();
+      window.ttFlashPingBridge(false, true);
     }
-    if (!state.running) showStepView('brands', '');
+    startBridgeHeartbeat();
+    if (!state.running && !window.__ttSamRunning) showStepView('brands', '');
     else renderTicketSelect();
+  };
+
+  window.ttFlashOnDownloadBridge = function() {
+    if (typeof toast === 'function') {
+      toast('Đang tải TT-Mobile-Bridge-Win.zip — giải nén rồi bấm đúp Chay-TT-Bridge.bat, web sẽ tự kết nối!', 'info');
+    }
+  };
+
+  window.ttFlashSetupAdb = async function() {
+    if (state.bridgeStatus !== 'online') return;
+    const btn = document.getElementById('fl-btn-setup-adb');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang tải ADB / Fastboot...'; }
+    try {
+      await fetch(state.bridgeUrl + '/api/tools/setup-adb', { method: 'POST' });
+      if (typeof toast === 'function') toast('Đang tải bộ ADB/Fastboot chính hãng Google vào Bridge PC (~10 giây)...', 'info');
+      setTimeout(() => {
+        window.ttFlashPingBridge(false, true);
+        if (btn) { btn.disabled = false; btn.textContent = 'Cài tự động ADB / Fastboot'; }
+      }, 9000);
+    } catch (_) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Cài tự động ADB / Fastboot'; }
+    }
   };
 
   window.ttFlashFilterModels = function() {
@@ -18923,9 +19078,12 @@ input:focus, select:focus, textarea:focus {
     if (el) state.ticketId = el.value;
   };
 
-  window.ttFlashPingBridge = async function(verbose) {
-    state.bridgeStatus = 'checking';
-    renderBridgeBadges();
+  window.ttFlashPingBridge = async function(verbose, silentCheck) {
+    const prevStatus = state.bridgeStatus;
+    if (!silentCheck) {
+      state.bridgeStatus = 'checking';
+      renderBridgeBadges();
+    }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const tid = ctrl ? setTimeout(() => ctrl.abort(), 1400) : 0;
     try {
@@ -18934,17 +19092,27 @@ input:focus, select:focus, textarea:focus {
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
         state.bridgeStatus = 'online';
+        state.bridgeInfo = data;
         renderBridgeBadges();
-        logLine(`Bridge PC phản hồi OK (${data.version || 'local'}) tại ${state.bridgeUrl}.`, 'ok');
-        if (verbose && typeof toast === 'function') toast('Đã kết nối Bridge PC!', 'success');
+        if (prevStatus !== 'online' || verbose) {
+          logLine(`Đã kết nối Bridge PC (${data.version || 'local'}) tại ${state.bridgeUrl}.`, 'ok');
+          if (typeof toast === 'function') toast('Đã kết nối Bridge PC — sẵn sàng nhận cáp USB!', 'success');
+        }
+        if (prevStatus !== 'online') {
+          const vs = document.getElementById('fl-view-samsung');
+          if (vs && vs.style.display !== 'none' && typeof window.ttSamInitView === 'function') {
+            window.ttSamInitView();
+          }
+        }
         return true;
       }
     } catch (_) { clearTimeout(tid); }
     state.bridgeStatus = 'offline';
+    state.bridgeInfo = null;
     renderBridgeBadges();
     if (verbose) {
       logLine(`Không thấy Bridge PC tại ${state.bridgeUrl}.`, 'warn');
-      if (typeof toast === 'function') toast('Chưa phát hiện Bridge PC tại ' + state.bridgeUrl, 'warning');
+      if (typeof toast === 'function') toast('Chưa phát hiện Bridge PC — hãy tải App PC hoặc mở Chay-TT-Bridge.bat!', 'warning');
     }
     return false;
   };
@@ -19045,7 +19213,7 @@ input:focus, select:focus, textarea:focus {
     logLine(`Nạp gói mẫu & thiết bị giả lập cho ${brand.name}: ${smp.device.model}`, 'cmd');
   };
 
-  window.ttFlashQuickAction = function(act) {
+  window.ttFlashQuickAction = async function(act) {
     const map = {
       'scan': 'Đang quét cổng USB/COM từ Bridge PC...',
       'info': 'Gửi lệnh đọc thông số máy...',
@@ -19055,8 +19223,41 @@ input:focus, select:focus, textarea:focus {
     };
     logLine(map[act] || ('Thao tác: ' + act), 'cmd');
     if (state.bridgeStatus !== 'online') {
-      logLine('Bridge PC đang offline — dùng "Nạp gói mẫu (Demo)" để thử giao diện.', 'warn');
-      if (typeof toast === 'function') toast('Bridge PC chưa chạy! Dùng "Nạp gói mẫu (Demo)" để thử.', 'info');
+      logLine('Bridge PC đang offline — hãy bật App PC hoặc dùng "Nạp gói mẫu (Demo)" để thử giao diện.', 'warn');
+      if (typeof toast === 'function') toast('Bridge PC chưa chạy! Hãy tải & mở App PC hoặc dùng "Nạp gói mẫu".', 'info');
+      return;
+    }
+    try {
+      if (act === 'scan' || act === 'info') {
+        const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.connected) {
+            state.device = {
+              port: d.port || 'USB',
+              mode: d.mode || 'Connected',
+              model: (d.modelCode || d.friendlyName || getBrand().name),
+              serial: d.imei || d.serial || '—',
+              bat: d.bat || '—',
+              ready: true
+            };
+            renderDeviceInline();
+            logLine(`Phát hiện máy: ${state.device.model} (${state.device.port} · ${state.device.mode}).`, 'ok');
+          } else {
+            logLine('Chưa phát hiện thiết bị nào cắm trên cổng USB.', 'warn');
+          }
+        }
+      } else {
+        const res = await fetch(state.bridgeUrl + '/api/device/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: act })
+        });
+        const r = await res.json().catch(() => ({}));
+        logLine(r.ok ? `Đã gửi lệnh ${act} thành công.` : (r.error || `Không chạy được lệnh ${act}.`), r.ok ? 'ok' : 'warn');
+      }
+    } catch (err) {
+      logLine('Lỗi kết nối Bridge PC: ' + (err && err.message ? err.message : err), 'err');
     }
   };
 
@@ -19256,12 +19457,15 @@ input:focus, select:focus, textarea:focus {
     inited: false,
     pollTimer: 0,
     dlTimer: 0,
+    fwWatchTimer: 0,
     flashTimer: 0,
+    flashPollTimer: 0,
     elapsedTimer: 0,
     startTime: 0,
     ticketId: '',
+    isRealDevice: false,
     detected: null,    // { name, modelCode, csc, bit, imei, bat, port, mode }
-    fw: null,          // { build, os, sizeText, url, packageName, ready }
+    fw: null,          // { build, os, sizeText, url, packageName, localPath, ready }
     dataMode: 'keep',  // keep | wipe
     dlDone: false,
     flashDone: false,
@@ -19466,8 +19670,8 @@ input:focus, select:focus, textarea:focus {
     const btnSave = document.getElementById('sam-btn-save-ticket');
     const btnDl = document.getElementById('sam-btn-download');
     const btnDlDemo = document.getElementById('sam-btn-dl-demo');
-    if (btnDl) btnDl.disabled = !sam.fw || !!sam.dlTimer || !!window.__ttSamRunning;
-    if (btnDlDemo) btnDlDemo.disabled = !sam.fw || !!sam.dlTimer || !!window.__ttSamRunning;
+    if (btnDl) btnDl.disabled = !sam.fw || !!sam.dlTimer || !!sam.fwWatchTimer || !!window.__ttSamRunning;
+    if (btnDlDemo) btnDlDemo.disabled = !sam.fw || !!sam.dlTimer || !!sam.fwWatchTimer || !!window.__ttSamRunning;
     if (s3) {
       s3.classList.toggle('is-locked', !sam.dlDone);
       s3.classList.toggle('is-active', sam.dlDone && !sam.flashDone);
@@ -19482,10 +19686,36 @@ input:focus, select:focus, textarea:focus {
     samRenderPipeline();
   }
 
+  function samApplyLocalDiskFile(lf, logPrefix) {
+    if (!sam.fw || !lf || !lf.path) return;
+    clearInterval(sam.dlTimer); sam.dlTimer = 0;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
+    sam.fw.localPath = lf.path;
+    sam.fw.packageName = lf.name || sam.fw.packageName;
+    if (lf.size) sam.fw.sizeText = fmtBytes(lf.size);
+    sam.fw.ready = true;
+    sam.dlDone = true;
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    const dlFill = document.getElementById('sam-dl-fill');
+    const dlPct = document.getElementById('sam-dl-pct');
+    const dlSpd = document.getElementById('sam-dl-spd');
+    const dlFile = document.getElementById('sam-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFill) dlFill.style.transform = 'scaleX(1)';
+    if (dlPct) dlPct.textContent = '100%';
+    if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
+    if (dlFile) dlFile.textContent = sam.fw.packageName + ' (' + lf.path + ')';
+    const stg = document.getElementById('sam-flash-stage');
+    if (stg) stg.textContent = 'Firmware thật trên PC đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
+    samLog(`${logPrefix || 'Đã tìm thấy ROM trên PC'}: ${lf.path}`, 'ok');
+    samRenderSteps();
+  }
+
   function samApplyDetectedDevice(info) {
     const code = samNormalizeCode(info.modelCode);
     const name = info.name || SAMSUNG_CODE_TO_NAME[code] || ('Samsung ' + code);
     const csc = (info.csc || 'XXV').toUpperCase();
+    sam.isRealDevice = !!info.isReal;
     sam.detected = {
       name,
       modelCode: code,
@@ -19497,10 +19727,12 @@ input:focus, select:focus, textarea:focus {
       mode: info.mode || 'Connected'
     };
     sam.fw = samGuessBuildInfo(code, csc);
+    if (info.currentBuild) sam.fw.build = info.currentBuild;
     sam.dlDone = false;
     sam.flashDone = false;
     sam.stageIdx = -1;
     sam.partIdx = -1;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     const dlWrap = document.getElementById('sam-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
     const fFill = document.getElementById('sam-flash-fill');
@@ -19517,19 +19749,29 @@ input:focus, select:focus, textarea:focus {
       fetch(`${state.bridgeUrl}/api/samsung/fw-check?model=${encodeURIComponent(code)}&csc=${encodeURIComponent(csc)}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
-          if (!data || !data.latestBuild || !sam.detected || sam.detected.modelCode !== code) return;
-          sam.fw.build = data.latestBuild;
+          if (!data || !sam.detected || sam.detected.modelCode !== code) return;
+          if (data.latestBuild) sam.fw.build = data.latestBuild;
           if (data.os) sam.fw.os = data.os;
-          if (data.sizeText) sam.fw.sizeText = data.sizeText;
+          if (data.bit && (!sam.detected.bit || sam.detected.bit === 'Binary OK')) sam.detected.bit = data.bit;
           if (data.downloadUrl) sam.fw.url = data.downloadUrl;
-          samLog(`Cập nhật bản FW FOTA mới nhất từ Samsung server: ${data.latestBuild}.`, 'ok');
-          samRenderSteps();
+          sam.fw.packageName = `${code}_${csc}_${sam.fw.build}.zip`;
+          if (data.source === 'samsung-fota') {
+            samLog(`Khớp bản FOTA chính hãng Samsung mới nhất: ${sam.fw.build} (${sam.fw.os}).`, 'ok');
+          }
+          if (data.localFile && data.localFile.path) {
+            samApplyLocalDiskFile(data.localFile, 'Đã có sẵn gói ROM khớp máy trên PC');
+            if (typeof toast === 'function') toast(`Tìm thấy sẵn ROM ${data.localFile.name} trên máy tính!`, 'success');
+          } else {
+            samRenderSteps();
+          }
         }).catch(() => {});
     }
   }
 
   window.ttSamStopPoll = function() {
     clearInterval(sam.pollTimer); sam.pollTimer = 0;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
+    if (!window.__ttSamRunning) { clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0; }
   };
 
   window.ttSamInitView = function() {
@@ -19587,8 +19829,8 @@ input:focus, select:focus, textarea:focus {
   window.ttSamScanDevice = async function(verbose) {
     if (state.bridgeStatus !== 'online') {
       if (verbose) {
-        samLog('Chưa bật Bridge PC (localhost). Hãy dùng "Giả lập cắm máy" hoặc chọn máy bên dưới.', 'warn');
-        if (typeof toast === 'function') toast('Bridge PC chưa chạy! Bấm "Giả lập cắm máy" hoặc chọn máy ở danh sách.', 'info');
+        samLog('Chưa bật Bridge PC (localhost). Bấm "Tải App PC" hoặc mở Chay-TT-Bridge.bat để kết nối máy thật.', 'warn');
+        if (typeof toast === 'function') toast('Bridge PC chưa chạy! Bấm "Tải App PC" để tải hoặc dùng "Giả lập cắm máy".', 'info');
       }
       return;
     }
@@ -19596,9 +19838,30 @@ input:focus, select:focus, textarea:focus {
       const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
       if (res.ok) {
         const d = await res.json();
-        if (d && d.modelCode) {
-          window.ttSamStopPoll();
+        if (d && d.connected && d.modelCode) {
+          clearInterval(sam.pollTimer); sam.pollTimer = 0;
+          d.isReal = true;
           samApplyDetectedDevice(d);
+          if (typeof toast === 'function') toast(`Đã nhận diện máy thật ${d.modelCode} (${d.port || 'USB'})!`, 'success');
+          return;
+        }
+        if (d && d.connected && !d.modelCode) {
+          const fn = String(d.friendlyName || '').toLowerCase();
+          const matchedKey = Object.keys(SAMSUNG_MODEL_CODES).find(k => {
+            const shortName = k.toLowerCase().replace(/^samsung\s+/, '');
+            return fn && fn.includes(shortName);
+          });
+          if (matchedKey) {
+            const fbSel = document.getElementById('sam-fallback-model');
+            if (fbSel) { fbSel.value = matchedKey; window.ttSamOnFallbackSelect(); }
+          }
+          const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
+          if (waitMsg) {
+            waitMsg.textContent = d.inDownloadMode
+              ? `Đã thấy Samsung ở Download Mode (${d.port}). Chọn dòng máy bên dưới rồi bấm Tìm FW để nạp ngay!`
+              : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc chọn dòng máy bên dưới!`;
+          }
+          if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc chọn máy ở danh sách dưới.`, 'warn');
           return;
         }
       }
@@ -19675,10 +19938,32 @@ input:focus, select:focus, textarea:focus {
     samRenderPipeline();
   };
 
+  window.ttSamPickLocalFile = async function() {
+    if (!sam.fw || window.__ttSamRunning) return;
+    if (state.bridgeStatus === 'online') {
+      try {
+        const res = await fetch(state.bridgeUrl + '/api/samsung/pick-file', { method: 'POST' });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.ok && d.path) {
+            samApplyLocalDiskFile(d, 'Đã chọn file ROM thật trên PC');
+            if (typeof toast === 'function') toast('Đã chọn file ROM thật trên PC — Sẵn sàng bấm Bắt đầu!', 'success');
+            return;
+          }
+          if (d && d.cancelled) return;
+        }
+      } catch (_) {}
+    }
+    const inp = document.getElementById('sam-local-file-input');
+    if (inp) inp.click();
+  };
+
   window.ttSamUseLocalFiles = function(files) {
     if (!files || !files.length || !sam.fw) return;
     clearInterval(sam.dlTimer); sam.dlTimer = 0;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     const f = files[0];
+    sam.fw.localPath = '';
     sam.fw.packageName = f.name + (files.length > 1 ? ` (+${files.length - 1} file)` : '');
     sam.fw.ready = true;
     sam.dlDone = true;
@@ -19694,9 +19979,47 @@ input:focus, select:focus, textarea:focus {
     if (dlFile) dlFile.textContent = sam.fw.packageName;
     const stg = document.getElementById('sam-flash-stage');
     if (stg) stg.textContent = 'Firmware đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
-    samLog(`Đã nạp file ROM có sẵn trên PC: ${sam.fw.packageName}`, 'ok');
+    samLog(`Đã nạp file ROM đã chọn: ${sam.fw.packageName}`, 'ok');
     samRenderSteps();
   };
+
+  function startFwDownloadWatcher(modelCode, build) {
+    clearInterval(sam.fwWatchTimer);
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    const dlFill = document.getElementById('sam-dl-fill');
+    const dlPct = document.getElementById('sam-dl-pct');
+    const dlSpd = document.getElementById('sam-dl-spd');
+    const dlFile = document.getElementById('sam-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFill) dlFill.style.transform = 'scaleX(0.18)';
+    if (dlPct) dlPct.textContent = 'Đang chờ...';
+    if (dlSpd) dlSpd.textContent = 'Theo dõi thư mục Downloads';
+    if (dlFile) dlFile.textContent = `Đang chờ trình duyệt tải xong gói ${modelCode} vào Downloads\\...`;
+    samSetBadge('sam-s2-badge', 'Đang chờ tải về PC...', 'is-run');
+    samRenderSteps();
+
+    sam.fwWatchTimer = setInterval(async () => {
+      if (state.bridgeStatus !== 'online' || !sam.detected || sam.detected.modelCode !== modelCode) {
+        clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
+        return;
+      }
+      try {
+        const res = await fetch(`${state.bridgeUrl}/api/samsung/local-fw?model=${encodeURIComponent(modelCode)}&build=${encodeURIComponent(build || '')}`);
+        if (!res.ok) return;
+        const lf = await res.json();
+        if (lf && lf.localFile && lf.localFile.path) {
+          clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
+          samApplyLocalDiskFile(lf.localFile, 'Bridge PC tự nhận xong file vừa tải');
+          if (typeof toast === 'function') toast('Đã nhận tự động file Firmware vừa tải về PC!', 'success');
+        } else if (lf && lf.downloading) {
+          if (dlPct) dlPct.textContent = 'Đang tải...';
+          if (dlSpd) dlSpd.textContent = 'Chrome/Edge đang lưu';
+          if (dlFile && lf.downloadingName) dlFile.textContent = lf.downloadingName;
+          if (dlFill) dlFill.style.transform = 'scaleX(0.55)';
+        }
+      } catch (_) {}
+    }, 2500);
+  }
 
   function runDownloadProgressSimulation(label) {
     if (!sam.fw || sam.dlTimer) return;
@@ -19744,13 +20067,22 @@ input:focus, select:focus, textarea:focus {
           body: JSON.stringify({ model: sam.detected.modelCode, csc: sam.fw.csc, build: sam.fw.build, dataMode: sam.dataMode })
         });
         if (res.ok) {
-          runDownloadProgressSimulation('Đang tải qua Bridge PC (Samsung FUS)');
+          const r = await res.json();
+          if (r && r.alreadyExists && r.localFile) {
+            samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trên PC');
+            if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trên PC!', 'success');
+            return;
+          }
+          try { window.open(r.samfwUrl || sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+          startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build);
+          samLog(`Đã mở link tải SamFW & bật theo dõi tự động thư mục Downloads trên Bridge PC.`, 'cmd');
+          if (typeof toast === 'function') toast('Bấm tải ở tab SamFW vừa mở — xong là Web tự nhận ngay!', 'info');
           return;
         }
       } catch (_) {}
     }
     try { window.open(sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
-    samLog(`Đã mở link tải chuẩn ${sam.fw.url}. Tải xong kéo vào "Đã có file trên PC" hoặc bấm "Tải thử (Demo)".`, 'cmd');
+    samLog(`Đã mở link tải chuẩn ${sam.fw.url}. Tải xong bấm "Đã có file trên PC? Chọn file" hoặc "Tải thử (Demo)".`, 'cmd');
     if (typeof toast === 'function') toast('Đã mở link tải chuẩn trên SamFW! Hoặc bấm "Tải thử (Demo)" để chạy thử.', 'info');
   };
 
@@ -19803,6 +20135,80 @@ input:focus, select:focus, textarea:focus {
       fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     }, 500);
 
+    // Thực thi thật qua Bridge PC khi có file ROM thật trên ổ đĩa Windows
+    if (state.bridgeStatus === 'online' && sam.fw.localPath) {
+      let seenLogs = 0;
+      samLog(`=== BẮT ĐẦU AUTO-PILOT THẬT QUA BRIDGE PC: ${d.modelCode} ===`, 'cmd');
+      try {
+        const startRes = await fetch(state.bridgeUrl + '/api/samsung/flash', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: d.modelCode,
+            csc: sam.fw.csc,
+            build: sam.fw.build,
+            dataMode: sam.dataMode,
+            localPath: sam.fw.localPath
+          })
+        });
+        const startJson = await startRes.json().catch(() => ({}));
+        if (!startRes.ok || !startJson.ok) {
+          throw new Error(startJson.error || 'Bridge PC từ chối khởi chạy flash.');
+        }
+        clearInterval(sam.flashPollTimer);
+        sam.flashPollTimer = setInterval(async () => {
+          if (!window.__ttSamRunning) return;
+          try {
+            const stRes = await fetch(state.bridgeUrl + '/api/samsung/flash-status');
+            if (!stRes.ok) return;
+            const st = await stRes.json();
+            if (Array.isArray(st.logs) && st.logs.length > seenLogs) {
+              for (let i = seenLogs; i < st.logs.length; i++) {
+                samLog(st.logs[i], st.error ? 'err' : 'info');
+              }
+              seenLogs = st.logs.length;
+            }
+            if (typeof st.stageIdx === 'number') sam.stageIdx = st.stageIdx;
+            if (typeof st.partIdx === 'number') sam.partIdx = st.partIdx;
+            samRenderPipeline();
+            if (fFill) fFill.style.transform = `scaleX(${((st.pct || 0) / 100).toFixed(3)})`;
+            if (fPct) fPct.textContent = (st.pct || 0) + '%';
+            if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
+            if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
+
+            if (st.done) {
+              clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0;
+              clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+              window.__ttSamRunning = false;
+              if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+              if (st.pass) {
+                sam.flashDone = true;
+                samSetBadge('sam-s3-badge', 'PASS!', 'is-ok');
+                samRenderSteps();
+                if (typeof toast === 'function') toast(`Up ROM ${d.modelCode} qua Bridge PC hoàn tất (PASS!)`, 'success');
+              } else {
+                samSetBadge('sam-s3-badge', 'CẦN KIỂM TRA', 'is-err');
+                samRenderSteps();
+                const logDet = document.getElementById('sam-log-details');
+                if (logDet) logDet.open = true;
+                if (typeof toast === 'function') toast(st.error || 'Tiến trình Bridge PC chưa hoàn tất.', 'warning');
+              }
+            }
+          } catch (_) {}
+        }, 480);
+        return;
+      } catch (err) {
+        clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+        window.__ttSamRunning = false;
+        if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+        samSetBadge('sam-s3-badge', 'LỖI', 'is-err');
+        samRenderSteps();
+        samLog('Lỗi Bridge PC: ' + (err && err.message ? err.message : err), 'err');
+        if (typeof toast === 'function') toast('Lỗi khởi chạy Bridge PC: ' + (err && err.message ? err.message : err), 'error');
+        return;
+      }
+    }
+
     const timeline = [
       { stage: 0, part: -1, pct: 8, spd: '—', msg: `Kiểm tra SHA256 & khớp Binary ${d.modelCode}...` },
       { stage: 1, part: 0, pct: 18, spd: '12.0 MB/s', msg: 'Đưa máy vào Download Mode & đọc PIT...' },
@@ -19846,7 +20252,11 @@ input:focus, select:focus, textarea:focus {
   window.ttSamAbort = function() {
     if (!window.__ttSamRunning) return;
     clearInterval(sam.flashTimer); sam.flashTimer = 0;
+    clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0;
     clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+    if (state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/samsung/abort', { method: 'POST' }).catch(() => {});
+    }
     window.__ttSamRunning = false;
     if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
     samSetBadge('sam-s3-badge', 'ĐÃ DỪNG', 'is-err');
