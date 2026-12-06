@@ -4511,8 +4511,6 @@ input:focus, select:focus, textarea:focus,
               </button>
             </div>
 
-            <div class="sam-result-banner" id="sam-result-banner" role="status" aria-live="polite"></div>
-
             <div class="sam-flash-hud" id="sam-flash-hud">
               <div class="fl-progress-track" style="margin:0 0 8px">
                 <div class="fl-progress-fill" id="sam-flash-fill"></div>
@@ -4735,6 +4733,18 @@ input:focus, select:focus, textarea:focus,
       <button type="button" class="btn btn-ghost" onclick="ttFlashCloseBridgeModal()">Đóng</button>
       <button type="button" class="btn btn-blue" onclick="ttFlashSaveBridgeConfig()">Lưu &amp; Kiểm tra kết nối</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL THÔNG BÁO KẾT QUẢ UP ROM SAMSUNG -->
+<div class="modal-overlay" id="sam-result-modal" role="dialog" aria-modal="true" aria-labelledby="sam-res-modal-title" onclick="if(event.target===this) ttSamCloseResultModal()">
+  <div class="modal sam-res-modal" style="max-width:460px">
+    <div class="modal-header">
+      <h2 id="sam-res-modal-title">Kết quả Up ROM Samsung</h2>
+      <button type="button" class="modal-close" onclick="ttSamCloseResultModal()" aria-label="Đóng">×</button>
+    </div>
+    <div class="modal-body sam-res-body" id="sam-res-modal-body"></div>
+    <div class="modal-footer sam-res-footer" id="sam-res-modal-footer"></div>
   </div>
 </div>
 
@@ -5249,10 +5259,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2230"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2240"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2230';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2240';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8023,7 +8033,7 @@ function normalizeBrand(brand, model) {
 }
 
 // ══════ SHARED DIALOG OPEN/CLOSE TRANSITION CONTROLLER ══════
-const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal'];
+const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal'];
 const ttDialogStateMap = new WeakMap();
 let ttPendingFormReturnFocus = null;
 function ttGetDialogState(el) {
@@ -8075,7 +8085,7 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
-    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal'].some(id => {
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal'].some(id => {
       const x = document.getElementById(id);
       return !!(x && x.classList.contains('open'));
     });
@@ -16326,6 +16336,12 @@ if ('serviceWorker' in navigator) {
         requestAnimationFrame(() => { try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {} });
       }
     });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const rm = document.getElementById('sam-result-modal');
+      if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
+    }
+  });
 })();
 </script>
 <style id="tt-flash-css">
@@ -17212,83 +17228,80 @@ if ('serviceWorker' in navigator) {
 .sam-flash-hud.is-pass {
   border-color: rgba(16,185,129,.48);
 }
-.sam-result-banner {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 13px 15px;
-  border-radius: 13px;
-  margin-bottom: 12px;
+.sam-res-modal .modal-header {
+  padding: 15px 18px;
 }
-.sam-result-banner.is-show { display: flex; }
-.sam-result-banner.is-pass {
-  background: rgba(16,185,129,.13);
-  border: 1px solid rgba(16,185,129,.55);
+.sam-res-body {
+  padding: 20px 20px 14px;
 }
-.sam-result-banner.is-err {
-  background: rgba(239,68,68,.12);
-  border: 1px solid rgba(239,68,68,.52);
-}
-.sam-result-banner.is-warn {
-  background: rgba(245,158,11,.10);
-  border: 1px solid rgba(245,158,11,.50);
-}
-.sam-result-left {
+.sam-res-hero {
   display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  min-width: 0;
-  flex: 1 1 320px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
 }
-.sam-result-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+.sam-res-badge-ico {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 26px;
   font-weight: 900;
-  flex-shrink: 0;
 }
-.sam-result-banner.is-pass .sam-result-icon {
-  background: rgba(16,185,129,.22);
+.sam-res-hero.is-pass .sam-res-badge-ico {
+  background: rgba(16,185,129,.18);
+  border: 1px solid rgba(16,185,129,.45);
   color: #6ee7b7;
 }
-.sam-result-banner.is-err .sam-result-icon {
-  background: rgba(239,68,68,.22);
+.sam-res-hero.is-err .sam-res-badge-ico {
+  background: rgba(239,68,68,.18);
+  border: 1px solid rgba(239,68,68,.45);
   color: #fca5a5;
 }
-.sam-result-banner.is-warn .sam-result-icon {
-  background: rgba(245,158,11,.22);
+.sam-res-hero.is-warn .sam-res-badge-ico {
+  background: rgba(245,158,11,.18);
+  border: 1px solid rgba(245,158,11,.45);
   color: #fcd34d;
 }
-.sam-result-title {
-  font-size: 14px;
+.sam-res-heading {
+  font-size: 18px;
   font-weight: 800;
   color: var(--text);
 }
-.sam-result-banner.is-pass .sam-result-title { color: #a7f3d0; }
-.sam-result-banner.is-err .sam-result-title { color: #fecaca; }
-.sam-result-banner.is-warn .sam-result-title { color: #fde68a; }
-.sam-result-meta {
-  font-size: 12px;
-  font-family: var(--mono);
-  color: var(--text2);
+.sam-res-hero.is-pass .sam-res-heading { color: #a7f3d0; }
+.sam-res-hero.is-err .sam-res-heading { color: #fecaca; }
+.sam-res-hero.is-warn .sam-res-heading { color: #fde68a; }
+.sam-res-meta-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
   margin-top: 2px;
 }
-.sam-result-note {
-  font-size: 12px;
+.sam-res-pill {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--text);
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.10);
+}
+.sam-res-note {
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--text2);
   margin-top: 4px;
+  max-width: 390px;
 }
-.sam-result-actions {
+.sam-res-footer {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 13px 18px;
 }
 .sam-log-details {
   border: 1px solid rgba(255,255,255,.07);
@@ -19927,8 +19940,8 @@ input:focus, select:focus, textarea:focus {
     dataMode: 'keep',  // keep | wipe
     dlDone: false,
     flashDone: false,
-    hasResultBanner: false,
     lastJobSig: '',
+    lastRunMeta: null,
     disconnectStreak: 0,
     scanning: false,
     stageIdx: -1,
@@ -20101,7 +20114,7 @@ input:focus, select:focus, textarea:focus {
     const btnDl = document.getElementById('sam-btn-download');
     if (btnDl) btnDl.disabled = !sam.fw || !!sam.fwWatchTimer || !!window.__ttSamRunning;
     if (s3) {
-      s3.classList.toggle('is-locked', !(sam.dlDone || window.__ttSamRunning || sam.flashDone || sam.hasResultBanner));
+      s3.classList.toggle('is-locked', !(sam.dlDone || window.__ttSamRunning || sam.flashDone));
       s3.classList.toggle('is-active', sam.dlDone && !sam.flashDone);
       s3.classList.toggle('is-done', sam.flashDone);
     }
@@ -20112,7 +20125,7 @@ input:focus, select:focus, textarea:focus {
     if (btnAbort) btnAbort.style.display = window.__ttSamRunning ? '' : 'none';
     if (sam.flashDone) {
       samSetBadge('sam-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
-    } else if (!window.__ttSamRunning && !sam.hasResultBanner) {
+    } else if (!window.__ttSamRunning) {
       samSetBadge('sam-s3-badge', sam.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', sam.dlDone ? 'is-run' : 'is-idle');
     }
     samRenderPipeline();
@@ -20131,98 +20144,121 @@ input:focus, select:focus, textarea:focus {
       String(Array.isArray(st.logs) ? st.logs.length : 0);
   }
 
-  function samRenderResultBanner(kind, info) {
-    const el = document.getElementById('sam-result-banner');
-    const fHud = document.getElementById('sam-flash-hud');
-    if (!el) return;
-    el.replaceChildren();
-    el.className = 'sam-result-banner';
-    if (fHud) fHud.classList.remove('is-pass');
-    if (!kind) {
-      sam.hasResultBanner = false;
-      return;
+  window.ttSamCloseResultModal = function(opts) {
+    const o = opts || {};
+    const modal = document.getElementById('sam-result-modal');
+    if (modal) {
+      if (typeof ttCloseDialog === 'function') ttCloseDialog(modal);
+      else modal.classList.remove('open');
     }
+    if (!o.skipDismiss) {
+      if (sam.lastJobSig) {
+        try { sessionStorage.setItem('tt_sam_dismissed_job', sam.lastJobSig); } catch (_) {}
+      }
+      if (state.bridgeStatus === 'online' && !window.__ttSamRunning) {
+        fetch(state.bridgeUrl + '/api/samsung/flash-clear', { method: 'POST' }).catch(() => {});
+      }
+    }
+  };
+
+  function samShowResultModal(kind, info) {
+    const modal = document.getElementById('sam-result-modal');
+    const titleHeader = document.getElementById('sam-res-modal-title');
+    const bodyEl = document.getElementById('sam-res-modal-body');
+    const footEl = document.getElementById('sam-res-modal-footer');
+    if (!modal || !bodyEl || !footEl) return;
 
     const meta = info || {};
     const isPass = kind === 'pass';
     const isWarn = kind === 'warn';
-    sam.hasResultBanner = true;
-    el.classList.add('is-show', isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err'));
-    if (isPass && fHud) fHud.classList.add('is-pass');
+    if (titleHeader) {
+      titleHeader.textContent = isPass
+        ? 'Hoàn tất Up ROM Samsung'
+        : (isWarn ? 'Tiến trình Up ROM đã dừng' : 'Up ROM chưa hoàn tất');
+    }
 
-    const left = document.createElement('div');
-    left.className = 'sam-result-left';
+    bodyEl.replaceChildren();
+    const hero = document.createElement('div');
+    hero.className = 'sam-res-hero ' + (isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err'));
 
     const icon = document.createElement('div');
-    icon.className = 'sam-result-icon';
+    icon.className = 'sam-res-badge-ico';
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = isPass ? '✓' : (isWarn ? '■' : '!');
 
-    const body = document.createElement('div');
-    const title = document.createElement('div');
-    title.className = 'sam-result-title';
-    title.textContent = isPass
+    const heading = document.createElement('div');
+    heading.className = 'sam-res-heading';
+    heading.textContent = isPass
       ? 'UP ROM THÀNH CÔNG (PASS!)'
-      : (isWarn ? 'TIẾN TRÌNH ĐÃ DỪNG' : 'UP ROM CHƯA HOÀN TẤT — CẦN KIỂM TRA');
-    body.appendChild(title);
+      : (isWarn ? 'TIẾN TRÌNH ĐÃ DỪNG' : 'UP ROM LỖI — CẦN KIỂM TRA');
 
-    if (meta.metaText) {
-      const mDiv = document.createElement('div');
-      mDiv.className = 'sam-result-meta';
-      mDiv.textContent = meta.metaText;
-      body.appendChild(mDiv);
+    hero.appendChild(icon);
+    hero.appendChild(heading);
+
+    if (Array.isArray(meta.pills) && meta.pills.length) {
+      const list = document.createElement('div');
+      list.className = 'sam-res-meta-list';
+      meta.pills.forEach(txt => {
+        if (!txt) return;
+        const p = document.createElement('span');
+        p.className = 'sam-res-pill';
+        p.textContent = txt;
+        list.appendChild(p);
+      });
+      if (list.children.length) hero.appendChild(list);
     }
+
     if (meta.noteText) {
-      const nDiv = document.createElement('div');
-      nDiv.className = 'sam-result-note';
-      nDiv.textContent = meta.noteText;
-      body.appendChild(nDiv);
+      const note = document.createElement('div');
+      note.className = 'sam-res-note';
+      note.textContent = meta.noteText;
+      hero.appendChild(note);
     }
+    bodyEl.appendChild(hero);
 
-    left.appendChild(icon);
-    left.appendChild(body);
-
-    const actions = document.createElement('div');
-    actions.className = 'sam-result-actions';
+    footEl.replaceChildren();
     if (isPass) {
       const btnNext = document.createElement('button');
       btnNext.type = 'button';
-      btnNext.className = 'btn btn-green';
-      btnNext.style.cssText = 'padding:7px 13px;font-size:12px';
+      btnNext.className = 'btn btn-ghost';
       btnNext.textContent = 'Nạp máy khác';
-      btnNext.onclick = function() { window.ttSamResetDevice(); };
-      actions.appendChild(btnNext);
+      btnNext.onclick = function() {
+        window.ttSamCloseResultModal();
+        window.ttSamResetDevice();
+      };
+      footEl.appendChild(btnNext);
+
+      const btnOk = document.createElement('button');
+      btnOk.type = 'button';
+      btnOk.className = 'btn btn-green';
+      btnOk.textContent = 'Đóng';
+      btnOk.onclick = function() { window.ttSamCloseResultModal(); };
+      footEl.appendChild(btnOk);
     } else {
       const btnLog = document.createElement('button');
       btnLog.type = 'button';
       btnLog.className = 'btn btn-ghost';
-      btnLog.style.cssText = 'padding:6px 11px;font-size:12px';
       btnLog.textContent = 'Xem nhật ký';
       btnLog.onclick = function() {
+        window.ttSamCloseResultModal();
         const logDet = document.getElementById('sam-log-details');
         if (logDet) {
           logDet.open = true;
           logDet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       };
+      footEl.appendChild(btnLog);
+
       const btnClose = document.createElement('button');
       btnClose.type = 'button';
-      btnClose.className = 'btn btn-ghost';
-      btnClose.style.cssText = 'padding:6px 11px;font-size:12px';
+      btnClose.className = 'btn btn-blue';
       btnClose.textContent = 'Đóng';
-      btnClose.onclick = function() {
-        if (sam.lastJobSig) {
-          try { sessionStorage.setItem('tt_sam_dismissed_job', sam.lastJobSig); } catch (_) {}
-        }
-        samRenderResultBanner('');
-        samRenderSteps();
-      };
-      actions.appendChild(btnLog);
-      actions.appendChild(btnClose);
+      btnClose.onclick = function() { window.ttSamCloseResultModal(); };
+      footEl.appendChild(btnClose);
     }
 
-    el.appendChild(left);
-    el.appendChild(actions);
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(modal);
+    else modal.classList.add('open');
   }
 
   function samApplyLocalDiskFile(lf, logPrefix) {
@@ -20276,7 +20312,7 @@ input:focus, select:focus, textarea:focus {
     sam.disconnectStreak = 0;
     sam.stageIdx = -1;
     sam.partIdx = -1;
-    samRenderResultBanner('');
+    window.ttSamCloseResultModal({ skipDismiss: true });
     clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     clearInterval(sam.dlPollTimer); sam.dlPollTimer = 0;
     const cancelDlBtn = document.getElementById('sam-btn-cancel-dl');
@@ -20351,7 +20387,7 @@ input:focus, select:focus, textarea:focus {
     renderBootloaderCard('sam-bl-card', null);
     const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
     if (waitMsg) waitMsg.textContent = 'Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...';
-    if (!sam.flashDone && !sam.hasResultBanner) {
+    if (!sam.flashDone) {
       sam.stageIdx = -1;
       sam.partIdx = -1;
       const fHud = document.getElementById('sam-flash-hud');
@@ -20555,11 +20591,12 @@ input:focus, select:focus, textarea:focus {
     sam.fw = null;
     sam.dlDone = false;
     sam.flashDone = false;
+    sam.lastRunMeta = null;
     sam.disconnectStreak = 0;
     sam.stageIdx = -1;
     sam.partIdx = -1;
     sam.startTime = 0;
-    samRenderResultBanner('');
+    window.ttSamCloseResultModal({ skipDismiss: true });
     const fHud = document.getElementById('sam-flash-hud');
     if (fHud) fHud.classList.remove('is-running', 'is-pass');
     const fFill = document.getElementById('sam-flash-fill');
@@ -20980,15 +21017,16 @@ input:focus, select:focus, textarea:focus {
       const durText = samFormatDuration(durMs);
       if (fTime && durText !== '—') fTime.textContent = durText;
 
-      const mdl = st.model || (sam.detected && sam.detected.modelCode) || opts.modelCode || 'Samsung';
-      const bld = st.build || (sam.fw && sam.fw.build) || '';
-      const modeVal = st.dataMode || sam.dataMode || 'keep';
+      const mdl = st.model || (sam.detected && sam.detected.modelCode) || opts.modelCode || (sam.lastRunMeta && sam.lastRunMeta.modelCode) || 'Samsung';
+      const bld = st.build || (sam.fw && sam.fw.build) || (sam.lastRunMeta && sam.lastRunMeta.build) || '';
+      const modeVal = st.dataMode || sam.dataMode || (sam.lastRunMeta && sam.lastRunMeta.dataMode) || 'keep';
       const modeLabel = modeVal === 'wipe' ? 'CSC (Xóa sạch máy)' : 'HOME_CSC (Giữ dữ liệu)';
 
       if (st.pass) {
         sam.flashDone = true;
         sam.stageIdx = SAM_STAGES.length - 1;
         sam.partIdx = SAM_PARTS.length;
+        if (fHud) fHud.classList.add('is-pass');
         if (fFill) fFill.style.transform = 'scaleX(1)';
         if (fPct) fPct.textContent = '100%';
         if (fSpd) fSpd.textContent = '0 MB/s';
@@ -20997,8 +21035,13 @@ input:focus, select:focus, textarea:focus {
         const doneAt = st.finishedAtMs
           ? new Date(st.finishedAtMs).toLocaleTimeString('vi-VN', { hour12: false })
           : nowTime();
-        samRenderResultBanner('pass', {
-          metaText: `${mdl}${bld ? (' · FW ' + bld) : ''} · ${modeLabel} · Thời gian ${durText} · Hoàn tất lúc ${doneAt}`,
+        const pills = [mdl];
+        if (bld) pills.push('FW ' + bld);
+        pills.push(modeLabel);
+        if (durText !== '—') pills.push('Thời gian ' + durText);
+        pills.push('Hoàn tất lúc ' + doneAt);
+        samShowResultModal('pass', {
+          pills,
           noteText: 'Thiết bị đang tự khởi động lại — đợi máy vào màn hình chính (2–5 phút) rồi có thể rút cáp USB.'
         });
         samSetBadge('sam-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
@@ -21009,8 +21052,11 @@ input:focus, select:focus, textarea:focus {
       } else {
         const errTxt = String(st.error || 'Tiến trình Up ROM chưa hoàn tất.');
         const isAbort = /dung theo yeu cau/i.test(errTxt) || /Đã dừng/i.test(String(st.stageMsg || ''));
-        samRenderResultBanner(isAbort ? 'warn' : 'err', {
-          metaText: `${mdl}${bld ? (' · FW ' + bld) : ''} · Thời gian ${durText}`,
+        const pills = [mdl];
+        if (bld) pills.push('FW ' + bld);
+        if (durText !== '—') pills.push('Thời gian ' + durText);
+        samShowResultModal(isAbort ? 'warn' : 'err', {
+          pills,
           noteText: errTxt
         });
         samSetBadge('sam-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
@@ -21060,7 +21106,7 @@ input:focus, select:focus, textarea:focus {
         window.__ttSamRunning = true;
         sam.flashDone = false;
         sam.startTime = st.startedAtMs || Date.now();
-        samRenderResultBanner('');
+        window.ttSamCloseResultModal({ skipDismiss: true });
         const fHud = document.getElementById('sam-flash-hud');
         if (fHud) fHud.classList.add('is-running');
         samSetBadge('sam-s3-badge', 'Đang chạy tự động...', 'is-run');
@@ -21073,7 +21119,8 @@ input:focus, select:focus, textarea:focus {
         let dismissed = '';
         try { dismissed = sessionStorage.getItem('tt_sam_dismissed_job') || ''; } catch (_) {}
         if (sig && sig === dismissed) return;
-        if (sam.hasResultBanner && sam.lastJobSig === sig) return;
+        const rm = document.getElementById('sam-result-modal');
+        if (sam.lastJobSig === sig && rm && rm.classList.contains('open')) return;
         const ctx = { seenLogs: 0, hasLiveExtract, modelCode: st.model || '', notifyOnDone: false };
         samApplyFlashStatus(st, ctx);
       }
@@ -21108,10 +21155,11 @@ input:focus, select:focus, textarea:focus {
     window.__ttSamRunning = true;
     sam.flashDone = false;
     sam.lastJobSig = '';
+    sam.lastRunMeta = { modelCode: d.modelCode, name: d.name, build: sam.fw.build, dataMode: sam.dataMode };
     sam.startTime = Date.now();
     sam.stageIdx = 0;
     sam.partIdx = -1;
-    samRenderResultBanner('');
+    window.ttSamCloseResultModal({ skipDismiss: true });
     samRenderSteps();
     samSetBadge('sam-s3-badge', 'Đang chạy tự động...', 'is-run');
     if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
@@ -21156,7 +21204,7 @@ input:focus, select:focus, textarea:focus {
         if (fHud) fHud.classList.remove('is-running');
         if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
         const errMsg = String(err && err.message ? err.message : err);
-        samRenderResultBanner('err', { metaText: d.modelCode, noteText: errMsg });
+        samShowResultModal('err', { pills: [d.modelCode], noteText: errMsg });
         samSetBadge('sam-s3-badge', 'LỖI', 'is-err');
         samRenderSteps();
         samLog('Lỗi Bridge PC: ' + errMsg, 'err');
@@ -21182,7 +21230,7 @@ input:focus, select:focus, textarea:focus {
     if (fStg) fStg.textContent = 'Đã dừng theo yêu cầu người dùng';
     const fDet = document.getElementById('sam-flash-detail');
     if (fDet) fDet.textContent = '';
-    samRenderResultBanner('warn', { noteText: 'Người dùng đã bấm Dừng khẩn cấp.' });
+    samShowResultModal('warn', { pills: (sam.lastRunMeta && sam.lastRunMeta.modelCode) ? [sam.lastRunMeta.modelCode] : [], noteText: 'Người dùng đã bấm Dừng khẩn cấp.' });
     samRenderSteps();
     samLog('ĐÃ DỪNG! Người dùng hủy tiến trình tự động.', 'warn');
   };
@@ -21202,6 +21250,12 @@ input:focus, select:focus, textarea:focus {
     if (box) box.replaceChildren();
     samLog('Đã làm sạch nhật ký.', 'info');
   };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const rm = document.getElementById('sam-result-modal');
+      if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
+    }
+  });
 })();
 </script>
 
@@ -21757,6 +21811,12 @@ input:focus, select:focus, textarea:focus {
     setTimeout(() => { try { cancelBtn.focus({ preventScroll: true }); } catch (_) {} }, 20);
     return new Promise((resolve) => { confirmResolver = resolve; });
   };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const rm = document.getElementById('sam-result-modal');
+      if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
+    }
+  });
 })();
 </script>
 </body>
