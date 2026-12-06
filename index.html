@@ -4317,16 +4317,13 @@ input:focus, select:focus, textarea:focus,
 
     </div>
 
-    <!-- PAGE: UP ROM / FLASH (HƯỚNG B: LUỒNG 2 BƯỚC SẠCH THOÁNG) -->
+    <!-- PAGE: UP ROM / FLASH (CHỈ BẢN PC — LOGO CHÍNH HÃNG) -->
     <div class="page" id="page-flash">
-      <!-- BƯỚC 1: CHỌN THƯƠNG HIỆU ĐIỆN THOẠI -->
+      <!-- BƯỚC 1: CHỌN THƯƠNG HIỆU -->
       <div id="fl-view-brands">
         <div class="fl-home-header">
-          <div>
-            <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
-            <div class="page-sub">Chọn thương hiệu điện thoại để bắt đầu nạp ROM qua Bridge PC (<code style="font-family:var(--mono);font-size:11.5px;color:#7dd3fc">localhost</code>)</div>
-          </div>
-          <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-home" onclick="ttFlashOpenBridgeModal()" title="Bấm để cấu hình hoặc kiểm tra Bridge PC">
+          <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
+          <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-home" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
             <span class="fl-dot" aria-hidden="true"></span>
             <span class="fl-bridge-label">Chưa bật Bridge PC</span>
             <span class="fl-bridge-host">127.0.0.1:47890</span>
@@ -4335,7 +4332,7 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-brand-grid" id="fl-brand-grid" role="list" aria-label="Chọn thương hiệu điện thoại"></div>
       </div>
 
-      <!-- BƯỚC 2: KHÔNG GIAN NẠP ROM CHO HÃNG ĐÃ CHỌN -->
+      <!-- BƯỚC 2: KHÔNG GIAN NẠP ROM -->
       <div id="fl-view-workspace" style="display:none">
         <div class="fl-ws-topbar">
           <div class="fl-ws-left">
@@ -4356,7 +4353,7 @@ input:focus, select:focus, textarea:focus,
           <div class="fl-selector-row">
             <div class="field">
               <label for="fl-model-search">Lọc model</label>
-              <input type="text" id="fl-model-search" placeholder="Gõ tên máy (vd: A54, Note 13, 15 Pro...)" oninput="ttFlashFilterModels()">
+              <input type="text" id="fl-model-search" placeholder="Gõ tên máy (vd: A54, Note 13, Reno8...)" oninput="ttFlashFilterModels()">
             </div>
             <div class="field">
               <label for="fl-model-select">Dòng máy (<span id="fl-model-count">0</span>)</label>
@@ -4396,7 +4393,7 @@ input:focus, select:focus, textarea:focus,
 
             <div class="fl-dropzone" id="fl-dropzone" onclick="document.getElementById('fl-file-input').click()">
               <input type="file" id="fl-file-input" multiple style="display:none" onchange="ttFlashHandleFiles(this.files)">
-              <div class="fl-drop-title">Kéo thả hoặc bấm chọn file ROM (.zip, .tar.md5, .tgz, .ofp, .ipsw, .img)</div>
+              <div class="fl-drop-title">Kéo thả hoặc bấm chọn file ROM (.zip, .tar.md5, .tgz, .ofp, .img)</div>
               <div class="fl-drop-sub">Tự nhận diện tiền tố BL_ / AP_ / CP_ / HOME_CSC_ / CSC_ mà không nạp cả file vào RAM</div>
             </div>
 
@@ -4477,7 +4474,7 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-bridge-explain-title">Kiến trúc Hướng B (Web UI + Local Bridge PC)</div>
         <p style="font-size:12.5px;color:var(--text2);line-height:1.55;margin:6px 0 0">
           Trình duyệt T&amp;T Mobile điều khiển trực quan tại tiệm, còn dịch vụ nền nhẹ trên PC xử lý luồng file ROM 5–10GB qua công cụ gốc:
-          <strong>odin4</strong> (Samsung), <strong>adb / fastboot</strong> (Xiaomi, OnePlus, Vivo, Nokia), <strong>edl / mtkclient</strong> (Qualcomm 9008 / MTK BROM), và <strong>idevicerestore</strong> (iPhone/iPad).
+          <strong>odin4</strong> (Samsung), <strong>adb / fastboot</strong> (Xiaomi, OnePlus, Vivo, Nokia), <strong>edl / mtkclient</strong> (Qualcomm 9008 / MTK BROM), dành cho đầy đủ các dòng Android tại tiệm.
         </p>
       </div>
       <div class="field">
@@ -4486,7 +4483,7 @@ input:focus, select:focus, textarea:focus,
       </div>
       <div class="fl-bridge-checklist">
         <div><strong>1. Trình duyệt:</strong> Chrome hoặc Edge trên Windows/macOS/Linux (kết nối localhost không bị chặn CORS/HTTPS khi Bridge trả header hợp lệ).</div>
-        <div><strong>2. Driver theo hãng:</strong> Samsung USB Driver, Qualcomm HS-USB QDLoader 9008, MediaTek Preloader/BROM, Google/Xiaomi Fastboot Driver, hoặc Apple Mobile Device Support.</div>
+        <div><strong>2. Driver theo hãng:</strong> Samsung USB Driver, Qualcomm HS-USB QDLoader 9008, MediaTek Preloader/BROM, Google/Xiaomi Fastboot Driver.</div>
         <div><strong>3. Nguyên tắc an toàn:</strong> Luôn đọc PIT/Info trước khi ghi, mặc định giữ dữ liệu với <code style="font-family:var(--mono);color:#34d399">HOME_CSC</code> / <code style="font-family:var(--mono);color:#34d399">save_user_data</code>, không rút cáp khi đang chạy.</div>
       </div>
     </div>
@@ -5008,10 +5005,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1730"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1745"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1730';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1745';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -7447,6 +7444,11 @@ function showPage(id) {
   }
   if (id === 'flash' && role !== 'admin' && role !== 'manager') {
     toast('Bạn không có quyền truy cập trang này!', 'error'); return;
+  }
+  if (id === 'flash' && window.innerWidth <= 768) {
+    toast('Chức năng Up ROM / Flash chỉ hỗ trợ trên bản PC!', 'info');
+    if (document.getElementById('page-list')) showPage('list');
+    return;
   }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -16082,6 +16084,12 @@ if ('serviceWorker' in navigator) {
   })();
 </script>
 <style id="tt-flash-css">
+/* ── Chỉ hiển thị Up ROM / Flash trên bản PC (>768px) ── */
+@media (max-width: 768px) {
+  #nav-flash, #page-flash {
+    display: none !important;
+  }
+}
 #page-flash {
   max-width: 100%;
   overflow-x: hidden;
@@ -16098,14 +16106,14 @@ if ('serviceWorker' in navigator) {
 .fl-enter-fwd  { animation: flStepIn .22s cubic-bezier(.16, 1, .3, 1) both; }
 .fl-enter-back { animation: flStepBack .22s cubic-bezier(.16, 1, .3, 1) both; }
 
-/* ── Màn hình 1: Chọn Thương Hiệu ── */
+/* ── Màn hình 1: Showcase Logo Thương Hiệu Chính Hãng (4x2 PC) ── */
 .fl-home-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 24px;
 }
 .fl-bridge-pill {
   display: inline-flex;
@@ -16150,94 +16158,65 @@ if ('serviceWorker' in navigator) {
 
 .fl-brand-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
   width: 100%;
   box-sizing: border-box;
 }
 .fl-brand-tile {
   position: relative;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 18px 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 26px 22px;
   min-width: 0;
-  min-height: 118px;
-  border-radius: 16px;
-  background: #141822;
-  border: 1px solid rgba(255,255,255,.08);
-  border-top: 2.5px solid var(--fl-acc, #3b82f6);
-  color: var(--text);
-  font-family: var(--font);
-  text-align: left;
+  min-height: 176px;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 75% at 50% 118%, color-mix(in srgb, var(--fl-acc, #3b82f6) 17%, transparent), transparent 68%),
+    linear-gradient(165deg, #171d2c 0%, #0f131e 100%);
+  border: 1px solid rgba(255,255,255,.085);
   cursor: pointer;
-  transition: transform .18s var(--ease), border-color .18s ease, background-color .18s ease;
+  transition: transform .22s var(--tt-fluid, cubic-bezier(.22, 1, .36, 1)), border-color .20s ease, background-color .20s ease;
+}
+.fl-brand-tile::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 16%; right: 16%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fl-acc, #38bdf8) 70%, #fff), transparent);
+  opacity: .55;
+  pointer-events: none;
+  transition: opacity .20s ease;
+}
+.fl-brand-logo {
+  display: block;
+  max-width: 82%;
+  height: auto;
+  pointer-events: none;
+  transition: transform .22s var(--tt-fluid, cubic-bezier(.22, 1, .36, 1));
 }
 @media (hover: hover) and (pointer: fine) {
   .fl-brand-tile:hover {
-    transform: translate3d(0, -3px, 0);
-    background: #182030;
-    border-color: var(--fl-acc, #38bdf8);
+    transform: translate3d(0, -4px, 0);
+    border-color: color-mix(in srgb, var(--fl-acc, #38bdf8) 78%, transparent);
+    background:
+      radial-gradient(125% 85% at 50% 112%, color-mix(in srgb, var(--fl-acc, #3b82f6) 28%, transparent), transparent 70%),
+      linear-gradient(165deg, #1b2234 0%, #111623 100%);
   }
-  .fl-brand-tile:hover .fl-tile-arrow {
-    transform: translate3d(3px, 0, 0);
-    color: #fff;
+  .fl-brand-tile:hover::before {
+    opacity: 1;
+  }
+  .fl-brand-tile:hover .fl-brand-logo {
+    transform: scale(1.07);
   }
 }
-.fl-brand-tile:active { transform: scale(.98); }
-.fl-tile-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.fl-monogram {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 850;
-  letter-spacing: -.3px;
-  color: #f8fafc;
-  background: color-mix(in srgb, var(--fl-acc, #3b82f6) 22%, #111622);
-  border: 1px solid color-mix(in srgb, var(--fl-acc, #3b82f6) 45%, transparent);
-  flex-shrink: 0;
-}
-.fl-tile-arrow {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text3);
-  transition: transform .18s var(--ease), color .18s ease;
-}
-.fl-tile-name {
-  font-size: 16px;
-  font-weight: 800;
-  color: #f8fafc;
-  letter-spacing: -.2px;
-}
-.fl-tile-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--text3);
-}
-.fl-tile-count {
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(255,255,255,.05);
-  color: var(--text2);
-  flex-shrink: 0;
+.fl-brand-tile:active {
+  transform: scale(.975);
 }
 
-/* ── Màn hình 2: Không Gian Nạp ROM Tinh Gọn ── */
+/* ── Màn hình 2: Không Gian Nạp ROM ── */
 .fl-ws-topbar {
   display: flex;
   align-items: center;
@@ -16260,27 +16239,22 @@ if ('serviceWorker' in navigator) {
 .fl-ws-brand-badge {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 12px 5px 6px;
+  justify-content: center;
+  padding: 7px 16px;
+  min-height: 36px;
   border-radius: 12px;
-  background: #141822;
-  border: 1px solid rgba(255,255,255,.09);
+  background: #141926;
+  border: 1px solid color-mix(in srgb, var(--fl-acc, #38bdf8) 38%, rgba(255,255,255,.08));
 }
-.fl-ws-brand-badge .fl-monogram {
-  width: 30px;
-  height: 30px;
-  font-size: 11px;
-  border-radius: 9px;
+.fl-ws-brand-badge svg {
+  display: block;
+  height: 20px;
+  width: auto;
+  max-width: 118px;
 }
-.fl-ws-brand-title {
-  font-size: 14.5px;
-  font-weight: 800;
-  color: #f8fafc;
-}
-.fl-ws-brand-sub {
-  font-size: 11.5px;
-  color: var(--text3);
-  margin-left: 6px;
+.fl-ws-brand-badge.is-square svg {
+  height: 24px;
+  width: 24px;
 }
 
 .fl-card {
@@ -16662,21 +16636,10 @@ if ('serviceWorker' in navigator) {
   background: rgba(255,255,255,.025);
   border: 1px solid rgba(255,255,255,.07);
 }
-@media (max-width: 980px) {
+@media (max-width: 1040px) {
+  .fl-brand-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fl-workspace { grid-template-columns: 1fr; }
   .fl-selector-row { grid-template-columns: 1fr; }
-}
-@media (max-width: 640px) {
-  .fl-brand-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .fl-brand-tile { padding: 14px 12px; min-height: 104px; gap: 10px; }
-  .fl-monogram { width: 34px; height: 34px; font-size: 12px; border-radius: 10px; }
-  .fl-tile-name { font-size: 14.5px; }
-  .fl-options-grid { grid-template-columns: 1fr; }
-  .fl-card { padding: 12px; }
-  .fl-slot-row { flex-direction: column; align-items: stretch; }
-  .fl-slot-btns { justify-content: flex-end; }
-  .fl-actions-bar .btn { flex: 1 1 46%; justify-content: center; }
-  .fl-bridge-host { display: none; }
 }
 </style>
 <style id="tt-mobile-stability-css">
@@ -17645,9 +17608,11 @@ input:focus, select:focus, textarea:focus {
     alert: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#f87171"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
   };
 
+  const FL_BRAND_LOGOS = {"samsung": {"vb": "0 9.8 24 4.4", "fill": "#F8FAFC", "w": 154, "h": 29, "d": "M19.8166 10.2808l.0459 2.6934h-.023l-.7793-2.6934h-1.2837v3.3925h.8481l-.0458-2.785h.023l.8366 2.785h1.2264v-3.3925zm-16.149 0l-.6418 3.427h.9284l.4699-3.1175h.0229l.4585 3.1174h.9169l-.6304-3.4269zm5.1805 0l-.424 2.6132h-.023l-.424-2.6132H6.5788l-.0688 3.427h.8596l.023-3.0832h.0114l.573 3.0831h.8711l.5731-3.083h.023l.0228 3.083h.8596l-.0802-3.4269zm-7.2664 2.4527c.0343.0802.0229.1949.0114.2522-.0229.1146-.1031.2292-.3324.2292-.2177 0-.3438-.126-.3438-.3095v-.3323H0v.2636c0 .7679.6074.9971 1.2493.9971.6189 0 1.1346-.2178 1.2149-.7794.0458-.298.0114-.4928 0-.5616-.1605-.722-1.467-.9283-1.5588-1.3295-.0114-.0688-.0114-.1375 0-.1834.023-.1146.1032-.2292.3095-.2292.2063 0 .321.126.321.3095v.2063h.8595v-.2407c0-.745-.6762-.8596-1.1576-.8596-.6074 0-1.1117.2063-1.2034.7564-.023.149-.0344.2866.0114.4585.1376.7106 1.364.9169 1.5358 1.3524m11.152 0c.0343.0803.0228.1834.0114.2522-.023.1146-.1032.2292-.3324.2292-.2178 0-.3438-.126-.3438-.3095v-.3323h-.917v.2636c0 .7564.596.9857 1.2379.9857.6189 0 1.1232-.2063 1.2034-.7794.0459-.298.0115-.4814 0-.5616-.1375-.7106-1.4327-.9284-1.5243-1.318-.0115-.0688-.0115-.1376 0-.1835.0229-.1146.1031-.2292.3094-.2292.1948 0 .321.126.321.3095v.2063h.848v-.2407c0-.745-.6647-.8596-1.146-.8596-.6075 0-1.1004.1948-1.192.7564-.023.149-.023.2866.0114.4585.1376.7106 1.341.9054 1.513 1.3524m2.8882.4585c.2407 0 .3094-.1605.3323-.2522.0115-.0343.0115-.0917.0115-.126v-2.533h.871v2.4642c0 .0688 0 .1948-.0114.2292-.0573.6419-.5616.8482-1.192.8482-.6303 0-1.1346-.2063-1.192-.8482 0-.0344-.0114-.1604-.0114-.2292v-2.4642h.871v2.533c0 .0458 0 .0916.0115.126 0 .0917.0688.2522.3095.2522m7.1518-.0344c.2522 0 .3324-.1605.3553-.2522.0115-.0343.0115-.0917.0115-.126v-.4929h-.3553v-.5043H24v.917c0 .0687 0 .1145-.0115.2292-.0573.6303-.596.8481-1.2034.8481-.6075 0-1.1461-.2178-1.2034-.8481-.0115-.1147-.0115-.1605-.0115-.2293v-1.444c0-.0574.0115-.172.0115-.2293.0802-.6419.596-.8482 1.2034-.8482s1.1347.2063 1.2034.8482c.0115.1031.0115.2292.0115.2292v.1146h-.8596v-.1948s0-.0803-.0115-.1261c-.0114-.0802-.0802-.2521-.3438-.2521-.2521 0-.321.1604-.3438.2521-.0115.0458-.0115.1032-.0115.1605v1.5702c0 .0458 0 .0916.0115.126 0 .0917.0917.2522.3323.2522"}, "xiaomi": {"vb": "0 0 24 24", "fill": "#FF6900", "w": 58, "h": 58, "d": "M12 0C8.016 0 4.756.255 2.493 2.516.23 4.776 0 8.033 0 12.012c0 3.98.23 7.235 2.494 9.497C4.757 23.77 8.017 24 12 24c3.983 0 7.243-.23 9.506-2.491C23.77 19.247 24 15.99 24 12.012c0-3.984-.233-7.243-2.502-9.504C19.234.252 15.978 0 12 0zM4.906 7.405h5.624c1.47 0 3.007.068 3.764.827.746.746.827 2.233.83 3.676v4.54a.15.15 0 0 1-.152.147h-1.947a.15.15 0 0 1-.152-.148V11.83c-.002-.806-.048-1.634-.464-2.051-.358-.36-1.026-.441-1.72-.458H7.158a.15.15 0 0 0-.151.147v6.98a.15.15 0 0 1-.152.148H4.906a.15.15 0 0 1-.15-.148V7.554a.15.15 0 0 1 .15-.149zm12.131 0h1.949a.15.15 0 0 1 .15.15v8.892a.15.15 0 0 1-.15.148h-1.949a.15.15 0 0 1-.151-.148V7.554a.15.15 0 0 1 .151-.149zM8.92 10.948h2.046c.083 0 .15.066.15.147v5.352a.15.15 0 0 1-.15.148H8.92a.15.15 0 0 1-.152-.148v-5.352a.15.15 0 0 1 .152-.147Z"}, "oppo": {"vb": "0 9.0 24 6.2", "fill": "#22C55E", "w": 134, "h": 35, "d": "M2.85 12.786h-.001C1.639 12.774.858 12.2.858 11.321s.781-1.452 1.99-1.465c1.21.013 1.992.588 1.992 1.465s-.782 1.453-1.99 1.465zm.034-3.638h-.073C1.156 9.175 0 10.068 0 11.32s1.156 2.147 2.811 2.174h.073c1.655-.027 2.811-.921 2.811-2.174S4.54 9.175 2.885 9.148zm18.27 3.638c-1.21-.012-1.992-.587-1.992-1.465s.782-1.452 1.991-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.035-3.638h-.073c-1.655.027-2.811.92-2.811 2.173s1.156 2.147 2.81 2.174h.074C22.844 13.468 24 12.574 24 11.32s-1.156-2.146-2.811-2.173zm-6.126 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.036-3.638h-.073c-.789.013-1.464.222-1.955.574v-.37h-.857v5.5h.857v-1.931c.49.351 1.166.56 1.954.574h.074c1.655-.027 2.81-.921 2.81-2.174s-1.155-2.146-2.81-2.173zm-6.144 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.037-3.638H8.92c-.789.013-1.464.222-1.955.574v-.37h-.856v5.5h.856v-1.931c.491.351 1.166.56 1.955.574a3.728 3.728 0 0 0 .073 0c1.655-.027 2.811-.921 2.811-2.174s-1.156-2.146-2.81-2.173z"}, "vivo": {"vb": "0 8.6 24 6.8", "fill": "#4D7CFF", "w": 124, "h": 35, "d": "M19.604 14.101c-1.159 0-1.262-.95-1.262-1.24 0-.29.103-1.242 1.262-1.242h2.062c1.16 0 1.263.951 1.263 1.242 0 .29-.104 1.24-1.263 1.24m-2.062-3.527c-2.142 0-2.333 1.752-2.333 2.287 0 .535.19 2.286 2.333 2.286h2.062c2.143 0 2.334-1.751 2.334-2.286 0-.535-.19-2.287-2.334-2.287m-5.477.107c-.286 0-.345.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.06.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.022-3.082-.11-.164-.17-.213-.456-.213h-.668c-.154 0-.224.12-.127.267l2.283 3.467c.354.521.614.732 1.196.732s.842-.21 1.196-.732l2.284-3.467c.096-.146.026-.267-.128-.267m-8.876.284c0-.203.08-.284.283-.284h.505c.203 0 .283.08.283.283v3.9c0 .202-.08.283-.283.283h-.505c-.203 0-.283-.08-.283-.283zm-1.769-.285c-.287 0-.346.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.061.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.023-3.082-.11-.164-.169-.213-.455-.213H.175c-.171 0-.224.12-.127.267l2.283 3.467c.355.521.615.732 1.197.732.582 0 .842-.21 1.196-.732l2.283-3.467c.097-.146.044-.267-.127-.267m1.055-.893c-.165-.164-.165-.295 0-.46l.351-.351c.165-.165.296-.165.46 0l.352.351c.165.165.165.296 0 .46l-.352.352c-.164.165-.295.165-.46 0z"}, "realme": {"vb": "8.0 3.8 64.5 14.8", "fill": "#FFC915", "w": 138, "h": 32, "d": "m 33.02,7.14889 c 1.25334,0 2.46223,0.42444 3.37778,1.17556 V 7.32 h 1.71778 v 10.93111 h -1.71778 v -1 C 35.49778,17.99778 34.28889,18.42 33.02,18.42 31.46445,18.42 30.04889,17.84445 29.03556,16.8 28.03112,15.76889 27.48,14.34667 27.48,12.79333 27.48,11.23778 28.03334,9.81111 29.03556,8.77556 30.05112,7.72667 31.46667,7.14889 33.02,7.14889 Z m -11.89111,-0.04 c 1.40667,0 2.68223,0.51333 3.59556,1.44889 0.97111,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84667 c 0.10667,2.05333 1.67334,3.57778 3.71111,3.57778 1.46223,0 2.50889,-0.62445 3.29556,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66667,2.65333 -4.79556,2.65333 -3.21111,0 -5.45333,-2.31333 -5.45333,-5.62445 0,-3.27111 2.31111,-5.64444 5.49555,-5.64444 z m 45.69556,0 c 1.40667,0 2.68222,0.51333 3.59555,1.44889 0.97112,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84666 c 0.10666,2.05333 1.67333,3.57778 3.71111,3.57778 1.46222,0 2.50889,-0.62445 3.29555,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66666,2.65333 -4.79555,2.65333 -3.21111,0 -5.45334,-2.31333 -5.45556,-5.62445 0,-3.27111 2.31333,-5.64444 5.49778,-5.64444 z M 14.97112,7.29778 V 8.93111 H 9.99334 v 9.31778 H 8.25556 V 7.29778 Z m 40.84,-0.14889 c 2.48888,0 4.03555,1.70889 4.03555,4.46 v 6.62 h -1.73778 v -6.62 c 0,-1.71778 -0.98444,-2.82667 -2.50889,-2.82667 -1.96,0 -2.65777,1.35111 -2.65777,2.61556 v 6.83333 h -1.73778 v -6.62 c 0,-1.74444 -0.95333,-2.82666 -2.48889,-2.82666 -1.26444,0 -2.61556,0.98222 -2.61556,2.44444 v 6.99556 H 44.36223 V 7.29556 H 46.1 v 1.06 c 0.71778,-0.78223 1.74,-1.20667 2.93334,-1.20667 1.76666,0 2.73333,0.89333 3.25333,1.74 0.79111,-1.10889 2.05778,-1.74 3.52445,-1.74 z M 42.10667,4.07111 V 18.22889 H 40.36889 V 4.07111 Z m -9.17333,4.81778 c -2.11778,0 -3.71556,1.68 -3.71556,3.90667 0,2.21555 1.59778,3.88444 3.71556,3.88666 2.19778,0 3.67333,-1.56222 3.67333,-3.88666 0,-2.33556 -1.47555,-3.90667 -3.67333,-3.90667 z M 21.08889,8.74 c -1.75111,0 -3.21333,1.16445 -3.63111,2.85778 h 7 C 24.15112,9.88 22.82223,8.74 21.08889,8.74 Z m 45.69334,0 c -1.75111,0 -3.21334,1.16445 -3.63111,2.85778 h 7 C 69.84445,9.88 68.51556,8.74 66.78223,8.74 Z"}, "honor": {"vb": "0 9.5 24 5.0", "fill": "#F1F5F9", "w": 136, "h": 28, "d": "M2.601 9.753v1.823H.807V9.753H0v4.498h.807v-1.874h1.794v1.874h.807V9.753h-.807Zm18.671.801h.898c.369 0 .667.297.667.662a.665.665 0 0 1-.667.663h-.898v-1.325Zm-.806-.801v4.498h.806v-2.002l1.68 2.002H24l-1.376-1.64a1.462 1.462 0 0 0-.444-2.858h-1.716.002Zm-7.63-.014v2.807l-1.959-2.807h-.644v4.498h.807v-2.82l1.968 2.82h.633V9.739h-.805Zm-7.532 2.26c0-.832.68-1.506 1.517-1.506A1.51 1.51 0 0 1 8.337 12c0 .832-.679 1.506-1.516 1.506-.403 0-.789-.159-1.073-.441A1.504 1.504 0 0 1 5.304 12v-.001ZM4.497 12c0 .933.566 1.774 1.434 2.132.869.357 1.868.16 2.533-.5.664-.66.863-1.653.503-2.515a2.324 2.324 0 0 0-2.146-1.425 2.316 2.316 0 0 0-2.323 2.307L4.497 12Zm11.04-.001a1.513 1.513 0 0 1 1.518-1.506c.838 0 1.516.675 1.516 1.507a1.513 1.513 0 0 1-1.518 1.506c-.402 0-.788-.159-1.072-.441a1.5 1.5 0 0 1-.444-1.066ZM14.73 12c0 .933.566 1.774 1.434 2.132.868.357 1.868.16 2.532-.5.665-.66.864-1.653.504-2.515a2.325 2.325 0 0 0-2.147-1.425 2.316 2.316 0 0 0-2.323 2.307V12Z"}, "oneplus": {"vb": "0 0 24 24", "fill": "#EB0028", "w": 54, "h": 54, "d": "M0 3.74V24h20.26V12.428h-2.256v9.317H2.254V5.995h9.318V3.742zM18.004 0v3.74h-3.758v2.256h3.758v3.758h2.255V5.996H24V3.74h-3.758V0zm-6.45 18.756V8.862H9.562c0 .682-.228 1.189-.577 1.504-.367.297-.91.437-1.556.437h-.245v1.625h2.133v6.31h2.237z"}, "nokia": {"vb": "0 9.0 24 6.0", "fill": "#38BDF8", "w": 140, "h": 35, "d": "M16.59 9.348v5.304h.796V9.348Zm-8.497-.09c-1.55 0-2.752 1.127-2.752 2.742 0 1.687 1.202 2.742 2.752 2.742 1.55 0 2.754-1.055 2.751-2.742a2.72 2.72 0 0 0-2.751-2.742ZM10.05 12c0 1.195-.876 1.987-1.957 1.987-1.082 0-1.958-.792-1.958-1.987 0-1.174.876-1.987 1.958-1.987 1.08 0 1.957.813 1.957 1.987zM0 9.176v5.476h.812v-3.619l4.218 3.79v-1.135zM11.442 12l2.952 2.652h1.184L12.622 12l2.956-2.652h-1.184ZM24 14.652h-.875l-.64-1.175h-2.898l-.64 1.175h-.875l1.06-1.958h2.937l-1.465-2.72.432-.798Z"}};
+
   const FLASH_BRANDS = [
     {
-      id: 'samsung', code: 'SS', name: 'Samsung', tagline: 'Odin4 / Download', accent: '#3b82f6', brandKeys: ['Samsung'],
+      id: 'samsung', name: 'Samsung', accent: '#3b82f6', brandKeys: ['Samsung'],
       keyGuide: 'Download Mode: Tắt nguồn → Giữ đồng thời Volume Up + Volume Down → Cắm cáp USB vào PC → Bấm Volume Up 1 lần để xác nhận.',
       modes: [
         { id: 'odin_zip', label: 'Gói ZIP (kiểu OdinWeb)' },
@@ -17684,7 +17649,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'xiaomi', code: 'MI', name: 'Xiaomi', tagline: 'Fastboot / EDL', accent: '#f97316', brandKeys: ['Xiaomi'],
+      id: 'xiaomi', name: 'Xiaomi', accent: '#ff6900', squareLogo: true, brandKeys: ['Xiaomi'],
       keyGuide: 'Fastboot: Tắt nguồn → Giữ Volume Down + Nguồn đến khi hiện FASTBOOT. (EDL 9008: Test Point hoặc cáp EDL khi mất Fastboot).',
       modes: [
         { id: 'mi_fastboot', label: 'Fastboot ROM (.tgz/.zip)' },
@@ -17718,7 +17683,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'oppo', code: 'OP', name: 'OPPO', tagline: 'OFP / MTK / 9008', accent: '#10b981', brandKeys: ['Oppo'],
+      id: 'oppo', name: 'OPPO', accent: '#22c55e', brandKeys: ['Oppo'],
       keyGuide: 'BROM / EDL: Tắt hẳn máy → Giữ đồng thời Volume Up + Volume Down → Cắm cáp USB vào PC (đời mới cần Auth / Test Point).',
       modes: [
         { id: 'oppo_ofp', label: 'Gói OFP / Stock ROM' },
@@ -17747,7 +17712,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'vivo', code: 'VV', name: 'Vivo', tagline: 'Fastboot / MTK / 9008', accent: '#38bdf8', brandKeys: ['Vivo'],
+      id: 'vivo', name: 'Vivo', accent: '#4d7cff', brandKeys: ['Vivo'],
       keyGuide: 'Fastboot: Tắt nguồn → Giữ Volume Up + Nguồn. BROM/9008: Tắt máy → Giữ cả 2 phím Volume + cắm cáp.',
       modes: [
         { id: 'vivo_rom', label: 'Gói ROM / Fastboot' },
@@ -17770,7 +17735,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'realme', code: 'RM', name: 'Realme', tagline: 'OFP / MTK / 9008', accent: '#eab308', brandKeys: ['Realme'],
+      id: 'realme', name: 'Realme', accent: '#ffc915', brandKeys: ['Realme'],
       keyGuide: 'Fastboot: Giữ Volume Down + Nguồn. BROM/9008: Tắt nguồn hoàn toàn → Giữ Volume Up + Volume Down → Cắm cáp USB.',
       modes: [
         { id: 'rm_ofp', label: 'Gói OFP / OTA' },
@@ -17793,7 +17758,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'honor', code: 'HN', name: 'Honor', tagline: 'Upgrade / Fastboot', accent: '#06b6d4', brandKeys: ['Honor'],
+      id: 'honor', name: 'Honor', accent: '#38bdf8', brandKeys: ['Honor'],
       keyGuide: 'Upgrade Mode: Tắt máy → Giữ Volume Up + Volume Down + cắm cáp. Fastboot: Giữ Volume Down + cắm cáp USB.',
       modes: [
         { id: 'hn_upgrade', label: 'Upgrade Mode (.app/.zip)' },
@@ -17813,7 +17778,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'oneplus', code: '1+', name: 'OnePlus', tagline: 'Fastboot / MSM', accent: '#ef4444', brandKeys: ['OnePlus'],
+      id: 'oneplus', name: 'OnePlus', accent: '#eb0028', squareLogo: true, brandKeys: ['OnePlus'],
       keyGuide: 'Fastboot: Tắt máy → Giữ Volume Up + Volume Down + Nguồn. EDL MSM: Tắt máy → Giữ Volume Up + Volume Down → Cắm cáp.',
       modes: [
         { id: 'op_fb', label: 'Fastboot / payload.bin' },
@@ -17834,7 +17799,7 @@ input:focus, select:focus, textarea:focus {
       }
     },
     {
-      id: 'nokia', code: 'NK', name: 'Nokia', tagline: 'Fastboot / MTK', accent: '#818cf8', brandKeys: ['Nokia', 'Khác'],
+      id: 'nokia', name: 'Nokia', accent: '#38bdf8', brandKeys: ['Nokia', 'Khác'],
       keyGuide: 'Fastboot / Recovery: Tắt máy → Cắm cáp USB → Giữ Volume Down + Nguồn (hoặc ADB: adb reboot bootloader).',
       modes: [
         { id: 'nk_fb', label: 'Fastboot / .nb0 Stock' },
@@ -17852,32 +17817,6 @@ input:focus, select:focus, textarea:focus {
         device: { port: 'USB Fastboot', mode: 'Fastboot', model: 'TA-1474 (Nokia G42 5G)', serial: 'NK42G901122', bl: 'Unlocked', bat: '73%' },
         files: { NB0: { name: 'TA-1474_Android14_Stock_ROM.zip', size: 2890 * 1024 * 1024 } }
       }
-    },
-    {
-      id: 'apple', code: 'iOS', name: 'iPhone / iPad', tagline: 'DFU / IPSW', accent: '#a855f7', brandKeys: ['iPhone', 'iPad'],
-      keyGuide: 'DFU (iPhone 8 trở lên): Bấm nhả Vol+ → Bấm nhả Vol- → Giữ Nguồn đến khi tắt màn → Giữ tiếp Nguồn + Vol- (5s) → Thả Nguồn giữ Vol- thêm 10s (màn tối đen là chuẩn DFU).',
-      modes: [
-        { id: 'ios_update', label: 'Cập nhật giữ dữ liệu (IPSW)' },
-        { id: 'ios_restore', label: 'Restore sạch máy (IPSW)' },
-        { id: 'ios_recovery', label: 'DFU / Thoát Recovery' }
-      ],
-      slotsByMode: {
-        ios_update: [
-          { id: 'IPSW', label: 'File Firmware .ipsw chính hãng', hint: 'Chế độ Update (-e): sửa lỗi iOS, treo táo giữ lại toàn bộ dữ liệu', safeKeep: true, required: true }
-        ],
-        ios_restore: [
-          { id: 'IPSW', label: 'File Firmware .ipsw chính hãng', hint: 'Chế độ Restore: xóa sạch 100% iPhone/iPad về gốc xuất xưởng', wipeRisk: true, required: true }
-        ],
-        ios_recovery: [
-          { id: 'DFU_HELPER', label: 'Lệnh thoát Recovery / Kiểm tra ECID', hint: 'Không cần chọn file .ipsw', defaultOn: true }
-        ]
-      },
-      partitions: ['TSS_SHSH', 'iBEC / iBSS', 'RamDisk', 'RootFS', 'Baseband / SEP', 'REBOOT'],
-      sample: {
-        mode: 'ios_update',
-        device: { port: 'Apple USB', mode: 'DFU / Recovery', model: 'iPhone 15 Pro Max', serial: 'G6T92K10X9', bl: 'TSS OK', bat: '88%' },
-        files: { IPSW: { name: 'iPhone16,2_18.3_22D63_Restore.ipsw', size: 7850 * 1024 * 1024 } }
-      }
     }
   ];
 
@@ -17890,7 +17829,7 @@ input:focus, select:focus, textarea:focus {
 
   const state = {
     initialized: false,
-    step: 'brands', // brands | workspace
+    step: 'brands',
     brandId: 'samsung',
     modeId: 'odin_files',
     modelSearch: '',
@@ -17914,15 +17853,15 @@ input:focus, select:focus, textarea:focus {
   function getBrand() {
     return FLASH_BRANDS.find(b => b.id === state.brandId) || FLASH_BRANDS[0];
   }
-  function countBrandModels(brand) {
-    if (typeof BRANDS_MODELS !== 'object' || !BRANDS_MODELS) return 0;
-    let total = 0;
-    brand.brandKeys.forEach(k => { if (Array.isArray(BRANDS_MODELS[k])) total += BRANDS_MODELS[k].length; });
-    return total;
+  function buildLogoSvg(brandId, compact) {
+    const cfg = FL_BRAND_LOGOS[brandId];
+    if (!cfg) return '';
+    const sizeAttr = compact
+      ? ''
+      : ` width="${cfg.w}" height="${cfg.h}" style="width:${cfg.w}px;height:${cfg.h}px"`;
+    return `<svg class="fl-brand-logo" xmlns="http://www.w3.org/2000/svg" viewBox="${cfg.vb}" fill="${cfg.fill}" role="img" aria-hidden="true"${sizeAttr}><path d="${cfg.d}"/></svg>`;
   }
-  function slotKey(bId, mId, sId) {
-    return bId + ':' + mId + ':' + sId;
-  }
+  function slotKey(bId, mId, sId) { return bId + ':' + mId + ':' + sId; }
   function fmtBytes(bytes) {
     if (!bytes || bytes <= 0) return '0 B';
     if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
@@ -17977,34 +17916,11 @@ input:focus, select:focus, textarea:focus {
       tile.type = 'button';
       tile.className = 'fl-brand-tile';
       tile.setAttribute('role', 'listitem');
+      tile.setAttribute('aria-label', b.name);
+      tile.setAttribute('title', b.name);
       tile.dataset.brand = b.id;
       tile.style.setProperty('--fl-acc', b.accent);
-
-      const top = document.createElement('div');
-      top.className = 'fl-tile-top';
-      const mono = document.createElement('div');
-      mono.className = 'fl-monogram';
-      mono.textContent = b.code;
-      const arr = document.createElement('span');
-      arr.className = 'fl-tile-arrow';
-      arr.textContent = '→';
-      top.append(mono, arr);
-
-      const bottom = document.createElement('div');
-      const name = document.createElement('div');
-      name.className = 'fl-tile-name';
-      name.textContent = b.name;
-      const meta = document.createElement('div');
-      meta.className = 'fl-tile-meta';
-      const tag = document.createElement('span');
-      tag.textContent = b.tagline;
-      const cnt = document.createElement('span');
-      cnt.className = 'fl-tile-count';
-      cnt.textContent = countBrandModels(b) + ' dòng';
-      meta.append(tag, cnt);
-      bottom.append(name, meta);
-
-      tile.append(top, bottom);
+      tile.innerHTML = buildLogoSvg(b.id, false);
       tile.addEventListener('click', () => window.ttFlashOpenBrand(b.id));
       frag.appendChild(tile);
     });
@@ -18016,19 +17932,10 @@ input:focus, select:focus, textarea:focus {
     const el = document.getElementById('fl-ws-brand-badge');
     if (!el) return;
     el.style.setProperty('--fl-acc', brand.accent);
-    el.replaceChildren();
-    const mono = document.createElement('div');
-    mono.className = 'fl-monogram';
-    mono.textContent = brand.code;
-    const info = document.createElement('div');
-    const title = document.createElement('span');
-    title.className = 'fl-ws-brand-title';
-    title.textContent = brand.name;
-    const sub = document.createElement('span');
-    sub.className = 'fl-ws-brand-sub';
-    sub.textContent = brand.tagline;
-    info.append(title, sub);
-    el.append(mono, info);
+    el.classList.toggle('is-square', !!brand.squareLogo);
+    el.setAttribute('aria-label', brand.name);
+    el.setAttribute('title', brand.name);
+    el.innerHTML = buildLogoSvg(brand.id, true);
   }
 
   function renderDeviceInline() {
@@ -18038,11 +17945,9 @@ input:focus, select:focus, textarea:focus {
     const d = state.device;
     box.classList.toggle('is-ready', !!d.ready);
     box.classList.toggle('is-waiting', !d.ready);
-    if (d.ready) {
-      txt.textContent = `${d.port || 'USB'} · ${d.mode || ''} · ${d.model || ''} (${d.bat || '—'})`;
-    } else {
-      txt.textContent = 'Chưa cắm thiết bị — Cắm cáp USB hoặc chọn Nạp gói mẫu';
-    }
+    txt.textContent = d.ready
+      ? `${d.port || 'USB'} · ${d.mode || ''} · ${d.model || ''} (${d.bat || '—'})`
+      : 'Chưa cắm thiết bị — Cắm cáp USB hoặc chọn Nạp gói mẫu';
   }
 
   function renderModelSelect() {
@@ -18222,12 +18127,8 @@ input:focus, select:focus, textarea:focus {
       const { row, enabled } = buildSlotRow(brand, slot);
       if (enabled && slot.wipeRisk) wipeDanger = true;
       if (enabled && slot.safeKeep) hasSafeKeep = true;
-      if (slot.advanced && advWrap) {
-        advFrag.appendChild(row);
-        advCount++;
-      } else {
-        mainFrag.appendChild(row);
-      }
+      if (slot.advanced && advWrap) { advFrag.appendChild(row); advCount++; }
+      else mainFrag.appendChild(row);
     });
     mainWrap.replaceChildren(mainFrag);
     if (advWrap) {
@@ -18371,6 +18272,13 @@ input:focus, select:focus, textarea:focus {
     e.returnValue = '';
   });
 
+  window.addEventListener('resize', () => {
+    const pg = document.getElementById('page-flash');
+    if (window.innerWidth <= 768 && pg && pg.classList.contains('active') && typeof showPage === 'function') {
+      showPage('list');
+    }
+  }, { passive: true });
+
   window.ttFlashOpenBrand = function(brandId) {
     if (state.running) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
@@ -18402,7 +18310,7 @@ input:focus, select:focus, textarea:focus {
     renderPartitions();
     setProgressUi(0, '0 MB/s', `Sẵn sàng nạp ${brand.name}`, 'is-idle', 'SẴN SÀNG');
     showStepView('workspace', 'fl-enter-fwd');
-    logLine(`Đã chọn thương hiệu ${brand.name} (${brand.tagline}).`, 'cmd');
+    logLine(`Đã chọn thương hiệu ${brand.name}.`, 'cmd');
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
   };
 
@@ -18427,6 +18335,10 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttFlashInitPage = function() {
+    if (window.innerWidth <= 768) {
+      if (typeof showPage === 'function') showPage('list');
+      return;
+    }
     if (!state.initialized) {
       state.initialized = true;
       try {
@@ -18458,11 +18370,8 @@ input:focus, select:focus, textarea:focus {
       renderBrandGrid();
       renderBridgeBadges();
     }
-    if (!state.running) {
-      showStepView('brands', '');
-    } else {
-      renderTicketSelect();
-    }
+    if (!state.running) showStepView('brands', '');
+    else renderTicketSelect();
   };
 
   window.ttFlashFilterModels = function() {
@@ -18552,8 +18461,6 @@ input:focus, select:focus, textarea:focus {
           else if (/^HOME_CSC_/i.test(upper)) slotId = 'HOME_CSC';
           else if (/^CSC_/i.test(upper)) slotId = 'CSC';
           else if (/^USERDATA_/i.test(upper)) slotId = 'USERDATA';
-        } else if (upper.endsWith('.IPSW')) {
-          slotId = 'IPSW';
         } else if (upper.endsWith('.OFP')) {
           slotId = slots.some(s => s.id === 'OFP') ? 'OFP' : (slots[0] && slots[0].id);
         } else if (upper.endsWith('.TGZ')) {
