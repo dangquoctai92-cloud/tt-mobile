@@ -70,6 +70,7 @@ namespace TTMobileBridge
         private readonly string _workDir;
         private readonly string _downloadsDir;
         private readonly string _logPath;
+        private string _customSaveDir = "";
         private readonly object _logLock = new object();
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly object _flashLock = new object();
@@ -140,7 +141,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v1.3.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v1.4.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -201,10 +202,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v1.3.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v1.4.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.3.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.4.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -476,19 +477,25 @@ namespace TTMobileBridge
             {
                 string model = query.ContainsKey("model") ? query["model"] : "";
                 string build = query.ContainsKey("build") ? query["build"] : "";
-                return FindLocalFirmware(model, build);
+                string saveDir = query.ContainsKey("saveDir") ? query["saveDir"] : "";
+                return FindLocalFirmware(model, build, saveDir);
             }
             if (path == "/api/samsung/pick-file" && method == "POST")
             {
                 return PickFirmwareFile();
+            }
+            if (path == "/api/samsung/pick-save-path" && method == "POST")
+            {
+                return PickSaveLocation(GetStr(body, "suggestedName"));
             }
             if (path == "/api/samsung/download" && method == "POST")
             {
                 string model = GetStr(body, "model");
                 string csc = GetStr(body, "csc");
                 string build = GetStr(body, "build");
+                string saveDir = GetStr(body, "saveDir");
                 if (string.IsNullOrEmpty(csc)) csc = "XXV";
-                Dictionary<string, object> local = FindLocalFirmware(model, build);
+                Dictionary<string, object> local = FindLocalFirmware(model, build, saveDir);
                 Dictionary<string, object> res = new Dictionary<string, object>();
                 res["ok"] = true;
                 res["mode"] = "browser_watch";
@@ -666,7 +673,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.3.0";
+            res["version"] = "1.4.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -1250,6 +1257,11 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> FindLocalFirmware(string modelRaw, string build)
         {
+            return FindLocalFirmware(modelRaw, build, "");
+        }
+
+        private Dictionary<string, object> FindLocalFirmware(string modelRaw, string build, string extraDir)
+        {
             string model = NormalizeModel(modelRaw);
             string shortCode = model.StartsWith("SM-") ? model.Substring(3) : model;
             Dictionary<string, object> res = new Dictionary<string, object>();
@@ -1259,10 +1271,14 @@ namespace TTMobileBridge
 
             if (string.IsNullOrEmpty(shortCode)) return res;
 
-            string[] dirs = new[] { _fwDir, _downloadsDir };
+            List<string> dirs = new List<string>();
+            if (!string.IsNullOrEmpty(extraDir)) dirs.Add(extraDir);
+            if (!string.IsNullOrEmpty(_customSaveDir)) dirs.Add(_customSaveDir);
+            dirs.Add(_fwDir);
+            dirs.Add(_downloadsDir);
             FileInfo best = null;
 
-            for (int dIdx = 0; dIdx < dirs.Length; dIdx++)
+            for (int dIdx = 0; dIdx < dirs.Count; dIdx++)
             {
                 string dir = dirs[dIdx];
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
@@ -1367,6 +1383,71 @@ namespace TTMobileBridge
             res["path"] = fi.FullName;
             res["name"] = fi.Name;
             res["size"] = fi.Length;
+            return res;
+        }
+
+        private Dictionary<string, object> PickSaveLocation(string suggestedName)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            res["cancelled"] = false;
+
+            string chosenPath = "";
+            Exception uiErr = null;
+            ManualResetEvent done = new ManualResetEvent(false);
+
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    Application.EnableVisualStyles();
+                    using (Form owner = new Form())
+                    using (SaveFileDialog dlg = new SaveFileDialog())
+                    {
+                        owner.TopMost = true;
+                        owner.StartPosition = FormStartPosition.CenterScreen;
+                        owner.ShowInTaskbar = false;
+                        owner.Width = 1;
+                        owner.Height = 1;
+                        owner.Opacity = 0;
+
+                        dlg.Title = "Chon noi luu tru Firmware Samsung";
+                        dlg.Filter = "Firmware Samsung (*.zip)|*.zip|Tat ca file (*.*)|*.*";
+                        dlg.FileName = string.IsNullOrWhiteSpace(suggestedName) ? "Samsung_Firmware.zip" : suggestedName;
+                        dlg.InitialDirectory = (!string.IsNullOrEmpty(_customSaveDir) && Directory.Exists(_customSaveDir))
+                            ? _customSaveDir
+                            : (Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir);
+                        dlg.OverwritePrompt = false;
+                        if (dlg.ShowDialog(owner) == DialogResult.OK)
+                        {
+                            chosenPath = dlg.FileName;
+                        }
+                    }
+                }
+                catch (Exception ex) { uiErr = ex; }
+                finally { done.Set(); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            done.WaitOne(120000);
+
+            if (uiErr != null)
+            {
+                res["error"] = uiErr.Message;
+                return res;
+            }
+            if (string.IsNullOrEmpty(chosenPath))
+            {
+                res["cancelled"] = true;
+                return res;
+            }
+            string dir = Path.GetDirectoryName(chosenPath) ?? _fwDir;
+            _customSaveDir = dir;
+            try { if (!Directory.Exists(dir)) Directory.CreateDirectory(dir); } catch { }
+            res["ok"] = true;
+            res["path"] = chosenPath;
+            res["dir"] = dir;
+            res["name"] = Path.GetFileName(chosenPath);
             return res;
         }
 

@@ -4475,7 +4475,7 @@ input:focus, select:focus, textarea:focus,
 
               <div class="sam-dl-actions">
                 <button type="button" class="btn btn-blue sam-btn-primary" id="sam-btn-download" onclick="ttSamDownloadFw()">
-                  ⬇ Tải Firmware Chuẩn Về
+                  ⬇ Tải Firmware
                 </button>
                 <button type="button" class="btn btn-ghost sam-local-pick" id="sam-btn-pick-local" onclick="ttSamPickLocalFile()">
                   Đã có file trên PC? Chọn file...
@@ -4526,7 +4526,7 @@ input:focus, select:focus, textarea:focus,
 
             <div class="sam-run-row">
               <button type="button" class="btn btn-green sam-btn-go" id="sam-btn-start" onclick="ttSamStartAutoFlash()" disabled>
-                ▶ Bắt đầu Up ROM Tự Động
+                ▶ Bắt đầu
               </button>
               <button type="button" class="btn btn-red" id="sam-btn-abort" onclick="ttSamAbort()" style="display:none">
                 Dừng khẩn cấp
@@ -5271,10 +5271,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1930"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1945"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1930';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1945';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19817,6 +19817,7 @@ input:focus, select:focus, textarea:focus {
     elapsedTimer: 0,
     startTime: 0,
     ticketId: '',
+    saveDir: '',
     isRealDevice: false,
     detected: null,    // { name, modelCode, csc, bit, imei, bat, port, mode }
     bootloader: null,  // { status, label, channel, oemUnlockAllowed, verifiedBoot, knoxBit, kgState, hint }
@@ -20064,7 +20065,7 @@ input:focus, select:focus, textarea:focus {
     if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
     if (dlFile) dlFile.textContent = sam.fw.packageName + ' (' + lf.path + ')';
     const stg = document.getElementById('sam-flash-stage');
-    if (stg) stg.textContent = 'Firmware thật trên PC đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
+    if (stg) stg.textContent = 'Firmware thật trên PC đã sẵn sàng — Bấm "Bắt đầu"!';
     samLog(`${logPrefix || 'Đã tìm thấy ROM trên PC'}: ${lf.path}`, 'ok');
     samRenderSteps();
   }
@@ -20350,23 +20351,24 @@ input:focus, select:focus, textarea:focus {
     if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
     if (dlFile) dlFile.textContent = sam.fw.packageName;
     const stg = document.getElementById('sam-flash-stage');
-    if (stg) stg.textContent = 'Firmware đã sẵn sàng — Bấm "Bắt đầu Up ROM Tự Động"!';
+    if (stg) stg.textContent = 'Firmware đã sẵn sàng — Bấm "Bắt đầu"!';
     samLog(`Đã nạp file ROM đã chọn: ${sam.fw.packageName}`, 'ok');
     samRenderSteps();
   };
 
-  function startFwDownloadWatcher(modelCode, build) {
+  function startFwDownloadWatcher(modelCode, build, saveDir) {
     clearInterval(sam.fwWatchTimer);
     const dlWrap = document.getElementById('sam-dl-progress-wrap');
     const dlFill = document.getElementById('sam-dl-fill');
     const dlPct = document.getElementById('sam-dl-pct');
     const dlSpd = document.getElementById('sam-dl-spd');
     const dlFile = document.getElementById('sam-dl-file');
+    const dirTxt = saveDir || sam.saveDir || 'Downloads';
     if (dlWrap) dlWrap.style.display = '';
     if (dlFill) dlFill.style.transform = 'scaleX(0.18)';
     if (dlPct) dlPct.textContent = 'Đang chờ...';
-    if (dlSpd) dlSpd.textContent = 'Theo dõi thư mục Downloads';
-    if (dlFile) dlFile.textContent = `Đang chờ trình duyệt tải xong gói ${modelCode} vào Downloads\\...`;
+    if (dlSpd) dlSpd.textContent = 'Theo dõi thư mục lưu';
+    if (dlFile) dlFile.textContent = `Nơi lưu: ${dirTxt} — Đang chờ tải xong gói ${modelCode}...`;
     samSetBadge('sam-s2-badge', 'Đang chờ tải về PC...', 'is-run');
     samRenderSteps();
 
@@ -20376,7 +20378,8 @@ input:focus, select:focus, textarea:focus {
         return;
       }
       try {
-        const res = await fetch(`${state.bridgeUrl}/api/samsung/local-fw?model=${encodeURIComponent(modelCode)}&build=${encodeURIComponent(build || '')}`);
+        const qSave = saveDir ? `&saveDir=${encodeURIComponent(saveDir)}` : '';
+        const res = await fetch(`${state.bridgeUrl}/api/samsung/local-fw?model=${encodeURIComponent(modelCode)}&build=${encodeURIComponent(build || '')}${qSave}`);
         if (!res.ok) return;
         const lf = await res.json();
         if (lf && lf.localFile && lf.localFile.path) {
@@ -20397,29 +20400,75 @@ input:focus, select:focus, textarea:focus {
     if (!sam.fw) return;
     if (state.bridgeStatus === 'online') {
       try {
+        const pickRes = await fetch(state.bridgeUrl + '/api/samsung/pick-save-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ suggestedName: sam.fw.packageName })
+        });
+        if (pickRes.ok) {
+          const picked = await pickRes.json();
+          if (picked && picked.cancelled) return;
+          if (picked && picked.ok && picked.dir) {
+            sam.saveDir = picked.dir;
+            samLog(`Đã chọn nơi lưu trữ Firmware: ${picked.dir}`, 'ok');
+          }
+        }
+      } catch (_) {}
+
+      try {
         const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: sam.detected.modelCode, csc: sam.fw.csc, build: sam.fw.build, dataMode: sam.dataMode })
+          body: JSON.stringify({ model: sam.detected.modelCode, csc: sam.fw.csc, build: sam.fw.build, dataMode: sam.dataMode, saveDir: sam.saveDir })
         });
         if (res.ok) {
           const r = await res.json();
           if (r && r.alreadyExists && r.localFile) {
-            samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trên PC');
-            if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trên PC!', 'success');
+            samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trong thư mục vừa chọn');
+            if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trong thư mục vừa chọn!', 'success');
             return;
           }
-          try { window.open(r.samfwUrl || sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
-          startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build);
-          samLog(`Đã mở link tải SamFW & bật theo dõi tự động thư mục Downloads trên Bridge PC.`, 'cmd');
-          if (typeof toast === 'function') toast('Bấm tải ở tab SamFW vừa mở — xong là Web tự nhận ngay!', 'info');
+          startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build, sam.saveDir);
+          let opened = null;
+          try { opened = window.open(r.samfwUrl || sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+          samLog(`Nơi lưu: ${sam.saveDir || 'Downloads'} · Mở link tải SamFW để lưu về.`, 'cmd');
+          if (typeof toast === 'function') {
+            toast(opened
+              ? `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm tải ở tab SamFW vừa mở!`
+              : `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm "Link nguồn SamFW ↗" để tải về!`, 'info');
+          }
           return;
         }
       } catch (_) {}
     }
-    try { window.open(sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
-    samLog(`Đã mở link tải chuẩn ${sam.fw.url}. Tải xong bấm "Đã có file trên PC? Chọn file..." để chọn gói ROM.`, 'cmd');
-    if (typeof toast === 'function') toast('Đã mở link tải chuẩn trên SamFW! Tải xong chọn file trên PC để nạp.', 'info');
+
+    let chosenLabel = '';
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: sam.fw.packageName,
+          types: [{ description: 'Firmware Samsung (.zip)', accept: { 'application/zip': ['.zip'] } }]
+        });
+        chosenLabel = (handle && handle.name) ? handle.name : sam.fw.packageName;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    } else if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const dirH = await window.showDirectoryPicker({ mode: 'readwrite' });
+        chosenLabel = (dirH && dirH.name) ? dirH.name : 'Thư mục đã chọn';
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    let opened = null;
+    try { opened = window.open(sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+    samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${sam.fw.url}.`, 'cmd');
+    if (typeof toast === 'function') {
+      toast(opened
+        ? 'Đã chọn nơi lưu — Tải xong từ SamFW rồi bấm "Đã có file trên PC? Chọn file..."!'
+        : 'Đã chọn nơi lưu — Bấm "Link nguồn SamFW ↗" để tải rồi chọn lại file trên PC!', 'info');
+    }
   };
 
   window.ttSamOnTicketChange = function() {
@@ -20442,7 +20491,7 @@ input:focus, select:focus, textarea:focus {
     const d = sam.detected || { name: 'Samsung', modelCode: '' };
     const ok = typeof window.ttConfirm === 'function'
       ? await window.ttConfirm({
-          title: isWipe ? 'CẢNH BÁO XÓA SẠCH DỮ LIỆU & UP ROM' : `Bắt đầu Up ROM Tự Động — ${d.modelCode}`,
+          title: isWipe ? 'CẢNH BÁO XÓA SẠCH DỮ LIỆU & UP ROM' : `Xác nhận Up ROM — ${d.modelCode}`,
           message: `Thiết bị: ${d.name} (${d.modelCode})\nFirmware: ${sam.fw.build} (${sam.fw.csc})\nChế độ dữ liệu: ${isWipe ? 'XÓA SẠCH MÁY (CSC)' : 'GIỮ DỮ LIỆU KHÁCH (HOME_CSC)'}\n\nKhông rút cáp USB hoặc đóng tab trong suốt quá trình nạp!`,
           confirmText: 'Bắt đầu tự động',
           cancelText: 'Kiểm tra lại',
