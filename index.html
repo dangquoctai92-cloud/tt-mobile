@@ -4469,17 +4469,6 @@ input:focus, select:focus, textarea:focus,
                 <a class="sam-fw-link" id="sam-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Link nguồn SamFW ↗</a>
               </div>
 
-              <div class="sam-data-choice">
-                <button type="button" class="sam-choice-btn is-keep active" id="sam-mode-keep" onclick="ttSamSetDataMode('keep')">
-                  <strong>Giữ nguyên dữ liệu khách (HOME_CSC)</strong>
-                  <span>Sửa treo logo / cập nhật vẫn giữ nguyên ảnh, Zalo, app</span>
-                </button>
-                <button type="button" class="sam-choice-btn is-wipe" id="sam-mode-wipe" onclick="ttSamSetDataMode('wipe')">
-                  <strong>Xóa sạch máy về gốc (CSC)</strong>
-                  <span>Cảnh báo: Xóa trắng toàn bộ dữ liệu khách 100%</span>
-                </button>
-              </div>
-
               <div class="sam-dl-actions">
                 <button type="button" class="btn btn-blue sam-btn-primary" id="sam-btn-download" onclick="ttSamDownloadFw()">
                   ⬇ Tải Firmware Chuẩn Về
@@ -4522,6 +4511,17 @@ input:focus, select:focus, textarea:focus,
             </div>
 
             <div class="sam-pipeline" id="sam-pipeline"></div>
+
+            <div class="sam-data-choice">
+              <button type="button" class="sam-choice-btn is-keep active" id="sam-mode-keep" onclick="ttSamSetDataMode('keep')">
+                <strong>Giữ nguyên dữ liệu khách (HOME_CSC)</strong>
+                <span>Sửa treo logo / cập nhật vẫn giữ nguyên ảnh, Zalo, app</span>
+              </button>
+              <button type="button" class="sam-choice-btn is-wipe" id="sam-mode-wipe" onclick="ttSamSetDataMode('wipe')">
+                <strong>Xóa sạch máy về gốc (CSC)</strong>
+                <span>Cảnh báo: Xóa trắng toàn bộ dữ liệu khách 100%</span>
+              </button>
+            </div>
 
             <div class="sam-run-row">
               <button type="button" class="btn btn-green sam-btn-go" id="sam-btn-start" onclick="ttSamStartAutoFlash()" disabled>
@@ -5272,10 +5272,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1855"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1900"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1855';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1900';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
