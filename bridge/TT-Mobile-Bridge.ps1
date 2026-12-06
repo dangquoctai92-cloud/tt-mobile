@@ -3062,6 +3062,9 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
+        private readonly object _drvSetupLock = new object();
+        private bool _drvSetupRunning = false;
+        private string _drvSetupStatus = "idle";
         private TcpListener _listener;
         private volatile bool _stopping = false;
 
@@ -3967,6 +3970,10 @@ namespace TTMobileBridge
             {
                 return StartSetupAdb();
             }
+            if (path == "/api/tools/install-usb-driver" && method == "POST")
+            {
+                return StartInstallUsbDriver(GetStr(body, "brand"));
+            }
             if (path == "/api/tools/open-folder" && method == "POST")
             {
                 string targetDir = Directory.Exists(_sharedToolsDir) ? _sharedToolsDir : _toolsDir;
@@ -4018,6 +4025,12 @@ namespace TTMobileBridge
         {
             bool samsungUsb = false;
             string samsungDetail = "";
+            bool regXiaomi = false;
+            bool regOppo = false;
+            bool regRealme = false;
+            bool regVivo = false;
+            bool regHonor = false;
+            bool regGoogleAndroid = false;
 
             try
             {
@@ -4039,44 +4052,46 @@ namespace TTMobileBridge
             }
             catch { }
 
-            if (!samsungUsb)
+            string[] regPaths = new[] {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
+            for (int rp = 0; rp < regPaths.Length; rp++)
             {
-                string[] regPaths = new[] {
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-                    @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
-                };
-                for (int rp = 0; rp < regPaths.Length && !samsungUsb; rp++)
+                try
                 {
-                    try
+                    using (RegistryKey baseKey = Registry.LocalMachine.OpenSubKey(regPaths[rp]))
                     {
-                        using (RegistryKey baseKey = Registry.LocalMachine.OpenSubKey(regPaths[rp]))
+                        if (baseKey == null) continue;
+                        string[] subs = baseKey.GetSubKeyNames();
+                        for (int i = 0; i < subs.Length; i++)
                         {
-                            if (baseKey == null) continue;
-                            string[] subs = baseKey.GetSubKeyNames();
-                            for (int i = 0; i < subs.Length; i++)
+                            try
                             {
-                                try
+                                using (RegistryKey sk = baseKey.OpenSubKey(subs[i]))
                                 {
-                                    using (RegistryKey sk = baseKey.OpenSubKey(subs[i]))
+                                    if (sk == null) continue;
+                                    string dn = Convert.ToString(sk.GetValue("DisplayName") ?? "");
+                                    if (string.IsNullOrEmpty(dn)) continue;
+                                    if (!samsungUsb && dn.IndexOf("samsung", StringComparison.OrdinalIgnoreCase) >= 0 && dn.IndexOf("usb", StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
-                                        if (sk == null) continue;
-                                        string dn = Convert.ToString(sk.GetValue("DisplayName") ?? "");
-                                        if (dn.IndexOf("samsung", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                                            dn.IndexOf("usb", StringComparison.OrdinalIgnoreCase) >= 0)
-                                        {
-                                            string ver = Convert.ToString(sk.GetValue("DisplayVersion") ?? "").Trim();
-                                            samsungUsb = true;
-                                            samsungDetail = string.IsNullOrEmpty(ver) ? dn : ("v" + ver);
-                                            break;
-                                        }
+                                        string ver = Convert.ToString(sk.GetValue("DisplayVersion") ?? "").Trim();
+                                        samsungUsb = true;
+                                        samsungDetail = string.IsNullOrEmpty(ver) ? dn : ("v" + ver);
                                     }
+                                    if (dn.IndexOf("xiaomi", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("miflash", StringComparison.OrdinalIgnoreCase) >= 0) regXiaomi = true;
+                                    if (dn.IndexOf("oppo", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("oplus", StringComparison.OrdinalIgnoreCase) >= 0) regOppo = true;
+                                    if (dn.IndexOf("realme", StringComparison.OrdinalIgnoreCase) >= 0) regRealme = true;
+                                    if (dn.IndexOf("vivo", StringComparison.OrdinalIgnoreCase) >= 0) regVivo = true;
+                                    if (dn.IndexOf("honor", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("huawei", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("hisuite", StringComparison.OrdinalIgnoreCase) >= 0) regHonor = true;
+                                    if (dn.IndexOf("android usb", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("google usb", StringComparison.OrdinalIgnoreCase) >= 0) regGoogleAndroid = true;
                                 }
-                                catch { }
                             }
+                            catch { }
                         }
                     }
-                    catch { }
                 }
+                catch { }
             }
 
             if (!samsungUsb && HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus" }))
@@ -4085,13 +4100,29 @@ namespace TTMobileBridge
                 samsungDetail = "Windows DriverStore (ssud)";
             }
 
+            bool androidUsb = regGoogleAndroid || HasDriverStoreMatch(new[] { "android_winusb", "google_usb" });
+            bool qualcomm9008 = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
+            bool mtk = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
+            bool huaweiCom = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" });
+
+            bool xiaomiUsb = androidUsb || regXiaomi || HasDriverStoreMatch(new[] { "miusb", "xiaomi" });
+            bool oppoUsb = androidUsb || regOppo || HasDriverStoreMatch(new[] { "oppo", "oplus", "realme" });
+            bool realmeUsb = androidUsb || regRealme || regOppo || HasDriverStoreMatch(new[] { "realme", "oplus", "oppo" });
+            bool vivoUsb = androidUsb || regVivo || HasDriverStoreMatch(new[] { "vivo" });
+            bool honorUsb = androidUsb || huaweiCom || regHonor;
+
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["samsungUsb"] = samsungUsb;
             d["samsungDetail"] = samsungDetail;
-            d["qualcomm9008"] = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
-            d["mtk"] = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
-            d["androidUsb"] = HasDriverStoreMatch(new[] { "android_winusb", "winusb", "miusb", "xiaomi" });
-            d["huaweiCom"] = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" });
+            d["qualcomm9008"] = qualcomm9008;
+            d["mtk"] = mtk;
+            d["androidUsb"] = androidUsb;
+            d["huaweiCom"] = huaweiCom;
+            d["xiaomiUsb"] = xiaomiUsb;
+            d["oppoUsb"] = oppoUsb;
+            d["realmeUsb"] = realmeUsb;
+            d["vivoUsb"] = vivoUsb;
+            d["honorUsb"] = honorUsb;
             return d;
         }
 
@@ -4108,6 +4139,8 @@ namespace TTMobileBridge
             tools["xiaomiEngine"] = "Fastboot + Mi Assistant (Native C#)";
             tools["oemBuiltin"] = true;
             tools["oemEngine"] = "Multi-OEM Auto-Pilot (OPPO/Vivo/Realme/Honor)";
+            tools["driverInstallBuiltin"] = true;
+            tools["driverSetupStatus"] = _drvSetupStatus;
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
             tools["fusDirect"] = true;
@@ -4117,7 +4150,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.4.0";
+            res["version"] = "2.4.1";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -5727,6 +5760,87 @@ namespace TTMobileBridge
                 finally
                 {
                     lock (_setupLock) { _setupRunning = false; }
+                }
+            });
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["status"] = "downloading";
+            return res;
+        }
+
+        private Dictionary<string, object> StartInstallUsbDriver(string brand)
+        {
+            lock (_drvSetupLock)
+            {
+                if (_drvSetupRunning)
+                {
+                    Dictionary<string, object> b = new Dictionary<string, object>();
+                    b["ok"] = true;
+                    b["status"] = _drvSetupStatus;
+                    return b;
+                }
+                _drvSetupRunning = true;
+                _drvSetupStatus = "downloading";
+            }
+
+            Task.Run(delegate()
+            {
+                try
+                {
+                    if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir);
+                    string zipPath = Path.Combine(_sharedToolsDir, "usb_driver_r13-windows.zip");
+                    string drvDir = Path.Combine(_sharedToolsDir, "usb_driver");
+                    string[] existingInf = Directory.Exists(drvDir) ? Directory.GetFiles(drvDir, "android_winusb.inf", SearchOption.AllDirectories) : new string[0];
+                    if (existingInf.Length == 0)
+                    {
+                        using (WebClient wc = new WebClient())
+                        {
+                            wc.DownloadFile("https://dl.google.com/android/repository/usb_driver_r13-windows.zip", zipPath);
+                        }
+                        if (Directory.Exists(drvDir)) { try { Directory.Delete(drvDir, true); } catch { } }
+                        ZipFile.ExtractToDirectory(zipPath, _sharedToolsDir);
+                        try { File.Delete(zipPath); } catch { }
+                        existingInf = Directory.GetFiles(_sharedToolsDir, "android_winusb.inf", SearchOption.AllDirectories);
+                    }
+                    if (existingInf.Length == 0) throw new InvalidOperationException("Khong tim thay android_winusb.inf sau khi giai nen.");
+
+                    lock (_drvSetupLock) { _drvSetupStatus = "installing"; }
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = "pnputil.exe";
+                    psi.Arguments = "/add-driver \"" + existingInf[0] + "\" /install";
+                    psi.UseShellExecute = true;
+                    psi.Verb = "runas";
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    using (Process p = Process.Start(psi))
+                    {
+                        if (p != null)
+                        {
+                            if (!p.WaitForExit(90000)) { try { p.Kill(); } catch { } }
+                            int ec = p.ExitCode;
+                            // 0 = installed, 259 = already up-to-date/no better match, 3010 = reboot optional
+                            if (ec != 0 && ec != 259 && ec != 3010)
+                            {
+                                throw new InvalidOperationException("pnputil tra ve ma loi " + ec);
+                            }
+                        }
+                    }
+                    lock (_drvSetupLock) { _drvSetupStatus = "ready"; }
+                    LogLine("[OK] Da cai dat Android USB Driver (android_winusb.inf) qua pnputil.");
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    lock (_drvSetupLock) { _drvSetupStatus = "cancelled"; }
+                    LogLine("[WARN] Nguoi dung huy cap quyen Administrator khi cai USB Driver.");
+                }
+                catch (Exception ex)
+                {
+                    lock (_drvSetupLock) { _drvSetupStatus = "error:" + ex.Message; }
+                    LogLine("[ERR] Install USB Driver failed: " + ex.Message);
+                }
+                finally
+                {
+                    lock (_drvSetupLock) { _drvSetupRunning = false; }
                 }
             });
 
