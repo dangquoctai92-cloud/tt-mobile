@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1215"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1335"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1215';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1335';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -11570,9 +11570,12 @@ async function pullFromSheets(opts) {
   let rescueMissingLocal=false;
   let needRenumberPrune=false;
   try{
-   needRenumberPrune=localStorage.getItem('tt_renumber_seq_20261206_v1')!=='1';
+   needRenumberPrune=localStorage.getItem('tt_renumber_seq_20261206_v2')!=='1';
    rescueMissingLocal=!needRenumberPrune && localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';
-   if(needRenumberPrune)localStorage.removeItem('tt_rescue_missing_taichay777_v1');
+   if(needRenumberPrune){
+    localStorage.removeItem('tt_renumber_seq_20261206_v1');
+    localStorage.removeItem('tt_rescue_missing_taichay777_v1');
+   }
   }catch(_){}
   const canUseKnownRev = !forceFull && !rescueMissingLocal && !needRenumberPrune &&
     _ttLastSnapshotRev.rev >= 0 &&
@@ -11594,13 +11597,17 @@ async function pullFromSheets(opts) {
    {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url,rescueMissingLocal,authoritativePrune:needRenumberPrune});
   try{
    localStorage.removeItem('tt_rescue_missing_taichay777_v1');
-   if(needRenumberPrune)localStorage.setItem('tt_renumber_seq_20261206_v1','1');
+   if(needRenumberPrune){
+    localStorage.setItem('tt_renumber_seq_20261206_v2','1');
+    localStorage.removeItem('tt_renumber_seq_20261206_v1');
+   }
   }catch(_){}
   if(result&&result.rescued>0)ttBgSyncNeedsAnotherPass=true;
   _ttLastSnapshotRev = { url: cap.url, datasetId: cap.datasetId, rev: snapshot.revision };
   if(!silent)toast('Đã áp dụng snapshot v2 đủ trang; '+result.applied+' phiếu cập nhật.','success');
   return {status:'applied',...result,revision:snapshot.revision};
  }catch(e){
+  console.warn('[pullFromSheets]',e&&(e.code||e.message)||e);
   if(!silent)toast('Không thể pull v2 an toàn; giữ toàn bộ dữ liệu local/pending.','warning');
   return {status:'blocked',errorCode:e.code||String(e.message).replace(/[^A-Z_]/g,'').slice(0,50)};
  }

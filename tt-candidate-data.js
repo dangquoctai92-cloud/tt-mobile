@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1215';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1335';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -945,7 +945,7 @@ async function applyServerSnapshot(rows,binding){
  return lock(()=>{
   const db=read(),pending=new Map(),deleted=new Map(),
     updates=[],removals=[],graveUpdates=[],conflicts=[],skipped=[],seen=new Set();
-  let reboundEndpoint=false,rescued=0;
+  let reboundEndpoint=false,rescued=0,pruned=0;
   const register=(map,id,revision,kind,source)=>{
    const key=String(id),previous=map.get(key);
    if(!previous||Number(previous.revision)<Number(revision))
@@ -966,6 +966,15 @@ async function applyServerSnapshot(rows,binding){
   }
   for(const tomb of db.tombstones||[])
     register(deleted,tomb.ticketId,tomb.revision,'pending_delete',tomb);
+  if(binding.authoritativePrune===true&&Array.isArray(db.ackedDeletes)){
+   const nextAck=db.ackedDeletes.filter(x=>{
+    const n=Number(x&&x.ticketId);
+    const small=Number.isSafeInteger(n)&&n>0&&n<1000000;
+    const crossDs=Boolean(x&&x.datasetId&&x.datasetId!==binding.datasetId);
+    return !(small||crossDs);
+   });
+   if(nextAck.length!==db.ackedDeletes.length){db.ackedDeletes=nextAck;pruned++;}
+  }
   for(const acked of db.ackedDeletes||[]){
    if(acked.datasetId!==binding.datasetId)
      register(pending,acked.ticketId,acked.revision,'binding_mismatch',acked);
@@ -1011,7 +1020,7 @@ async function applyServerSnapshot(rows,binding){
       serverRevision:rev,localRevision:watermark});continue;
    }
    const known=Number(old?.server_revision)||0;
-   if(old&&rev<known){
+   if(!binding.authoritativePrune&&old&&rev<known){
     skipped.push({ticketId:id,reason:'STALE_REMOTE_REVISION',
       serverRevision:rev,localRevision:known});continue;
    }
@@ -1019,7 +1028,7 @@ async function applyServerSnapshot(rows,binding){
     if(entry.row!==null&&entry.row!==undefined){
       conflicts.push(id+':TOMBSTONE_WITH_ROW');continue;
     }
-    if(old&&rev===known){
+    if(!binding.authoritativePrune&&old&&rev===known){
       conflicts.push(id+':EQUAL_REVISION_DELETE_MISMATCH');continue;
     }
     graveUpdates.push({id,revision:rev});
@@ -1036,7 +1045,7 @@ async function applyServerSnapshot(rows,binding){
      local_revision:Math.max(Number(entry.row.local_revision)||0,rev)};
    delete clean.__imageRefs;delete clean.pending_operation_id;delete clean.needs_sync;
    assertRefs(clean);
-   if(old&&rev===known){
+   if(!binding.authoritativePrune&&old&&rev===known){
     const ignored=new Set(['id','local_revision','server_revision',
       'local_updated_at','pending_operation_id','needs_sync','__imageRefs','_lastOperationId']);
     const sameField=(k,a,b)=>{
@@ -1106,7 +1115,6 @@ async function applyServerSnapshot(rows,binding){
     rescued++;
    }
   }
-  let pruned=0;
   if(binding.authoritativePrune===true){
    const nextTickets=[];
    for(const t of db.tickets){
@@ -1115,13 +1123,6 @@ async function applyServerSnapshot(rows,binding){
     nextTickets.push(t);
    }
    db.tickets=nextTickets;
-   if(Array.isArray(db.ackedDeletes)){
-    const nextAck=db.ackedDeletes.filter(x=>{
-     const n=Number(x&&x.ticketId);
-     return !(Number.isSafeInteger(n)&&n>0&&n<1000000);
-    });
-    if(nextAck.length!==db.ackedDeletes.length){db.ackedDeletes=nextAck;pruned++;}
-   }
   }
   if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned)
     return {applied:0,deleted:0,skipped:skipped.length,rescued:0,pruned:0,outbox:db.outbox.length,
