@@ -29,6 +29,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Xml;
+using Microsoft.Win32;
 
 namespace TTMobileBridge
 {
@@ -92,9 +93,12 @@ namespace TTMobileBridge
             _listener = new TcpListener(IPAddress.Loopback, _port);
             _listener.Start();
             ToolPaths tp = LocateTools();
-            Console.WriteLine("[OK] Bridge PC dang lang nghe tai: http://127.0.0.1:" + _port);
+            Dictionary<string, object> drvs = DetectDrivers();
+            bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
+            Console.WriteLine("[OK] Bridge PC v1.1.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             Console.WriteLine("     Thu muc Firmware : " + _fwDir);
             Console.WriteLine("     Thu muc Downloads: " + _downloadsDir);
+            Console.WriteLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
             Console.WriteLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
             Console.WriteLine("     Cong cu Odin4    : " + (string.IsNullOrEmpty(tp.odin4Path) ? "Chua co (chep odin4.exe vao thu muc tools\\)" : tp.odin4Path));
             Console.WriteLine("------------------------------------------------------------------------");
@@ -393,10 +397,117 @@ namespace TTMobileBridge
             {
                 return StartSetupAdb();
             }
+            if (path == "/api/tools/open-folder" && method == "POST")
+            {
+                try { Process.Start("explorer.exe", "\"" + _toolsDir + "\""); } catch { }
+                Dictionary<string, object> of = new Dictionary<string, object>();
+                of["ok"] = true;
+                of["path"] = _toolsDir;
+                return of;
+            }
             Dictionary<string, object> nf = new Dictionary<string, object>();
             nf["ok"] = false;
             nf["error"] = "Endpoint not found: " + path;
             return nf;
+        }
+
+        private bool HasDriverStoreMatch(string[] prefixes)
+        {
+            try
+            {
+                string repoDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\DriverStore\FileRepository");
+                if (!Directory.Exists(repoDir)) return false;
+                string[] dirs = Directory.GetDirectories(repoDir);
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string dn = Path.GetFileName(dirs[i]).ToLowerInvariant();
+                    for (int j = 0; j < prefixes.Length; j++)
+                    {
+                        if (dn.StartsWith(prefixes[j], StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private Dictionary<string, object> DetectDrivers()
+        {
+            bool samsungUsb = false;
+            string samsungDetail = "";
+
+            try
+            {
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string[] samDirs = new[] {
+                    string.IsNullOrEmpty(pf) ? "" : Path.Combine(pf, @"SAMSUNG\USB Drivers"),
+                    string.IsNullOrEmpty(pf86) ? "" : Path.Combine(pf86, @"SAMSUNG\USB Drivers")
+                };
+                for (int i = 0; i < samDirs.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(samDirs[i]) && Directory.Exists(samDirs[i]))
+                    {
+                        samsungUsb = true;
+                        samsungDetail = "Program Files";
+                        break;
+                    }
+                }
+            }
+            catch { }
+
+            if (!samsungUsb)
+            {
+                string[] regPaths = new[] {
+                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                    @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+                };
+                for (int rp = 0; rp < regPaths.Length && !samsungUsb; rp++)
+                {
+                    try
+                    {
+                        using (RegistryKey baseKey = Registry.LocalMachine.OpenSubKey(regPaths[rp]))
+                        {
+                            if (baseKey == null) continue;
+                            string[] subs = baseKey.GetSubKeyNames();
+                            for (int i = 0; i < subs.Length; i++)
+                            {
+                                try
+                                {
+                                    using (RegistryKey sk = baseKey.OpenSubKey(subs[i]))
+                                    {
+                                        if (sk == null) continue;
+                                        string dn = Convert.ToString(sk.GetValue("DisplayName") ?? "");
+                                        if (dn.IndexOf("samsung", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                            dn.IndexOf("usb", StringComparison.OrdinalIgnoreCase) >= 0)
+                                        {
+                                            string ver = Convert.ToString(sk.GetValue("DisplayVersion") ?? "").Trim();
+                                            samsungUsb = true;
+                                            samsungDetail = string.IsNullOrEmpty(ver) ? dn : ("v" + ver);
+                                            break;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            if (!samsungUsb && HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus" }))
+            {
+                samsungUsb = true;
+                samsungDetail = "Windows DriverStore (ssud)";
+            }
+
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["samsungUsb"] = samsungUsb;
+            d["samsungDetail"] = samsungDetail;
+            d["qualcomm9008"] = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
+            d["mtk"] = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
+            return d;
         }
 
         private Dictionary<string, object> BuildHealth()
@@ -413,12 +524,13 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.0.0";
+            res["version"] = "1.1.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
             res["downloadsDir"] = _downloadsDir;
             res["tools"] = tools;
+            res["drivers"] = DetectDrivers();
             return res;
         }
 

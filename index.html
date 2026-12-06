@@ -4359,6 +4359,28 @@ input:focus, select:focus, textarea:focus,
           </div>
         </div>
 
+        <!-- THANH TRẠNG THÁI DRIVER & CÔNG CỤ (SAMSUNG) -->
+        <div class="sam-env-bar" id="sam-driver-bar" aria-label="Trạng thái Driver và Công cụ">
+          <div class="sam-drv-list">
+            <div class="sam-drv-chip is-idle" id="sam-drv-usb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="sam-drv-usb-txt">Driver Samsung USB: Chưa kiểm tra</span>
+              <a class="sam-drv-action" id="sam-drv-usb-dl" href="https://developer.samsung.com/mobile/android-usb-driver.html" target="_blank" rel="noopener noreferrer" onclick="ttFlashOnDownloadDriver()">⬇ Tải Driver</a>
+            </div>
+            <div class="sam-drv-chip is-idle" id="sam-drv-adb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="sam-drv-adb-txt">ADB / Fastboot: Chờ App PC</span>
+              <button type="button" class="sam-drv-action is-accent" id="sam-drv-adb-btn" onclick="ttFlashSetupAdb()" style="display:none">⬇ Cài ADB</button>
+            </div>
+            <div class="sam-drv-chip is-idle" id="sam-drv-odin-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="sam-drv-odin-txt">Odin4: Chờ App PC</span>
+              <button type="button" class="sam-drv-action" id="sam-drv-odin-btn" onclick="ttFlashOpenToolsFolder()" style="display:none">Mở tools\</button>
+            </div>
+          </div>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
+        </div>
+
         <div class="sam-steps-stack">
           <!-- BƯỚC 01: TỰ NHẬN DIỆN MÁY SAMSUNG -->
           <section class="sam-step-card is-active" id="sam-step-1">
@@ -4593,6 +4615,23 @@ input:focus, select:focus, textarea:focus,
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-system')">Reboot Máy</button>
             </div>
           </div>
+        </div>
+
+        <!-- THANH TRẠNG THÁI DRIVER & CÔNG CỤ (CHUNG) -->
+        <div class="sam-env-bar is-ws" id="ws-driver-bar" aria-label="Trạng thái Driver và Công cụ">
+          <div class="sam-drv-list">
+            <div class="sam-drv-chip is-idle" id="ws-drv-usb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="ws-drv-usb-txt">Driver USB: Chưa kiểm tra</span>
+              <a class="sam-drv-action" id="ws-drv-usb-dl" href="https://developer.samsung.com/mobile/android-usb-driver.html" target="_blank" rel="noopener noreferrer" onclick="ttFlashOnDownloadDriver()">⬇ Tải Driver</a>
+            </div>
+            <div class="sam-drv-chip is-idle" id="ws-drv-adb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="ws-drv-adb-txt">ADB / Fastboot: Chờ App PC</span>
+              <button type="button" class="sam-drv-action is-accent" id="ws-drv-adb-btn" onclick="ttFlashSetupAdb()" style="display:none">⬇ Cài ADB</button>
+            </div>
+          </div>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
         </div>
 
         <div class="fl-workspace">
@@ -5233,10 +5272,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1830"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1845"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1830';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1845';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17260,6 +17299,102 @@ if ('serviceWorker' in navigator) {
   font-family: var(--mono);
   color: var(--text2);
 }
+
+.sam-env-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  margin-bottom: 12px;
+  border-radius: 13px;
+  background: #101521;
+  border: 1px solid rgba(255,255,255,.08);
+}
+.sam-drv-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sam-drv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.09);
+  color: var(--text2);
+}
+.sam-drv-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+.sam-drv-chip.is-ok {
+  border-color: rgba(16,185,129,.35);
+  background: rgba(16,185,129,.09);
+  color: #a7f3d0;
+}
+.sam-drv-chip.is-ok .sam-drv-dot { background: #10b981; }
+.sam-drv-chip.is-warn {
+  border-color: rgba(245,158,11,.42);
+  background: rgba(245,158,11,.10);
+  color: #fde68a;
+}
+.sam-drv-chip.is-warn .sam-drv-dot { background: #f59e0b; }
+.sam-drv-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--font);
+  text-decoration: none;
+  background: rgba(56,189,248,.16);
+  border: 1px solid rgba(56,189,248,.40);
+  color: #7dd3fc;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.sam-drv-action:hover {
+  background: rgba(56,189,248,.28);
+  border-color: rgba(56,189,248,.70);
+  color: #f0f9ff;
+}
+.sam-drv-action.is-accent {
+  background: rgba(99,102,241,.22);
+  border-color: rgba(129,140,248,.48);
+  color: #c7d2fe;
+}
+.sam-drv-action.is-accent:hover {
+  background: rgba(99,102,241,.35);
+  color: #eef2ff;
+}
+.sam-drv-refresh {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--font);
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.10);
+  color: var(--text2);
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease;
+}
+.sam-drv-refresh:hover {
+  border-color: rgba(56,189,248,.45);
+  color: #fff;
+}
 </style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
@@ -18535,13 +18670,122 @@ input:focus, select:focus, textarea:focus {
     if (toolsRow) {
       if (state.bridgeStatus === 'online' && state.bridgeInfo) {
         const t = state.bridgeInfo.tools || {};
+        const d = state.bridgeInfo.drivers || null;
+        const drvTxt = d ? (d.samsungUsb ? 'Đã cài' : 'Chưa cài') : 'Cần App PC v1.1';
         toolsRow.style.color = '#6ee7b7';
-        toolsRow.textContent = `Đã đồng bộ Bridge v${state.bridgeInfo.version || '1.0'} · ADB: ${t.adb ? 'Sẵn sàng' : 'Chưa cài'} · Odin4: ${t.odin ? 'Sẵn sàng' : 'Chưa có trong tools\\'}`;
+        toolsRow.textContent = `Bridge v${state.bridgeInfo.version || '1.0'} · Driver Samsung: ${drvTxt} · ADB: ${t.adb ? 'Sẵn sàng' : 'Chưa cài'} · Odin4: ${t.odin ? 'Sẵn sàng' : 'Chưa có'}`;
         if (setupWrap) setupWrap.style.display = t.adb ? 'none' : '';
       } else {
         toolsRow.style.color = '';
         toolsRow.textContent = 'Trạng thái: Đang chờ bật Bridge PC trên máy tính';
         if (setupWrap) setupWrap.style.display = 'none';
+      }
+    }
+    renderDriverStatusBar();
+  }
+
+  function renderDriverStatusBar() {
+    const online = state.bridgeStatus === 'online' && !!state.bridgeInfo;
+    const tools = (online && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
+    const drv = (online && state.bridgeInfo.drivers) ? state.bridgeInfo.drivers : null;
+
+    const samUsbEl = document.getElementById('sam-drv-usb-item');
+    const samUsbTxt = document.getElementById('sam-drv-usb-txt');
+    const samUsbDl = document.getElementById('sam-drv-usb-dl');
+    if (samUsbEl && samUsbTxt) {
+      samUsbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (drv) {
+        if (drv.samsungUsb) {
+          samUsbEl.classList.add('is-ok');
+          samUsbTxt.textContent = 'Driver Samsung USB: Đã cài' + (drv.samsungDetail ? ' ✓' : '');
+          if (samUsbDl) samUsbDl.style.display = 'none';
+        } else {
+          samUsbEl.classList.add('is-warn');
+          samUsbTxt.textContent = 'Driver Samsung USB: Chưa cài';
+          if (samUsbDl) samUsbDl.style.display = '';
+        }
+      } else {
+        samUsbEl.classList.add('is-idle');
+        samUsbTxt.textContent = online ? 'Driver Samsung USB: Cần cập nhật App PC' : 'Driver Samsung USB: Chưa kiểm tra';
+        if (samUsbDl) samUsbDl.style.display = '';
+      }
+    }
+
+    const samAdbEl = document.getElementById('sam-drv-adb-item');
+    const samAdbTxt = document.getElementById('sam-drv-adb-txt');
+    const samAdbBtn = document.getElementById('sam-drv-adb-btn');
+    if (samAdbEl && samAdbTxt) {
+      samAdbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        if (tools.adb) {
+          samAdbEl.classList.add('is-ok');
+          samAdbTxt.textContent = 'ADB / Fastboot: Sẵn sàng ✓';
+          if (samAdbBtn) samAdbBtn.style.display = 'none';
+        } else {
+          samAdbEl.classList.add('is-warn');
+          samAdbTxt.textContent = 'ADB / Fastboot: Chưa cài';
+          if (samAdbBtn) samAdbBtn.style.display = '';
+        }
+      } else {
+        samAdbEl.classList.add('is-idle');
+        samAdbTxt.textContent = 'ADB / Fastboot: Chờ App PC';
+        if (samAdbBtn) samAdbBtn.style.display = 'none';
+      }
+    }
+
+    const samOdinEl = document.getElementById('sam-drv-odin-item');
+    const samOdinTxt = document.getElementById('sam-drv-odin-txt');
+    const samOdinBtn = document.getElementById('sam-drv-odin-btn');
+    if (samOdinEl && samOdinTxt) {
+      samOdinEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        if (tools.odin) {
+          samOdinEl.classList.add('is-ok');
+          samOdinTxt.textContent = 'Odin4: Sẵn sàng ✓';
+          if (samOdinBtn) samOdinBtn.style.display = 'none';
+        } else {
+          samOdinEl.classList.add('is-warn');
+          samOdinTxt.textContent = 'Odin4: Chưa có trong tools\\';
+          if (samOdinBtn) samOdinBtn.style.display = '';
+        }
+      } else {
+        samOdinEl.classList.add('is-idle');
+        samOdinTxt.textContent = 'Odin4: Chờ App PC';
+        if (samOdinBtn) samOdinBtn.style.display = 'none';
+      }
+    }
+
+    const wsUsbEl = document.getElementById('ws-drv-usb-item');
+    const wsUsbTxt = document.getElementById('ws-drv-usb-txt');
+    const wsUsbDl = document.getElementById('ws-drv-usb-dl');
+    if (wsUsbEl && wsUsbTxt) {
+      wsUsbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (drv) {
+        const ok = !!drv.samsungUsb;
+        wsUsbEl.classList.add(ok ? 'is-ok' : 'is-warn');
+        wsUsbTxt.textContent = ok ? 'Driver USB: Đã cài ✓' : 'Driver USB: Chưa cài';
+        if (wsUsbDl) wsUsbDl.style.display = ok ? 'none' : '';
+      } else {
+        wsUsbEl.classList.add('is-idle');
+        wsUsbTxt.textContent = online ? 'Driver USB: Cần cập nhật App PC' : 'Driver USB: Chưa kiểm tra';
+        if (wsUsbDl) wsUsbDl.style.display = '';
+      }
+    }
+
+    const wsAdbEl = document.getElementById('ws-drv-adb-item');
+    const wsAdbTxt = document.getElementById('ws-drv-adb-txt');
+    const wsAdbBtn = document.getElementById('ws-drv-adb-btn');
+    if (wsAdbEl && wsAdbTxt) {
+      wsAdbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        const ok = !!tools.adb;
+        wsAdbEl.classList.add(ok ? 'is-ok' : 'is-warn');
+        wsAdbTxt.textContent = ok ? 'ADB / Fastboot: Sẵn sàng ✓' : 'ADB / Fastboot: Chưa cài';
+        if (wsAdbBtn) wsAdbBtn.style.display = ok ? 'none' : '';
+      } else {
+        wsAdbEl.classList.add('is-idle');
+        wsAdbTxt.textContent = 'ADB / Fastboot: Chờ App PC';
+        if (wsAdbBtn) wsAdbBtn.style.display = 'none';
       }
     }
   }
@@ -19048,19 +19292,36 @@ input:focus, select:focus, textarea:focus {
     }
   };
 
+  window.ttFlashOnDownloadDriver = function() {
+    if (typeof toast === 'function') {
+      toast('Đang mở trang tải Samsung USB Driver chính hãng — cài xong bấm "↻ Kiểm tra" để xác nhận!', 'info');
+    }
+  };
+
+  window.ttFlashOpenToolsFolder = async function() {
+    if (state.bridgeStatus !== 'online') return;
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/tools/open-folder', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (d && d.ok && typeof toast === 'function') {
+        toast('Đã mở thư mục tools\\ trên máy tính — chép odin4.exe vào đây!', 'info');
+      }
+    } catch (_) {}
+  };
+
   window.ttFlashSetupAdb = async function() {
     if (state.bridgeStatus !== 'online') return;
-    const btn = document.getElementById('fl-btn-setup-adb');
-    if (btn) { btn.disabled = true; btn.textContent = 'Đang tải ADB / Fastboot...'; }
+    const btns = ['fl-btn-setup-adb', 'sam-drv-adb-btn', 'ws-drv-adb-btn'].map(id => document.getElementById(id)).filter(Boolean);
+    btns.forEach(b => { b.disabled = true; b.textContent = 'Đang cài...'; });
     try {
       await fetch(state.bridgeUrl + '/api/tools/setup-adb', { method: 'POST' });
       if (typeof toast === 'function') toast('Đang tải bộ ADB/Fastboot chính hãng Google vào Bridge PC (~10 giây)...', 'info');
       setTimeout(() => {
         window.ttFlashPingBridge(false, true);
-        if (btn) { btn.disabled = false; btn.textContent = 'Cài tự động ADB / Fastboot'; }
-      }, 9000);
+        btns.forEach(b => { b.disabled = false; b.textContent = b.id === 'fl-btn-setup-adb' ? 'Cài tự động ADB / Fastboot' : '⬇ Cài ADB'; });
+      }, 9500);
     } catch (_) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Cài tự động ADB / Fastboot'; }
+      btns.forEach(b => { b.disabled = false; b.textContent = b.id === 'fl-btn-setup-adb' ? 'Cài tự động ADB / Fastboot' : '⬇ Cài ADB'; });
     }
   };
 
