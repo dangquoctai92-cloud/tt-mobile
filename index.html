@@ -4355,6 +4355,7 @@ input:focus, select:focus, textarea:focus,
               <span class="fl-bridge-label">Chưa bật Bridge PC</span>
               <span class="fl-bridge-host">127.0.0.1:47890</span>
             </button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="sam-btn-guide" onclick="ttFlashOpenGuideModal('samsung')">Hướng dẫn</button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttSamSwitchManual()">Thủ công</button>
           </div>
         </div>
@@ -4389,7 +4390,6 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">01</span>
                 <div>
                   <h3 class="sam-step-title">Tự nhận diện thiết bị Samsung</h3>
-                  <div class="sam-step-sub">Cắm cáp USB — tự đọc mã SM-xxxx, vùng CSC &amp; Binary Bit</div>
                 </div>
               </div>
               <span class="sam-step-badge is-wait" id="sam-s1-badge">Đang chờ cắm cáp</span>
@@ -4397,7 +4397,7 @@ input:focus, select:focus, textarea:focus,
 
             <div id="sam-detect-waiting">
               <div class="sam-wait-row">
-                <div class="sam-wait-msg">Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...</div>
+                <div class="sam-wait-msg">Chờ cắm cáp USB...</div>
                 <div class="sam-wait-actions">
                   <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" id="sam-btn-check-bl-wait" onclick="ttSamCheckBootloader()">Kiểm tra Bootloader</button>
                   <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttSamScanDevice(true)">Quét lại</button>
@@ -4427,14 +4427,13 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">02</span>
                 <div>
                   <h3 class="sam-step-title">Bản Firmware chuẩn &amp; Tải về</h3>
-                  <div class="sam-step-sub">Tự ghép đúng ROM theo mã máy + vùng CSC — chỉ cần bấm tải 1 lần</div>
                 </div>
               </div>
               <span class="sam-step-badge is-idle" id="sam-s2-badge">Chờ bước 01</span>
             </div>
 
             <div id="sam-fw-empty" class="sam-empty-note">
-              Hoàn tất Bước 01 để hệ thống tự động tìm đúng bản Firmware mới nhất cho máy.
+              Chờ nhận diện máy ở Bước 01.
             </div>
 
             <div id="sam-fw-ready-box" style="display:none">
@@ -4481,7 +4480,6 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">03</span>
                 <div>
                   <h3 class="sam-step-title">Bắt đầu Up ROM tự động</h3>
-                  <div class="sam-step-sub">Bấm 1 nút — tự kiểm tra, giải nén, nạp BL/AP/CP/CSC &amp; khởi động lại</div>
                 </div>
               </div>
               <div class="sam-step3-right">
@@ -4493,12 +4491,10 @@ input:focus, select:focus, textarea:focus,
 
             <div class="sam-data-choice">
               <button type="button" class="sam-choice-btn is-keep active" id="sam-mode-keep" onclick="ttSamSetDataMode('keep')">
-                <strong>Giữ nguyên dữ liệu khách (HOME_CSC)</strong>
-                <span>Sửa treo logo / cập nhật vẫn giữ nguyên ảnh, Zalo, app</span>
+                <strong>Giữ dữ liệu (HOME_CSC)</strong>
               </button>
               <button type="button" class="sam-choice-btn is-wipe" id="sam-mode-wipe" onclick="ttSamSetDataMode('wipe')">
-                <strong>Xóa sạch máy về gốc (CSC)</strong>
-                <span>Cảnh báo: Xóa trắng toàn bộ dữ liệu khách 100%</span>
+                <strong>Xóa sạch máy (CSC)</strong>
               </button>
             </div>
 
@@ -4557,6 +4553,7 @@ input:focus, select:focus, textarea:focus,
               <span class="fl-bridge-label">Chưa bật Bridge PC</span>
               <span class="fl-bridge-host">127.0.0.1:47890</span>
             </button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="mi-btn-guide" onclick="ttFlashOpenGuideModal('xiaomi')">Hướng dẫn</button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttMiSwitchManual()">Thủ công</button>
           </div>
         </div>
@@ -4590,7 +4587,6 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">01</span>
                 <div>
                   <h3 class="sam-step-title">Tự nhận diện thiết bị Xiaomi / Redmi / POCO</h3>
-                  <div class="sam-step-sub">Cắm cáp USB — tự đọc Codename, Bootloader Unlock/Khóa, Anti-Rollback (ARB) &amp; EDL 9008</div>
                 </div>
               </div>
               <span class="sam-step-badge is-wait" id="mi-s1-badge">Đang chờ cắm cáp</span>
@@ -4598,7 +4594,7 @@ input:focus, select:focus, textarea:focus,
 
             <div id="mi-detect-waiting">
               <div class="sam-wait-row">
-                <div class="sam-wait-msg">Đang lắng nghe Fastboot (Vol Down + Nguồn) · Mi Assistant (Recovery) · ADB · 9008...</div>
+                <div class="sam-wait-msg">Chờ cắm cáp USB...</div>
                 <div class="sam-wait-actions">
                   <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttMiScanDevice(true)">Quét lại</button>
                 </div>
@@ -4631,14 +4627,13 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">02</span>
                 <div>
                   <h3 class="sam-step-title">Bản HyperOS / MIUI chuẩn &amp; Tải về</h3>
-                  <div class="sam-step-sub">Tự khớp đúng Codename, chọn vùng ROM &amp; định dạng Fastboot (.tgz) / Mi Assistant (.zip)</div>
                 </div>
               </div>
               <span class="sam-step-badge is-idle" id="mi-s2-badge">Chờ bước 01</span>
             </div>
 
             <div id="mi-fw-empty" class="sam-empty-note">
-              Hoàn tất Bước 01 để hệ thống tự động tra cứu bản HyperOS / MIUI chính hãng cho máy.
+              Chờ nhận diện máy ở Bước 01.
             </div>
 
             <div id="mi-fw-ready-box" style="display:none">
@@ -4686,7 +4681,6 @@ input:focus, select:focus, textarea:focus,
                 <span class="sam-step-num">03</span>
                 <div>
                   <h3 class="sam-step-title">Bắt đầu Up ROM tự động</h3>
-                  <div class="sam-step-sub">Kiểm tra Codename &amp; Anti-Rollback (ARB), giải nén / xác thực miotaV3 &amp; nạp trực tiếp</div>
                 </div>
               </div>
               <div class="sam-step3-right">
@@ -4698,21 +4692,18 @@ input:focus, select:focus, textarea:focus,
 
             <div class="sam-data-choice mi-mode-grid" id="mi-mode-grid">
               <button type="button" class="sam-choice-btn is-keep active" id="mi-mode-keep" onclick="ttMiSetDataMode('keep')">
-                <strong>Giữ nguyên dữ liệu</strong>
-                <span>flash_all_except_storage — giữ ảnh/app</span>
+                <strong>Giữ dữ liệu</strong>
               </button>
               <button type="button" class="sam-choice-btn is-wipe" id="mi-mode-wipe" onclick="ttMiSetDataMode('wipe')">
                 <strong>Xóa sạch (giữ BL mở)</strong>
-                <span>flash_all — xóa sạch máy, giữ Unlock BL</span>
               </button>
               <button type="button" class="sam-choice-btn is-danger" id="mi-mode-lock" onclick="ttMiSetDataMode('wipe_lock')">
-                <strong>Xóa sạch &amp; Khóa lại BL</strong>
-                <span>Chỉ dùng khi ROM đúng vùng gốc máy!</span>
+                <strong>Xóa sạch &amp; Khóa BL</strong>
               </button>
             </div>
 
             <div class="mi-sideload-notice" id="mi-sideload-notice" style="display:none">
-              Chế độ <strong>Mi Assistant Recovery Sideload</strong>: hoạt động kể cả khi máy đang khóa Bootloader; máy sẽ xác thực gói Recovery ROM <code>.zip</code> chính hãng đúng vùng qua máy chủ Xiaomi (<code>miotaV3</code>).
+              Chế độ Mi Assistant (.zip) — chạy được cả khi khóa Bootloader.
             </div>
 
             <div class="sam-run-row">
@@ -4964,6 +4955,20 @@ input:focus, select:focus, textarea:focus,
     <button type="button" class="sam-res-close" onclick="ttMiCloseResultModal()" aria-label="Đóng">×</button>
     <div id="mi-res-modal-body"></div>
     <div class="sam-res-actions" id="mi-res-modal-footer"></div>
+  </div>
+</div>
+
+<!-- MODAL HƯỚNG DẪN VÀO CÁC CHẾ ĐỘ UP ROM -->
+<div class="modal-overlay" id="fl-guide-modal" role="dialog" aria-modal="true" aria-labelledby="fl-guide-title" onclick="if(event.target===this) ttFlashCloseGuideModal()">
+  <div class="modal sam-res-modal fl-guide-card" id="fl-guide-card">
+    <button type="button" class="sam-res-close" onclick="ttFlashCloseGuideModal()" aria-label="Đóng">×</button>
+    <div class="fl-guide-head">
+      <h3 id="fl-guide-title">Hướng dẫn vào các chế độ</h3>
+    </div>
+    <div class="fl-guide-list" id="fl-guide-body"></div>
+    <div class="sam-res-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-blue" onclick="ttFlashCloseGuideModal()">Đóng</button>
+    </div>
   </div>
 </div>
 
@@ -5478,10 +5483,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2340"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2350"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2340';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2350';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8252,7 +8257,7 @@ function normalizeBrand(brand, model) {
 }
 
 // ══════ SHARED DIALOG OPEN/CLOSE TRANSITION CONTROLLER ══════
-const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal'];
+const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'fl-guide-modal'];
 const ttDialogStateMap = new WeakMap();
 let ttPendingFormReturnFocus = null;
 function ttGetDialogState(el) {
@@ -8304,7 +8309,7 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
-    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal'].some(id => {
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'fl-guide-modal'].some(id => {
       const x = document.getElementById(id);
       return !!(x && x.classList.contains('open'));
     });
@@ -17313,15 +17318,16 @@ if ('serviceWorker' in navigator) {
 .sam-choice-btn {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 11px 13px;
+  padding: 11px 12px;
   border-radius: 12px;
   background: rgba(255,255,255,.025);
   border: 1.5px solid rgba(255,255,255,.08);
   color: var(--text2);
   font-family: var(--font);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   transition: border-color .16s ease, background-color .16s ease;
 }
@@ -17441,10 +17447,48 @@ if ('serviceWorker' in navigator) {
 .sam-flash-hud.is-pass {
   border-color: rgba(16,185,129,.48);
 }
-#sam-result-modal, #mi-result-modal {
+#sam-result-modal, #mi-result-modal, #fl-guide-modal {
   align-items: center !important;
   justify-content: center !important;
   padding: 18px !important;
+}
+.modal.sam-res-modal.fl-guide-card {
+  max-width: 480px;
+  text-align: left;
+  padding: 22px 22px 18px;
+}
+.fl-guide-head {
+  padding-right: 34px;
+  margin-bottom: 12px;
+}
+.fl-guide-head h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.fl-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fl-guide-item {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.035);
+  border: 1px solid rgba(255,255,255,.08);
+}
+.fl-guide-badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 800;
+  color: #7dd3fc;
+  margin-bottom: 4px;
+}
+.fl-guide-steps {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text2);
 }
 .mi-region-bar {
   display: flex;
@@ -20807,7 +20851,7 @@ input:focus, select:focus, textarea:focus {
     if (dlWrap) dlWrap.style.display = 'none';
     renderBootloaderCard('sam-bl-card', null);
     const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
-    if (waitMsg) waitMsg.textContent = 'Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...';
+    if (waitMsg) waitMsg.textContent = 'Chờ cắm cáp USB...';
     samResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
     samRenderSteps();
     if (hadDevice) {
@@ -20996,7 +21040,7 @@ input:focus, select:focus, textarea:focus {
           }
         } else if (!sam.detected) {
           const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
-          if (waitMsg) waitMsg.textContent = 'Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...';
+          if (waitMsg) waitMsg.textContent = 'Chờ cắm cáp USB...';
         }
       }
     } catch (_) {
@@ -21689,6 +21733,8 @@ input:focus, select:focus, textarea:focus {
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
       const mm = document.getElementById('mi-result-modal');
       if (mm && mm.classList.contains('open')) window.ttMiCloseResultModal();
+      const gm = document.getElementById('fl-guide-modal');
+      if (gm && gm.classList.contains('open')) window.ttFlashCloseGuideModal();
     }
   });
   window.addEventListener('focus', () => {
@@ -21769,6 +21815,58 @@ input:focus, select:focus, textarea:focus {
     if (fDet) fDet.textContent = '';
   }
 
+  const FLASH_MODE_GUIDES = {
+    samsung: {
+      title: 'Hướng dẫn vào các chế độ Samsung',
+      items: [
+        { badge: 'Download Mode (Odin) — Nạp ROM chuẩn', steps: 'Tắt hẳn nguồn → giữ đồng thời Vol + và Vol - rồi cắm cáp USB vào PC → bấm Vol + để vào màn hình xanh Download Mode (máy cũ có phím Home: giữ Vol - + Home + Nguồn → bấm Vol +).' },
+        { badge: 'Android ADB — Đọc thông tin & Bootloader', steps: 'Cài đặt → Thông tin điện thoại → Thông tin phần mềm → chạm 7 lần Số hiệu bản tạo → Cài đặt nhà phát triển → bật Gỡ lỗi USB → cắm cáp & bấm Cho phép.' },
+        { badge: 'Recovery Mode — Xóa dữ liệu / xem mã build', steps: 'Cắm cáp USB vào PC → tắt nguồn → giữ Vol + và Nguồn cho đến khi hiện logo Samsung thì thả tay.' }
+      ]
+    },
+    xiaomi: {
+      title: 'Hướng dẫn vào các chế độ Xiaomi / Redmi / POCO',
+      items: [
+        { badge: 'Fastboot Mode — Máy đã Unlock Bootloader', steps: 'Tắt hẳn nguồn → giữ đồng thời Vol - và Nguồn đến khi hiện chữ FASTBOOT → cắm cáp USB vào PC.' },
+        { badge: 'Mi Assistant (Recovery) — Dùng cả khi khóa Bootloader', steps: 'Tắt hẳn nguồn → giữ Vol + và Nguồn để vào Recovery → dùng phím âm lượng chọn Connect with MIAssistant → bấm Nguồn xác nhận → cắm cáp USB.' },
+        { badge: 'Android ADB — Tự đọc máy & tự chuyển chế độ', steps: 'Cài đặt → Giới thiệu điện thoại → chạm 7 lần Phiên bản HyperOS / MIUI → Cài đặt bổ sung → Tùy chọn nhà phát triển → bật Gỡ lỗi USB → cắm cáp & bấm Cho phép.' },
+        { badge: 'EDL 9008 / MTK BROM — Cứu máy mất Fastboot', steps: 'Chập Test Point trên main (Qualcomm 9008) hoặc tắt hẳn máy giữ Vol + và Vol - rồi cắm cáp (MediaTek BROM). Máy HyperOS đời mới cần tài khoản Xiaomi Auth.' }
+      ]
+    }
+  };
+
+  window.ttFlashOpenGuideModal = function(brand) {
+    const cfg = FLASH_MODE_GUIDES[brand === 'xiaomi' ? 'xiaomi' : 'samsung'];
+    const modal = document.getElementById('fl-guide-modal');
+    const titleEl = document.getElementById('fl-guide-title');
+    const bodyEl = document.getElementById('fl-guide-body');
+    if (!modal || !cfg || !bodyEl) return;
+    if (titleEl) titleEl.textContent = cfg.title;
+    bodyEl.replaceChildren();
+    cfg.items.forEach(it => {
+      const box = document.createElement('div');
+      box.className = 'fl-guide-item';
+      const b = document.createElement('div');
+      b.className = 'fl-guide-badge';
+      b.textContent = it.badge;
+      const s = document.createElement('div');
+      s.className = 'fl-guide-steps';
+      s.textContent = it.steps;
+      box.appendChild(b);
+      box.appendChild(s);
+      bodyEl.appendChild(box);
+    });
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(modal);
+    else modal.classList.add('open');
+  };
+
+  window.ttFlashCloseGuideModal = function() {
+    const modal = document.getElementById('fl-guide-modal');
+    if (!modal) return;
+    if (typeof ttCloseDialog === 'function') ttCloseDialog(modal);
+    else modal.classList.remove('open');
+  };
+
   function miResolveStrategy(d) {
     if (!d) {
       return { mode: 'fastboot', lockedRegion: false, badge: '', detail: '' };
@@ -21778,35 +21876,31 @@ input:focus, select:focus, textarea:focus {
       return {
         mode: 'edl_blocked',
         lockedRegion: false,
-        badge: 'CẦN AUTH SERVER',
-        detail: d.strategyReason || d.edlAuthWarning || 'Thiết bị ở cổng cứu boot cấp thấp — cần tài khoản Xiaomi Auth.'
+        badge: 'Cổng cứu boot (cần Xiaomi Auth)',
+        detail: ''
       };
     }
     if (ct === 'sideload' || d.flashStrategy === 'sideload' || d.bootloaderUnlocked === false) {
-      const viaHint = ct === 'sideload'
-        ? 'Đã sẵn sàng truyền gói Recovery ROM (.zip) & xác thực miotaV3.'
-        : 'Khi bấm Bắt đầu, hệ thống sẽ tự đưa máy về Recovery — anh chỉ cần chọn "Connect with MIAssistant" trên điện thoại.';
       return {
         mode: 'sideload',
         lockedRegion: true,
-        badge: d.bootloaderUnlocked === false ? 'BL ĐANG KHÓA → MI ASSISTANT (.zip)' : 'MI ASSISTANT SIDELOAD (.zip)',
-        detail: `${d.bootloaderUnlocked === false ? 'Bootloader đang khóa nên chỉ nạp được Recovery ROM chính hãng (.zip) đúng vùng gốc.' : 'Đang ở Mi Assistant Sideload.'} ${viaHint}`
+        badge: d.bootloaderUnlocked === false ? 'Bootloader đang Khóa · Tự chạy Mi Assistant (.zip)' : 'Mi Assistant (.zip)',
+        detail: ''
       };
     }
     if (d.flashStrategy === 'fastboot' || d.bootloaderUnlocked === true) {
-      const adbHint = ct === 'adb' ? ' Khi bấm Bắt đầu, hệ thống tự chuyển máy sang Fastboot Mode.' : '';
       return {
         mode: 'fastboot',
         lockedRegion: false,
-        badge: 'BL ĐÃ UNLOCK → FASTBOOT (.tgz)',
-        detail: 'Bootloader đã mở khóa — tự chọn nạp gói Fastboot (.tgz) với 3 tùy chọn giữ dữ liệu / xóa sạch / khóa BL.' + adbHint
+        badge: 'Bootloader đã Unlock · Tự chạy Fastboot (.tgz)',
+        detail: ''
       };
     }
     return {
       mode: 'sideload',
       lockedRegion: false,
-      badge: 'MẶC ĐỊNH AN TOÀN → MI ASSISTANT (.zip)',
-      detail: 'Chưa xác định được trạng thái khóa Bootloader trên Android ADB — ưu tiên Mi Assistant Recovery (.zip) để đảm bảo an toàn.'
+      badge: 'Mặc định an toàn · Mi Assistant (.zip)',
+      detail: ''
     };
   }
 
@@ -21994,10 +22088,7 @@ input:focus, select:focus, textarea:focus {
     if (sideNotice) {
       sideNotice.style.display = isSideloadStrategy ? '' : 'none';
       if (isSideloadStrategy) {
-        const atRecovery = mi.detected && mi.detected.connType === 'sideload';
-        sideNotice.textContent = atRecovery
-          ? 'Chế độ Mi Assistant Recovery Sideload: máy đang kết nối sẵn sàng — bấm Bắt đầu để xác thực miotaV3 và nạp Recovery ROM (.zip).'
-          : 'Bootloader đang khóa (hoặc chưa Unlock): hệ thống tự động chọn Mi Assistant Recovery Sideload (.zip). Khi bấm Bắt đầu, app sẽ đưa máy vào Recovery để anh chọn "Connect with MIAssistant" trên màn hình điện thoại.';
+        sideNotice.textContent = 'Chế độ Mi Assistant (.zip) — chạy được cả khi khóa Bootloader.';
       }
     }
 
