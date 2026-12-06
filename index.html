@@ -4374,8 +4374,8 @@ input:focus, select:focus, textarea:focus,
             </div>
             <div class="sam-drv-chip is-idle" id="sam-drv-odin-item">
               <span class="sam-drv-dot" aria-hidden="true"></span>
-              <span id="sam-drv-odin-txt">Odin4: Chờ App PC</span>
-              <button type="button" class="sam-drv-action" id="sam-drv-odin-btn" onclick="ttFlashOpenToolsFolder()" style="display:none">Mở tools\</button>
+              <span id="sam-drv-odin-txt">Lõi nạp Samsung: Chờ App PC</span>
+              <button type="button" class="sam-drv-action" id="sam-drv-odin-btn" onclick="ttFlashDownloadBridge()" style="display:none">Cập nhật App PC</button>
             </div>
           </div>
           <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
@@ -4739,8 +4739,8 @@ input:focus, select:focus, textarea:focus,
       <div class="fl-bridge-explain">
         <div class="fl-bridge-explain-title">Kiến trúc Hướng B (Web UI + Local Bridge PC)</div>
         <p style="font-size:12.5px;color:var(--text2);line-height:1.55;margin:6px 0 0">
-          Trình duyệt T&amp;T Mobile điều khiển trực quan tại tiệm, còn dịch vụ nền nhẹ trên PC xử lý luồng file ROM 5–10GB qua công cụ gốc:
-          <strong>odin4</strong> (Samsung), <strong>adb / fastboot</strong> (Xiaomi, OnePlus, Vivo, Nokia), <strong>edl / mtkclient</strong> (Qualcomm 9008 / MTK BROM), dành cho đầy đủ các dòng Android tại tiệm.
+          Trình duyệt T&amp;T Mobile điều khiển trực quan tại tiệm, còn dịch vụ nền nhẹ trên PC xử lý luồng file ROM 5–10GB trực tiếp:
+          <strong>Lõi nạp Odin/Loke tích hợp sẵn</strong> (Samsung), <strong>adb / fastboot</strong> (Xiaomi, OnePlus, Vivo, Nokia), <strong>edl / mtkclient</strong> (Qualcomm 9008 / MTK BROM), dành cho đầy đủ các dòng Android tại tiệm.
         </p>
       </div>
       <div class="field">
@@ -5271,10 +5271,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2015"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2030"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2015';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2030';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -18767,7 +18767,7 @@ input:focus, select:focus, textarea:focus {
         const d = state.bridgeInfo.drivers || null;
         const drvTxt = d ? (d.samsungUsb ? 'Đã cài' : 'Chưa cài') : 'Cần App PC v1.1';
         toolsRow.style.color = '#6ee7b7';
-        toolsRow.textContent = `Bridge v${state.bridgeInfo.version || '1.0'} · Driver Samsung: ${drvTxt} · ADB: ${t.adb ? 'Sẵn sàng' : 'Chưa cài'} · Odin4: ${t.odin ? 'Sẵn sàng' : 'Chưa có'}`;
+        toolsRow.textContent = `Bridge v${state.bridgeInfo.version || '1.0'} · Driver Samsung: ${drvTxt} · ADB: ${t.adb ? 'Sẵn sàng' : 'Chưa cài'} · Lõi nạp Samsung: ${t.odinBuiltin ? 'Tích hợp sẵn ✓' : (t.odin ? 'Sẵn sàng' : 'Cần cập nhật App PC')}`;
         if (setupWrap) setupWrap.style.display = t.adb ? 'none' : '';
       } else {
         toolsRow.style.color = '';
@@ -18833,18 +18833,22 @@ input:focus, select:focus, textarea:focus {
     if (samOdinEl && samOdinTxt) {
       samOdinEl.classList.remove('is-ok', 'is-warn', 'is-idle');
       if (tools) {
-        if (tools.odin) {
+        if (tools.odinBuiltin) {
           samOdinEl.classList.add('is-ok');
-          samOdinTxt.textContent = 'Odin4: Sẵn sàng ✓';
+          samOdinTxt.textContent = 'Lõi nạp Samsung: Tích hợp sẵn ✓';
+          if (samOdinBtn) samOdinBtn.style.display = 'none';
+        } else if (tools.odin) {
+          samOdinEl.classList.add('is-ok');
+          samOdinTxt.textContent = 'Lõi nạp Samsung: Sẵn sàng ✓';
           if (samOdinBtn) samOdinBtn.style.display = 'none';
         } else {
           samOdinEl.classList.add('is-warn');
-          samOdinTxt.textContent = 'Odin4: Chưa có trong tools\\';
+          samOdinTxt.textContent = 'Lõi nạp Samsung: Cần cập nhật App PC';
           if (samOdinBtn) samOdinBtn.style.display = '';
         }
       } else {
         samOdinEl.classList.add('is-idle');
-        samOdinTxt.textContent = 'Odin4: Chờ App PC';
+        samOdinTxt.textContent = 'Lõi nạp Samsung: Chờ App PC';
         if (samOdinBtn) samOdinBtn.style.display = 'none';
       }
     }
@@ -19395,7 +19399,7 @@ input:focus, select:focus, textarea:focus {
       const r = await fetch(state.bridgeUrl + '/api/tools/open-folder', { method: 'POST' });
       const d = await r.json().catch(() => ({}));
       if (d && d.ok && typeof toast === 'function') {
-        toast('Đã mở thư mục tools\\ trên máy tính — chép odin4.exe vào đây!', 'info');
+        toast('Đã mở thư mục tools\\ trên máy tính!', 'info');
       }
     } catch (_) {}
   };
@@ -19679,7 +19683,7 @@ input:focus, select:focus, textarea:focus {
       return;
     }
     if (brand.id === 'samsung') {
-      if (typeof toast === 'function') toast('Với Samsung, dùng trang Tự động 3 Bước để nạp trực tiếp qua Odin4!', 'info');
+      if (typeof toast === 'function') toast('Với Samsung, dùng trang Tự động 3 Bước để nạp trực tiếp qua lõi Odin/Loke!', 'info');
       return;
     }
     if (typeof toast === 'function') toast(`Bridge PC sẵn sàng — trang tự động riêng cho ${brand.name} sẽ được kích hoạt ở bản tiếp theo!`, 'info');
@@ -20225,7 +20229,7 @@ input:focus, select:focus, textarea:focus {
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v1.5.1) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.0.0) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
                   : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" hoặc chọn dòng máy bên dưới!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }

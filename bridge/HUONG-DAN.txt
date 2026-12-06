@@ -1,5 +1,5 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 1.2.0 - CHAY NGAM)
-==================================================================
+T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 2.0.0 - TICH HOP LOI NAP ODIN/LOKE)
+================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
 1. Giai nen toan bo thu muc nay ra Desktop hoac o D:\ (vi du D:\TT-Mobile-Bridge\).
@@ -8,7 +8,7 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
-DONG BO WEB & CAM MAY THAT:
+DONG BO WEB & UP ROM SAMSUNG 1 CHAM:
 - Quay lai trinh duyet Web T&T Mobile -> muc "Up ROM / Flash", nut trang thai se tu dong chuyen XANH LA ("Da ket noi Bridge PC").
+- Loi nap Samsung Odin/Loke (ho tro .zip, .tar.md5, .lz4 va file >4GB) da duoc tich hop san ben trong Bridge PC v2.0.0 — KHONG CAN tai hay chep them odin4.exe / Odin3 ben ngoai!
 - Neu may chua co Driver Samsung USB hoac ADB, bam truc tiep nut "Tai Driver" / "Cai ADB" ngay tren Web.
-- De nap Samsung 1 cham bang Odin4, chep odin4.exe vao thu muc tools\ (chuot phai icon khay -> Mo thu muc tools\).

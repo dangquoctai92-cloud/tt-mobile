@@ -45,6 +45,1010 @@ namespace TTMobileBridge
         public string odin3Path;
     }
 
+    public class SubStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly long _offset;
+        private readonly long _length;
+        private long _pos;
+
+        public SubStream(Stream inner, long offset, long length)
+        {
+            if (inner == null) throw new ArgumentNullException("inner");
+            if (offset < 0 || length < 0) throw new ArgumentOutOfRangeException("offset");
+            _inner = inner;
+            _offset = offset;
+            _length = length;
+            _pos = 0;
+        }
+
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return _inner.CanSeek; } }
+        public override bool CanWrite { get { return false; } }
+        public override long Length { get { return _length; } }
+
+        public override long Position
+        {
+            get { return _pos; }
+            set { Seek(value, SeekOrigin.Begin); }
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_pos >= _length || count <= 0) return 0;
+            long rem = _length - _pos;
+            int toRead = (int)Math.Min((long)count, rem);
+            _inner.Position = _offset + _pos;
+            int n = _inner.Read(buffer, offset, toRead);
+            _pos += n;
+            return n;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            long target = _pos;
+            if (origin == SeekOrigin.Begin) target = offset;
+            else if (origin == SeekOrigin.Current) target = _pos + offset;
+            else if (origin == SeekOrigin.End) target = _length + offset;
+            if (target < 0) target = 0;
+            if (target > _length) target = _length;
+            _pos = target;
+            return _pos;
+        }
+
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+    }
+
+    public class TarEntryInfo
+    {
+        public string Name;
+        public string BaseName;
+        public string CleanName;
+        public bool IsLz4;
+        public long DataOffset;
+        public long RawSize;
+        public string TarPath;
+    }
+
+    public static class TarArchiveScanner
+    {
+        private static string ReadAsciiZ(byte[] buf, int offset, int len)
+        {
+            int end = offset;
+            int max = Math.Min(buf.Length, offset + len);
+            while (end < max && buf[end] != 0) end++;
+            if (end <= offset) return "";
+            return Encoding.UTF8.GetString(buf, offset, end - offset).Trim();
+        }
+
+        private static long ParseTarNumber(byte[] hdr, int offset, int len)
+        {
+            if (offset + len > hdr.Length) return 0;
+            if ((hdr[offset] & 0x80) != 0)
+            {
+                ulong val = (ulong)(hdr[offset] & 0x7F);
+                for (int i = 1; i < len; i++)
+                {
+                    val = (val << 8) | hdr[offset + i];
+                }
+                return (long)val;
+            }
+            string s = ReadAsciiZ(hdr, offset, len).Trim();
+            if (string.IsNullOrEmpty(s)) return 0;
+            return Convert.ToInt64(s, 8);
+        }
+
+        private static bool IsAllZero(byte[] buf, int len)
+        {
+            for (int i = 0; i < len; i++)
+            {
+                if (buf[i] != 0) return false;
+            }
+            return true;
+        }
+
+        private static bool VerifyChecksum(byte[] hdr)
+        {
+            long stored;
+            try
+            {
+                string s = ReadAsciiZ(hdr, 148, 8).Trim();
+                if (string.IsNullOrEmpty(s)) return false;
+                stored = Convert.ToInt64(s, 8);
+            }
+            catch { return false; }
+
+            long sum = 0;
+            for (int i = 0; i < 512; i++)
+            {
+                if (i >= 148 && i < 156) sum += 32;
+                else sum += hdr[i];
+            }
+            return sum == stored;
+        }
+
+        private static int ReadExactOrEof(Stream s, byte[] buf, int count)
+        {
+            int total = 0;
+            while (total < count)
+            {
+                int n = s.Read(buf, total, count - total);
+                if (n <= 0) break;
+                total += n;
+            }
+            return total;
+        }
+
+        public static List<TarEntryInfo> Scan(Stream tarStream, string tarPath)
+        {
+            if (tarStream == null) throw new ArgumentNullException("tarStream");
+            List<TarEntryInfo> result = new List<TarEntryInfo>();
+            tarStream.Seek(0, SeekOrigin.Begin);
+            byte[] hdr = new byte[512];
+            string pendingLongName = null;
+
+            while (true)
+            {
+                int got = ReadExactOrEof(tarStream, hdr, 512);
+                if (got < 512) break;
+                if (IsAllZero(hdr, 512)) break;
+                if (!VerifyChecksum(hdr)) break;
+
+                char typeFlag = (char)hdr[156];
+                if (typeFlag == '\0') typeFlag = '0';
+                long rawSize = ParseTarNumber(hdr, 124, 12);
+                if (rawSize < 0) break;
+
+                long dataOffset = tarStream.Position;
+                long paddedSize = (rawSize + 511L) & ~511L;
+
+                if (typeFlag == 'L')
+                {
+                    if (rawSize > 0 && rawSize <= 65536)
+                    {
+                        byte[] nameBytes = new byte[(int)rawSize];
+                        int nr = ReadExactOrEof(tarStream, nameBytes, (int)rawSize);
+                        pendingLongName = Encoding.UTF8.GetString(nameBytes, 0, nr).TrimEnd('\0', '\r', '\n');
+                    }
+                    tarStream.Seek(dataOffset + paddedSize, SeekOrigin.Begin);
+                    continue;
+                }
+
+                if (typeFlag == '0')
+                {
+                    string name = pendingLongName;
+                    pendingLongName = null;
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        name = ReadAsciiZ(hdr, 0, 100);
+                        string magic = ReadAsciiZ(hdr, 257, 5);
+                        if (magic.StartsWith("ustar", StringComparison.Ordinal))
+                        {
+                            string prefix = ReadAsciiZ(hdr, 345, 155);
+                            if (!string.IsNullOrEmpty(prefix))
+                            {
+                                name = prefix.TrimEnd('/') + "/" + name;
+                            }
+                        }
+                    }
+
+                    string normalized = (name ?? "").Replace('\\', '/');
+                    string baseName = Path.GetFileName(normalized);
+                    bool inMetaDir = normalized.StartsWith("meta-data/", StringComparison.OrdinalIgnoreCase);
+                    if (!inMetaDir && !string.IsNullOrEmpty(baseName) && !baseName.StartsWith("._", StringComparison.Ordinal))
+                    {
+                        bool isLz4 = baseName.EndsWith(".lz4", StringComparison.OrdinalIgnoreCase);
+                        string clean = isLz4 ? baseName.Substring(0, baseName.Length - 4) : baseName;
+                        TarEntryInfo item = new TarEntryInfo();
+                        item.Name = normalized;
+                        item.BaseName = baseName;
+                        item.CleanName = clean;
+                        item.IsLz4 = isLz4;
+                        item.DataOffset = dataOffset;
+                        item.RawSize = rawSize;
+                        item.TarPath = tarPath ?? "";
+                        result.Add(item);
+                    }
+                }
+                else
+                {
+                    pendingLongName = null;
+                }
+
+                tarStream.Seek(dataOffset + paddedSize, SeekOrigin.Begin);
+            }
+
+            return result;
+        }
+    }
+
+    public class Lz4FrameStream : Stream
+    {
+        private readonly Stream _raw;
+        private bool _inFrame = false;
+        private bool _eof = false;
+        private bool _blockIndep = true;
+        private bool _hasBlockChecksum = false;
+        private bool _hasContentChecksum = false;
+        private int _maxBlockSize = 4194304;
+        private byte[] _compBuf;
+        private byte[] _outBuf;
+        private int _outLen = 0;
+        private int _outPos = 0;
+        private byte[] _prevTail = new byte[65536];
+        private int _prevTailLen = 0;
+
+        public Lz4FrameStream(Stream raw)
+        {
+            if (raw == null) throw new ArgumentNullException("raw");
+            _raw = raw;
+        }
+
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return false; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position
+        {
+            get { throw new NotSupportedException(); }
+            set { throw new NotSupportedException(); }
+        }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+
+        private static bool TryReadExact(Stream s, byte[] buf, int count)
+        {
+            int tot = 0;
+            while (tot < count)
+            {
+                int n = s.Read(buf, tot, count - tot);
+                if (n <= 0) break;
+                tot += n;
+            }
+            if (tot == 0) return false;
+            if (tot < count) throw new EndOfStreamException("Unexpected EOF inside LZ4 frame");
+            return true;
+        }
+
+        private static void ReadExactBytes(Stream s, byte[] buf, int count)
+        {
+            if (!TryReadExact(s, buf, count)) throw new EndOfStreamException("Unexpected EOF inside LZ4 frame");
+        }
+
+        private static uint ReadUInt32LE(byte[] b, int off)
+        {
+            return (uint)(b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24));
+        }
+
+        private static long ReadInt64LE(byte[] b, int off)
+        {
+            uint lo = ReadUInt32LE(b, off);
+            uint hi = ReadUInt32LE(b, off + 4);
+            return ((long)hi << 32) | (long)lo;
+        }
+
+        private static void SkipStreamBytes(Stream s, long count)
+        {
+            if (count <= 0) return;
+            if (s.CanSeek)
+            {
+                s.Seek(count, SeekOrigin.Current);
+                return;
+            }
+            byte[] tmp = new byte[8192];
+            long rem = count;
+            while (rem > 0)
+            {
+                int toRead = (int)Math.Min(tmp.Length, rem);
+                int n = s.Read(tmp, 0, toRead);
+                if (n <= 0) throw new EndOfStreamException("Unexpected EOF skipping LZ4 bytes");
+                rem -= n;
+            }
+        }
+
+        private static int BlockIdToMaxSize(int bd)
+        {
+            int id = (bd >> 4) & 0x07;
+            if (id == 4) return 65536;
+            if (id == 5) return 262144;
+            if (id == 6) return 1048576;
+            if (id == 7) return 4194304;
+            throw new InvalidDataException("Unsupported LZ4 block max size id: " + id);
+        }
+
+        private bool StartNextFrame()
+        {
+            byte[] b4 = new byte[4];
+            byte[] b2 = new byte[2];
+            byte[] b8 = new byte[8];
+            byte[] b1 = new byte[1];
+
+            while (true)
+            {
+                if (!TryReadExact(_raw, b4, 4))
+                {
+                    _eof = true;
+                    _inFrame = false;
+                    return false;
+                }
+                uint magic = ReadUInt32LE(b4, 0);
+                if (magic >= 0x184D2A50U && magic <= 0x184D2A5FU)
+                {
+                    ReadExactBytes(_raw, b4, 4);
+                    uint skipLen = ReadUInt32LE(b4, 0);
+                    SkipStreamBytes(_raw, (long)skipLen);
+                    continue;
+                }
+                if (magic != 0x184D2204U)
+                {
+                    throw new InvalidDataException(string.Format("Invalid LZ4 frame magic: 0x{0:X8}", magic));
+                }
+
+                ReadExactBytes(_raw, b2, 2);
+                byte flg = b2[0];
+                byte bd = b2[1];
+                if ((flg & 0xC0) != 0x40) throw new InvalidDataException("Unsupported LZ4 frame version");
+
+                _blockIndep = (flg & 0x20) != 0;
+                _hasBlockChecksum = (flg & 0x10) != 0;
+                bool hasContentSize = (flg & 0x08) != 0;
+                _hasContentChecksum = (flg & 0x04) != 0;
+                bool hasDictId = (flg & 0x01) != 0;
+
+                _maxBlockSize = BlockIdToMaxSize(bd);
+                if (_outBuf == null || _outBuf.Length < _maxBlockSize) _outBuf = new byte[_maxBlockSize];
+                if (_compBuf == null || _compBuf.Length < _maxBlockSize) _compBuf = new byte[_maxBlockSize];
+
+                if (hasContentSize) ReadExactBytes(_raw, b8, 8);
+                if (hasDictId) ReadExactBytes(_raw, b4, 4);
+                ReadExactBytes(_raw, b1, 1); // Header checksum
+
+                _prevTailLen = 0;
+                _inFrame = true;
+                return true;
+            }
+        }
+
+        private void DecodeLz4Block(byte[] src, int srcLen, byte[] dst, out int dstLen)
+        {
+            int sp = 0;
+            int dp = 0;
+            while (sp < srcLen)
+            {
+                int token = src[sp++];
+                int litLen = (token >> 4) & 0x0F;
+                if (litLen == 15)
+                {
+                    while (true)
+                    {
+                        if (sp >= srcLen) throw new InvalidDataException("Truncated LZ4 literal length");
+                        int add = src[sp++];
+                        litLen += add;
+                        if (add != 255) break;
+                    }
+                }
+                if (sp + litLen > srcLen) throw new InvalidDataException("Truncated LZ4 literals");
+                if (dp + litLen > dst.Length) throw new InvalidDataException("LZ4 literal overflow");
+                if (litLen > 0)
+                {
+                    Buffer.BlockCopy(src, sp, dst, dp, litLen);
+                    sp += litLen;
+                    dp += litLen;
+                }
+                if (sp >= srcLen) break;
+
+                if (sp + 2 > srcLen) throw new InvalidDataException("Truncated LZ4 match offset");
+                int matchOffset = src[sp] | (src[sp + 1] << 8);
+                sp += 2;
+                if (matchOffset == 0) throw new InvalidDataException("Invalid zero LZ4 match offset");
+
+                int matchLen = (token & 0x0F) + 4;
+                if ((token & 0x0F) == 15)
+                {
+                    while (true)
+                    {
+                        if (sp >= srcLen) throw new InvalidDataException("Truncated LZ4 match length");
+                        int add = src[sp++];
+                        matchLen += add;
+                        if (add != 255) break;
+                    }
+                }
+                if (dp + matchLen > dst.Length) throw new InvalidDataException("LZ4 match overflow");
+
+                for (int k = 0; k < matchLen; k++)
+                {
+                    int rel = dp - matchOffset;
+                    if (rel >= 0)
+                    {
+                        dst[dp] = dst[rel];
+                    }
+                    else
+                    {
+                        if (_blockIndep) throw new InvalidDataException("LZ4 invalid independent backreference");
+                        int histIdx = _prevTailLen + rel;
+                        if (histIdx < 0 || histIdx >= _prevTailLen) throw new InvalidDataException("LZ4 backreference out of history");
+                        dst[dp] = _prevTail[histIdx];
+                    }
+                    dp++;
+                }
+            }
+            dstLen = dp;
+        }
+
+        private void AppendToPrevTail(byte[] block, int len)
+        {
+            if (len <= 0) return;
+            if (len >= 65536)
+            {
+                Buffer.BlockCopy(block, len - 65536, _prevTail, 0, 65536);
+                _prevTailLen = 65536;
+                return;
+            }
+            int keep = Math.Min(_prevTailLen, 65536 - len);
+            if (keep > 0 && _prevTailLen > keep)
+            {
+                Buffer.BlockCopy(_prevTail, _prevTailLen - keep, _prevTail, 0, keep);
+            }
+            Buffer.BlockCopy(block, 0, _prevTail, keep, len);
+            _prevTailLen = keep + len;
+        }
+
+        private bool ReadNextBlock()
+        {
+            byte[] b4 = new byte[4];
+            while (true)
+            {
+                if (_eof) return false;
+                if (!_inFrame)
+                {
+                    if (!StartNextFrame()) return false;
+                }
+
+                ReadExactBytes(_raw, b4, 4);
+                uint blockHdr = ReadUInt32LE(b4, 0);
+                if (blockHdr == 0)
+                {
+                    if (_hasContentChecksum) SkipStreamBytes(_raw, 4);
+                    _inFrame = false;
+                    continue;
+                }
+
+                bool isUncompressed = (blockHdr & 0x80000000U) != 0;
+                int blockSize = (int)(blockHdr & 0x7FFFFFFFU);
+                if (blockSize < 0 || blockSize > _maxBlockSize)
+                {
+                    throw new InvalidDataException("LZ4 block exceeds max block size: " + blockSize);
+                }
+
+                if (blockSize > 0) ReadExactBytes(_raw, _compBuf, blockSize);
+                if (_hasBlockChecksum) SkipStreamBytes(_raw, 4);
+
+                if (isUncompressed)
+                {
+                    if (blockSize > 0) Buffer.BlockCopy(_compBuf, 0, _outBuf, 0, blockSize);
+                    _outLen = blockSize;
+                }
+                else
+                {
+                    DecodeLz4Block(_compBuf, blockSize, _outBuf, out _outLen);
+                }
+                if (!_blockIndep) AppendToPrevTail(_outBuf, _outLen);
+
+                _outPos = 0;
+                if (_outLen > 0) return true;
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (count <= 0) return 0;
+            int totalCopied = 0;
+            while (totalCopied < count)
+            {
+                if (_outPos >= _outLen)
+                {
+                    if (!ReadNextBlock()) break;
+                }
+                int avail = _outLen - _outPos;
+                int take = Math.Min(avail, count - totalCopied);
+                Buffer.BlockCopy(_outBuf, _outPos, buffer, offset + totalCopied, take);
+                _outPos += take;
+                totalCopied += take;
+            }
+            return totalCopied;
+        }
+
+        public static long GetUncompressedLength(Stream rawStream)
+        {
+            if (rawStream == null) throw new ArgumentNullException("rawStream");
+            long origPos = rawStream.CanSeek ? rawStream.Position : 0;
+            try
+            {
+                if (rawStream.CanSeek)
+                {
+                    byte[] b4 = new byte[4];
+                    byte[] b2 = new byte[2];
+                    byte[] b8 = new byte[8];
+                    byte[] b1 = new byte[1];
+                    long totalFast = 0;
+                    bool fastValid = true;
+
+                    while (TryReadExact(rawStream, b4, 4))
+                    {
+                        uint magic = ReadUInt32LE(b4, 0);
+                        if (magic >= 0x184D2A50U && magic <= 0x184D2A5FU)
+                        {
+                            ReadExactBytes(rawStream, b4, 4);
+                            SkipStreamBytes(rawStream, (long)ReadUInt32LE(b4, 0));
+                            continue;
+                        }
+                        if (magic != 0x184D2204U) { fastValid = false; break; }
+
+                        ReadExactBytes(rawStream, b2, 2);
+                        byte flg = b2[0];
+                        if ((flg & 0xC0) != 0x40) { fastValid = false; break; }
+                        bool hasBlkChk = (flg & 0x10) != 0;
+                        bool hasCntSize = (flg & 0x08) != 0;
+                        bool hasCntChk = (flg & 0x04) != 0;
+                        bool hasDict = (flg & 0x01) != 0;
+
+                        if (!hasCntSize) { fastValid = false; break; }
+                        ReadExactBytes(rawStream, b8, 8);
+                        long frameSize = ReadInt64LE(b8, 0);
+                        if (frameSize <= 0) { fastValid = false; break; }
+                        if (hasDict) ReadExactBytes(rawStream, b4, 4);
+                        ReadExactBytes(rawStream, b1, 1);
+
+                        while (true)
+                        {
+                            ReadExactBytes(rawStream, b4, 4);
+                            uint bh = ReadUInt32LE(b4, 0);
+                            if (bh == 0)
+                            {
+                                if (hasCntChk) SkipStreamBytes(rawStream, 4);
+                                break;
+                            }
+                            long skipBlk = (long)(bh & 0x7FFFFFFFU) + (hasBlkChk ? 4L : 0L);
+                            rawStream.Seek(skipBlk, SeekOrigin.Current);
+                        }
+                        totalFast += frameSize;
+                    }
+                    if (fastValid && totalFast > 0) return totalFast;
+                    rawStream.Seek(origPos, SeekOrigin.Begin);
+                }
+
+                long counted = 0;
+                byte[] scratch = new byte[65536];
+                using (Lz4FrameStream dec = new Lz4FrameStream(rawStream))
+                {
+                    int n;
+                    while ((n = dec.Read(scratch, 0, scratch.Length)) > 0)
+                    {
+                        counted += n;
+                    }
+                }
+                return counted;
+            }
+            finally
+            {
+                if (rawStream.CanSeek) rawStream.Seek(origPos, SeekOrigin.Begin);
+            }
+        }
+    }
+
+    public class PitEntry
+    {
+        public int BinaryType;
+        public int DeviceType;
+        public int PartitionId;
+        public int Attributes;
+        public int UpdateAttributes;
+        public int BlockSizeOrOffset;
+        public int BlockCount;
+        public int FileOffset;
+        public int FileSize;
+        public string PartitionName;
+        public string FlashFilename;
+        public string FotaFilename;
+    }
+
+    public class PitData
+    {
+        public int EntryCount;
+        public List<PitEntry> Entries = new List<PitEntry>();
+    }
+
+    public static class PitParser
+    {
+        private static string ReadAsciiZ(byte[] buf, int offset, int maxLen)
+        {
+            int end = offset;
+            int limit = Math.Min(buf.Length, offset + maxLen);
+            while (end < limit && buf[end] != 0) end++;
+            return end > offset ? Encoding.ASCII.GetString(buf, offset, end - offset).Trim() : "";
+        }
+
+        public static PitData Parse(byte[] data)
+        {
+            if (data == null || data.Length < 28) throw new InvalidDataException("PIT buffer qua nho.");
+            uint magic = BitConverter.ToUInt32(data, 0);
+            if (magic != 0x12349876U) throw new InvalidDataException(string.Format("PIT magic khong hop le: 0x{0:X8}", magic));
+            int count = BitConverter.ToInt32(data, 4);
+            if (count <= 0 || count > 512) throw new InvalidDataException("So entry PIT khong hop le: " + count);
+            if (data.Length < 28 + count * 132) throw new InvalidDataException("Du lieu PIT bi cat cut.");
+
+            PitData pit = new PitData();
+            pit.EntryCount = count;
+            for (int i = 0; i < count; i++)
+            {
+                int off = 28 + i * 132;
+                PitEntry e = new PitEntry();
+                e.BinaryType = BitConverter.ToInt32(data, off + 0);
+                e.DeviceType = BitConverter.ToInt32(data, off + 4);
+                e.PartitionId = BitConverter.ToInt32(data, off + 8);
+                e.Attributes = BitConverter.ToInt32(data, off + 12);
+                e.UpdateAttributes = BitConverter.ToInt32(data, off + 16);
+                e.BlockSizeOrOffset = BitConverter.ToInt32(data, off + 20);
+                e.BlockCount = BitConverter.ToInt32(data, off + 24);
+                e.FileOffset = BitConverter.ToInt32(data, off + 28);
+                e.FileSize = BitConverter.ToInt32(data, off + 32);
+                e.PartitionName = ReadAsciiZ(data, off + 36, 32);
+                e.FlashFilename = ReadAsciiZ(data, off + 68, 32);
+                e.FotaFilename = ReadAsciiZ(data, off + 100, 32);
+                pit.Entries.Add(e);
+            }
+            return pit;
+        }
+    }
+
+    public interface IOdinTransport : IDisposable
+    {
+        void Write(byte[] data, int offset, int count, int timeoutMs);
+        void ReadExact(byte[] buffer, int offset, int count, int timeoutMs);
+    }
+
+    public class SerialOdinTransport : IOdinTransport
+    {
+        private SerialPort _sp;
+
+        public SerialOdinTransport(string comPort)
+        {
+            if (string.IsNullOrEmpty(comPort)) throw new ArgumentNullException("comPort");
+            _sp = new SerialPort(comPort, 115200, Parity.None, 8, StopBits.One);
+            _sp.Handshake = Handshake.RequestToSend;
+            _sp.DtrEnable = false;
+            _sp.RtsEnable = false;
+            _sp.ReadBufferSize = 1048576;
+            _sp.WriteBufferSize = 1048576;
+            _sp.ReadTimeout = 10000;
+            _sp.WriteTimeout = 10000;
+            _sp.Open();
+            Thread.Sleep(50);
+            try { _sp.DiscardInBuffer(); } catch { }
+            try { _sp.DiscardOutBuffer(); } catch { }
+        }
+
+        public void Write(byte[] data, int offset, int count, int timeoutMs)
+        {
+            _sp.WriteTimeout = timeoutMs;
+            int sent = 0;
+            while (sent < count)
+            {
+                int slice = Math.Min(65536, count - sent);
+                _sp.Write(data, offset + sent, slice);
+                sent += slice;
+            }
+        }
+
+        public void ReadExact(byte[] buffer, int offset, int count, int timeoutMs)
+        {
+            _sp.ReadTimeout = timeoutMs;
+            int readTotal = 0;
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (readTotal < count)
+            {
+                try
+                {
+                    int n = _sp.Read(buffer, offset + readTotal, count - readTotal);
+                    if (n <= 0) throw new EndOfStreamException("COM port dong bat ngo khi doc Odin response.");
+                    readTotal += n;
+                }
+                catch (TimeoutException)
+                {
+                    if (DateTime.UtcNow >= deadline)
+                    {
+                        throw new TimeoutException(string.Format("Het thoi gian cho phan hoi Odin ({0}/{1} bytes).", readTotal, count));
+                    }
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_sp != null)
+            {
+                try { if (_sp.IsOpen) _sp.Close(); } catch { }
+                try { _sp.Dispose(); } catch { }
+                _sp = null;
+            }
+        }
+    }
+
+    public class OdinLokeClient
+    {
+        private readonly IOdinTransport _tp;
+        private readonly Action<string> _log;
+        public short ProtocolVersion { get; private set; }
+        public int FlashPacketSize { get; private set; }
+        public int FlashSequenceMaxParts { get; private set; }
+        public int FlashTimeoutMs { get; private set; }
+
+        public OdinLokeClient(IOdinTransport transport, Action<string> logger)
+        {
+            if (transport == null) throw new ArgumentNullException("transport");
+            _tp = transport;
+            _log = logger;
+            FlashPacketSize = 131072;
+            FlashSequenceMaxParts = 240;
+            FlashTimeoutMs = 30000;
+        }
+
+        private void Log(string msg)
+        {
+            if (_log != null) _log(msg);
+        }
+
+        private static void WriteInt32LE(byte[] buf, int off, int val)
+        {
+            buf[off + 0] = (byte)(val & 0xFF);
+            buf[off + 1] = (byte)((val >> 8) & 0xFF);
+            buf[off + 2] = (byte)((val >> 16) & 0xFF);
+            buf[off + 3] = (byte)((val >> 24) & 0xFF);
+        }
+
+        private static void WriteInt64LE(byte[] buf, int off, long val)
+        {
+            WriteInt32LE(buf, off, (int)(val & 0xFFFFFFFFL));
+            WriteInt32LE(buf, off + 4, (int)((val >> 32) & 0xFFFFFFFFL));
+        }
+
+        private static int ReadInt32LE(byte[] buf, int off)
+        {
+            return buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24);
+        }
+
+        private byte[] SendCmdExpect(byte[] pkt1024, int expectedType, string stageName, int timeoutMs)
+        {
+            _tp.Write(pkt1024, 0, pkt1024.Length, timeoutMs);
+            byte[] resp = new byte[8];
+            _tp.ReadExact(resp, 0, 8, timeoutMs);
+            int code = ReadInt32LE(resp, 0);
+            int val = ReadInt32LE(resp, 4);
+            if (code == -1 || val < 0)
+            {
+                throw new InvalidOperationException(string.Format("Bootloader Samsung tu choi o buoc {0} (code=0x{1:X}, status={2}). Kiem tra Binary Bit / cap USB!", stageName, code, val));
+            }
+            if (code != expectedType)
+            {
+                throw new InvalidDataException(string.Format("Phan hoi Odin khong khop o {0}: mong doi 0x{1:X2} nhung nhan 0x{2:X2}.", stageName, expectedType, code));
+            }
+            return resp;
+        }
+
+        public void Handshake()
+        {
+            byte[] hello = Encoding.ASCII.GetBytes("ODIN");
+            _tp.Write(hello, 0, 4, 8000);
+            byte[] ack = new byte[4];
+            _tp.ReadExact(ack, 0, 4, 8000);
+            string s = Encoding.ASCII.GetString(ack);
+            if (s != "LOKE")
+            {
+                throw new InvalidDataException("Bat tay Odin that bai: nhan '" + s + "' thay vi 'LOKE'.");
+            }
+            Log("Odin/Loke: Handshake ODIN -> LOKE OK.");
+        }
+
+        public void BeginSession()
+        {
+            byte[] pkt = new byte[1024];
+            WriteInt32LE(pkt, 0, 0x64);
+            WriteInt32LE(pkt, 4, 0x00);
+            WriteInt32LE(pkt, 8, int.MaxValue);
+            byte[] resp = SendCmdExpect(pkt, 0x64, "BeginSession", 10000);
+            ProtocolVersion = (short)(resp[6] | (resp[7] << 8));
+            if (ProtocolVersion >= 2)
+            {
+                FlashTimeoutMs = 120000;
+                FlashPacketSize = 1048576;
+                FlashSequenceMaxParts = 30;
+                byte[] fps = new byte[1024];
+                WriteInt32LE(fps, 0, 0x64);
+                WriteInt32LE(fps, 4, 0x05);
+                WriteInt32LE(fps, 8, FlashPacketSize);
+                byte[] r2 = SendCmdExpect(fps, 0x64, "FilePartSize", 10000);
+                int ackVal = ReadInt32LE(r2, 4);
+                if (ackVal != 0) throw new InvalidOperationException("Thiet lap FilePartSize that bai: status=" + ackVal);
+            }
+            else
+            {
+                FlashTimeoutMs = 30000;
+                FlashPacketSize = 131072;
+                FlashSequenceMaxParts = 240;
+            }
+            Log(string.Format("Odin/Loke: Phien ban giao thuc v{0}, goi {1} KB.", ProtocolVersion, FlashPacketSize / 1024));
+        }
+
+        public void SetTotalBytes(long totalBytes)
+        {
+            byte[] pkt = new byte[1024];
+            WriteInt32LE(pkt, 0, 0x64);
+            WriteInt32LE(pkt, 4, 0x02);
+            WriteInt64LE(pkt, 8, totalBytes);
+            SendCmdExpect(pkt, 0x64, "SetTotalBytes", 10000);
+        }
+
+        public PitData DumpPit()
+        {
+            byte[] reqStart = new byte[1024];
+            WriteInt32LE(reqStart, 0, 0x65);
+            WriteInt32LE(reqStart, 4, 0x01);
+            byte[] rStart = SendCmdExpect(reqStart, 0x65, "DumpPitStart", 10000);
+            int pitSize = ReadInt32LE(rStart, 4);
+            if (pitSize <= 28 || pitSize > 16 * 1024 * 1024)
+            {
+                throw new InvalidDataException("Kich thuoc PIT khong hop le: " + pitSize);
+            }
+
+            byte[] pitBuf = new byte[pitSize];
+            int blocks = (pitSize + 499) / 500;
+            byte[] reqPart = new byte[1024];
+            for (int i = 0; i < blocks; i++)
+            {
+                Array.Clear(reqPart, 0, reqPart.Length);
+                WriteInt32LE(reqPart, 0, 0x65);
+                WriteInt32LE(reqPart, 4, 0x02);
+                WriteInt32LE(reqPart, 8, i);
+                _tp.Write(reqPart, 0, 1024, 10000);
+                int chunk = Math.Min(500, pitSize - i * 500);
+                _tp.ReadExact(pitBuf, i * 500, chunk, 10000);
+            }
+
+            byte[] reqEnd = new byte[1024];
+            WriteInt32LE(reqEnd, 0, 0x65);
+            WriteInt32LE(reqEnd, 4, 0x03);
+            SendCmdExpect(reqEnd, 0x65, "DumpPitEnd", 10000);
+
+            PitData pit = PitParser.Parse(pitBuf);
+            Log("Odin/Loke: Da doc PIT thanh cong (" + pit.EntryCount + " phan vung).");
+            return pit;
+        }
+
+        private static void ReadPartBuffer(Stream s, byte[] buf, int count)
+        {
+            Array.Clear(buf, 0, count);
+            int off = 0;
+            while (off < count)
+            {
+                int n = s.Read(buf, off, count - off);
+                if (n <= 0) break;
+                off += n;
+            }
+        }
+
+        public bool FlashPartition(Stream dataStream, long fileLength, PitEntry pit, Func<bool> isAborted, Action<long, long> onProgress)
+        {
+            if (dataStream == null) throw new ArgumentNullException("dataStream");
+            if (pit == null) throw new ArgumentNullException("pit");
+            if (fileLength < 0) throw new ArgumentOutOfRangeException("fileLength");
+
+            byte[] reqFlash = new byte[1024];
+            WriteInt32LE(reqFlash, 0, 0x66);
+            WriteInt32LE(reqFlash, 4, 0x00);
+            SendCmdExpect(reqFlash, 0x66, "RequestFlash(" + pit.PartitionName + ")", 15000);
+
+            long seqMax = (long)FlashPacketSize * (long)FlashSequenceMaxParts;
+            int sequences = fileLength == 0 ? 1 : (int)((fileLength + seqMax - 1L) / seqMax);
+            long remaining = fileLength;
+            long sentTotal = 0;
+            byte[] partBuf = new byte[FlashPacketSize];
+            byte[] ctrl = new byte[1024];
+
+            for (int seqIdx = 0; seqIdx < sequences; seqIdx++)
+            {
+                if (isAborted != null && isAborted()) return false;
+                bool isLast = (seqIdx == sequences - 1);
+                int realSeqBytes = (int)Math.Min(seqMax, remaining);
+                int parts = realSeqBytes == 0 ? 1 : ((realSeqBytes + FlashPacketSize - 1) / FlashPacketSize);
+                int alignedSeqBytes = parts * FlashPacketSize;
+
+                Array.Clear(ctrl, 0, ctrl.Length);
+                WriteInt32LE(ctrl, 0, 0x66);
+                WriteInt32LE(ctrl, 4, 0x02);
+                WriteInt32LE(ctrl, 8, alignedSeqBytes);
+                SendCmdExpect(ctrl, 0x66, "BeginSequence(" + pit.PartitionName + ")", 15000);
+
+                for (int j = 0; j < parts; j++)
+                {
+                    if (isAborted != null && isAborted()) return false;
+                    ReadPartBuffer(dataStream, partBuf, FlashPacketSize);
+                    _tp.Write(partBuf, 0, FlashPacketSize, FlashTimeoutMs);
+
+                    byte[] partResp = new byte[8];
+                    _tp.ReadExact(partResp, 0, 8, FlashTimeoutMs);
+                    int rCode = ReadInt32LE(partResp, 0);
+                    int rIdx = ReadInt32LE(partResp, 4);
+                    if (rCode != 0 || rIdx != j)
+                    {
+                        throw new InvalidOperationException(string.Format("Loi ghi block {0} tren {1} (code=0x{2:X}, rxIdx={3}).", j, pit.PartitionName, rCode, rIdx));
+                    }
+
+                    long adv = Math.Min((long)FlashPacketSize, fileLength - sentTotal);
+                    if (adv > 0) sentTotal += adv;
+                    if (onProgress != null) onProgress(sentTotal, fileLength);
+                }
+
+                Array.Clear(ctrl, 0, ctrl.Length);
+                WriteInt32LE(ctrl, 0, 0x66);
+                WriteInt32LE(ctrl, 4, 0x03);
+                if (pit.BinaryType == 1)
+                {
+                    WriteInt32LE(ctrl, 8, 0x01);
+                    WriteInt32LE(ctrl, 12, realSeqBytes);
+                    WriteInt32LE(ctrl, 16, pit.BinaryType);
+                    WriteInt32LE(ctrl, 20, pit.DeviceType);
+                    WriteInt32LE(ctrl, 24, isLast ? 1 : 0);
+                }
+                else
+                {
+                    WriteInt32LE(ctrl, 8, 0x00);
+                    WriteInt32LE(ctrl, 12, realSeqBytes);
+                    WriteInt32LE(ctrl, 16, pit.BinaryType);
+                    WriteInt32LE(ctrl, 20, pit.DeviceType);
+                    WriteInt32LE(ctrl, 24, pit.PartitionId);
+                    WriteInt32LE(ctrl, 28, isLast ? 1 : 0);
+                    WriteInt32LE(ctrl, 32, 0);
+                    WriteInt32LE(ctrl, 36, 0);
+                }
+                SendCmdExpect(ctrl, 0x66, "EndSequence(" + pit.PartitionName + ")", FlashTimeoutMs);
+                remaining -= realSeqBytes;
+            }
+            return true;
+        }
+
+        public void EndSession(bool reboot)
+        {
+            byte[] endPkt = new byte[1024];
+            WriteInt32LE(endPkt, 0, 0x67);
+            WriteInt32LE(endPkt, 4, 0x00);
+            SendCmdExpect(endPkt, 0x67, "EndSession", 10000);
+
+            if (reboot)
+            {
+                byte[] rebPkt = new byte[1024];
+                WriteInt32LE(rebPkt, 0, 0x67);
+                WriteInt32LE(rebPkt, 4, 0x01);
+                SendCmdExpect(rebPkt, 0x67, "RebootDevice", 10000);
+                Log("Odin/Loke: Da gui lenh khoi dong lai may.");
+            }
+        }
+    }
+
+    public class NativeFlashWorkItem
+    {
+        public string SlotName;
+        public int PartIdx;
+        public string TarPath;
+        public TarEntryInfo Entry;
+        public PitEntry Pit;
+        public long UncompressedSize;
+    }
+
     public class FlashJobState
     {
         public bool running = false;
@@ -262,12 +1266,12 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v1.5.1 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.0.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
             LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
-            LogLine("     Cong cu Odin4    : " + (string.IsNullOrEmpty(tp.odin4Path) ? "Chua co (chep odin4.exe vao thu muc tools\\)" : tp.odin4Path));
+            LogLine("     Loi nap Samsung  : Tich hop san (Odin/Loke Native)");
 
             while (!_stopping)
             {
@@ -323,16 +1327,16 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v1.5.1 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.0.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.5.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
                 try { Process.Start("https://dangquoctai92-cloud.github.io/tt-mobile/"); } catch { }
             });
-            menu.MenuItems.Add("M\u1edf th\u01b0 m\u1ee5c tools\\ (Odin4 / ADB)", delegate {
+            menu.MenuItems.Add("M\u1edf th\u01b0 m\u1ee5c tools\\ (ADB / Fastboot)", delegate {
                 try { Process.Start("explorer.exe", "\"" + _toolsDir + "\""); } catch { }
             });
             menu.MenuItems.Add("Xem nh\u1eadt k\u00fd (bridge.log)", delegate {
@@ -802,15 +1806,17 @@ namespace TTMobileBridge
             Dictionary<string, object> tools = new Dictionary<string, object>();
             tools["adb"] = !string.IsNullOrEmpty(tp.adbPath);
             tools["fastboot"] = !string.IsNullOrEmpty(tp.fastbootPath);
-            tools["odin"] = !string.IsNullOrEmpty(tp.odin4Path) || !string.IsNullOrEmpty(tp.odin3Path);
+            tools["odin"] = true;
+            tools["odinBuiltin"] = true;
+            tools["odinEngine"] = "Odin/Loke v3/v4 (Native C#)";
             tools["adbPath"] = tp.adbPath;
-            tools["odinPath"] = !string.IsNullOrEmpty(tp.odin4Path) ? tp.odin4Path : tp.odin3Path;
+            tools["odinPath"] = "Tich hop san (Odin/Loke Native)";
             tools["setupStatus"] = _setupStatus;
 
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.5.1";
+            res["version"] = "2.0.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -1132,6 +2138,16 @@ namespace TTMobileBridge
         {
             Dictionary<string, string> empty = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrEmpty(comPort)) return empty;
+
+            lock (_flashLock)
+            {
+                if (_flash.running)
+                {
+                    return _lastDvifMap != null
+                        ? new Dictionary<string, string>(_lastDvifMap, StringComparer.OrdinalIgnoreCase)
+                        : empty;
+                }
+            }
 
             lock (_comLock)
             {
@@ -1948,70 +2964,159 @@ namespace TTMobileBridge
 
                 AddFlashLog("Da chuan bi xong phan vung: BL=" + SafeName(blFile) + " | AP=" + SafeName(apFile) + " | CP=" + SafeName(cpFile) + " | CSC=" + SafeName(cscFile));
 
-                // Stage 3: Execute odin4.exe
-                ToolPaths toolsNow = LocateTools();
-                if (string.IsNullOrEmpty(toolsNow.odin4Path))
+                // Stage 3: Native Odin/Loke C# Engine (no external odin4.exe required)
+                string dlCom = "";
+                string mdCom = "";
+                FindSamsungComPorts(out dlCom, out mdCom);
+                if (string.IsNullOrEmpty(dlCom))
                 {
-                    if (!string.IsNullOrEmpty(toolsNow.odin3Path))
-                    {
-                        try { Process.Start("explorer.exe", "\"" + targetWork + "\""); } catch { }
-                        try { Process.Start(toolsNow.odin3Path); } catch { }
-                        FailFlash("Da giai nen day du BL/AP/CP/CSC va mo Odin3 + thu muc ROM. Chep odin4.exe vao thu muc tools\\ neu muon nap khong can cua so Odin3.");
-                        return;
-                    }
-                    FailFlash("Chua tim thay odin4.exe trong thu muc tools\\ cua Bridge PC! Hay chep odin4.exe vao: " + _toolsDir + " (Cac file ROM da duoc giai nen san tai: " + targetWork + ").");
+                    FailFlash("Khong tim thay cong COM Download Mode cua Samsung. Kiem tra lai cap USB / Driver Samsung!");
                     return;
                 }
 
-                StringBuilder odinArgs = new StringBuilder();
-                if (!string.IsNullOrEmpty(blFile)) odinArgs.AppendFormat(" -b \"{0}\"", blFile);
-                if (!string.IsNullOrEmpty(apFile)) odinArgs.AppendFormat(" -a \"{0}\"", apFile);
-                if (!string.IsNullOrEmpty(cpFile)) odinArgs.AppendFormat(" -c \"{0}\"", cpFile);
-                if (!string.IsNullOrEmpty(cscFile)) odinArgs.AppendFormat(" -s \"{0}\"", cscFile);
+                AddFlashLog("Buoc 3/5: Ket noi loi nap Odin/Loke tich hop san qua " + dlCom + "...");
+                SetFlashProgress(3, 0, 32, "—", "Dang bat tay Odin/Loke & doc bang phan vung PIT (" + dlCom + ")...");
 
-                AddFlashLog("Chay Odin4: " + Path.GetFileName(toolsNow.odin4Path) + odinArgs.ToString());
-                SetFlashProgress(3, 2, 48, "75 MB/s", "Dang nap Firmware qua Odin4 (Khong rut cap USB!)...");
-
-                ProcessStartInfo oPsi = new ProcessStartInfo();
-                oPsi.FileName = toolsNow.odin4Path;
-                oPsi.Arguments = odinArgs.ToString().Trim();
-                oPsi.UseShellExecute = false;
-                oPsi.RedirectStandardOutput = true;
-                oPsi.RedirectStandardError = true;
-                oPsi.CreateNoWindow = true;
-
-                using (Process op = Process.Start(oPsi))
+                lock (_comLock)
                 {
-                    lock (_flashLock) { _flash.activeProc = op; }
-                    op.OutputDataReceived += delegate(object s, DataReceivedEventArgs ev)
+                    using (SerialOdinTransport transport = new SerialOdinTransport(dlCom))
                     {
-                        if (!string.IsNullOrEmpty(ev.Data)) AddFlashLog("odin4> " + ev.Data);
-                    };
-                    op.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ev)
-                    {
-                        if (!string.IsNullOrEmpty(ev.Data)) AddFlashLog("odin4! " + ev.Data);
-                    };
-                    op.BeginOutputReadLine();
-                    op.BeginErrorReadLine();
+                        OdinLokeClient client = new OdinLokeClient(transport, delegate(string msg) { AddFlashLog(msg); });
+                        client.Handshake();
+                        client.BeginSession();
+                        PitData pitData = client.DumpPit();
 
-                    int fakeTick = 48;
-                    while (!op.WaitForExit(900))
-                    {
-                        if (_flash.aborted)
+                        List<NativeFlashWorkItem> flashQueue = new List<NativeFlashWorkItem>();
+                        string[] slotNames = new[] { "BL", "AP", "CP", "CSC" };
+                        string[] slotTars = new[] { blFile, apFile, cpFile, cscFile };
+                        int[] slotPartIdx = new[] { 1, 2, 3, 4 };
+
+                        for (int si = 0; si < slotTars.Length; si++)
                         {
-                            try { op.Kill(); } catch { }
-                            MarkAborted();
+                            string tPath = slotTars[si];
+                            if (string.IsNullOrEmpty(tPath) || !File.Exists(tPath)) continue;
+                            using (FileStream fs = new FileStream(tPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            {
+                                List<TarEntryInfo> entries = TarArchiveScanner.Scan(fs, tPath);
+                                for (int ei = 0; ei < entries.Count; ei++)
+                                {
+                                    TarEntryInfo ent = entries[ei];
+                                    if (dataMode != "wipe" &&
+                                        ent.CleanName.Equals("userdata.img", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        AddFlashLog("An toan du lieu (HOME_CSC): bo qua userdata.img.");
+                                        continue;
+                                    }
+
+                                    PitEntry matchedPit = null;
+                                    for (int pi = 0; pi < pitData.Entries.Count; pi++)
+                                    {
+                                        PitEntry pe = pitData.Entries[pi];
+                                        if (!string.IsNullOrEmpty(pe.FlashFilename) &&
+                                            pe.FlashFilename.Equals(ent.CleanName, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            matchedPit = pe;
+                                            break;
+                                        }
+                                    }
+                                    if (matchedPit == null) continue;
+                                    if (dataMode != "wipe" &&
+                                        matchedPit.PartitionName.Equals("USERDATA", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        AddFlashLog("An toan du lieu (HOME_CSC): bo qua phan vung USERDATA.");
+                                        continue;
+                                    }
+
+                                    long realLen = ent.RawSize;
+                                    if (ent.IsLz4)
+                                    {
+                                        using (SubStream sub = new SubStream(fs, ent.DataOffset, ent.RawSize))
+                                        {
+                                            realLen = Lz4FrameStream.GetUncompressedLength(sub);
+                                        }
+                                    }
+
+                                    NativeFlashWorkItem wi = new NativeFlashWorkItem();
+                                    wi.SlotName = slotNames[si];
+                                    wi.PartIdx = slotPartIdx[si];
+                                    wi.TarPath = tPath;
+                                    wi.Entry = ent;
+                                    wi.Pit = matchedPit;
+                                    wi.UncompressedSize = realLen;
+                                    flashQueue.Add(wi);
+                                }
+                            }
+                        }
+
+                        if (flashQueue.Count == 0)
+                        {
+                            try { client.EndSession(false); } catch { }
+                            FailFlash("Khong khop duoc phan vung nao giua file ROM va bang PIT cua may!");
                             return;
                         }
-                        if (fakeTick < 94) fakeTick += 2;
-                        int pIdx = fakeTick < 65 ? 2 : (fakeTick < 82 ? 3 : 4);
-                        SetFlashProgress(3, pIdx, fakeTick, "78 MB/s", "Dang nap phan vung Firmware Samsung qua USB...");
-                    }
-                    lock (_flashLock) { _flash.activeProc = null; }
-                    if (op.ExitCode != 0)
-                    {
-                        FailFlash("Odin4 ket thuc voi ma loi " + op.ExitCode + ". Kiem tra lai cap USB / Binary Bit.");
-                        return;
+
+                        long grandTotal = 0;
+                        for (int qi = 0; qi < flashQueue.Count; qi++) grandTotal += flashQueue[qi].UncompressedSize;
+                        AddFlashLog(string.Format("San sang nap {0} phan vung (tong {1:0.##} GB).", flashQueue.Count, (double)grandTotal / (1024.0 * 1024.0 * 1024.0)));
+                        client.SetTotalBytes(grandTotal);
+
+                        long grandSentBase = 0;
+                        Stopwatch sw = Stopwatch.StartNew();
+                        DateTime lastUiUpdate = DateTime.MinValue;
+
+                        for (int qi = 0; qi < flashQueue.Count; qi++)
+                        {
+                            if (_flash.aborted)
+                            {
+                                try { client.EndSession(false); } catch { }
+                                MarkAborted();
+                                return;
+                            }
+
+                            NativeFlashWorkItem item = flashQueue[qi];
+                            AddFlashLog(string.Format("[{0}] Dang nap {1} -> {2} ({3:0.#} MB)...", item.SlotName, item.Entry.CleanName, item.Pit.PartitionName, (double)item.UncompressedSize / (1024.0 * 1024.0)));
+
+                            using (FileStream fs = new FileStream(item.TarPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            using (SubStream sub = new SubStream(fs, item.Entry.DataOffset, item.Entry.RawSize))
+                            {
+                                Stream payload = item.Entry.IsLz4 ? (Stream)new Lz4FrameStream(sub) : (Stream)sub;
+                                try
+                                {
+                                    bool okPart = client.FlashPartition(
+                                        payload,
+                                        item.UncompressedSize,
+                                        item.Pit,
+                                        delegate { return _flash.aborted; },
+                                        delegate(long sentPart, long totalPart)
+                                        {
+                                            DateTime now = DateTime.UtcNow;
+                                            if ((now - lastUiUpdate).TotalMilliseconds < 150 && sentPart < totalPart) return;
+                                            lastUiUpdate = now;
+                                            long curTotal = grandSentBase + sentPart;
+                                            int pct = grandTotal > 0 ? (35 + (int)((61.0 * curTotal) / (double)grandTotal)) : 60;
+                                            if (pct > 96) pct = 96;
+                                            double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
+                                            double mbps = ((double)curTotal / (1024.0 * 1024.0)) / sec;
+                                            SetFlashProgress(3, item.PartIdx, pct, string.Format("{0:0.#} MB/s", mbps), "Dang nap [" + item.SlotName + "] " + item.Pit.PartitionName + " (" + item.Entry.CleanName + ")...");
+                                        }
+                                    );
+                                    if (!okPart || _flash.aborted)
+                                    {
+                                        try { client.EndSession(false); } catch { }
+                                        MarkAborted();
+                                        return;
+                                    }
+                                }
+                                finally
+                                {
+                                    if (item.Entry.IsLz4) { try { payload.Dispose(); } catch { } }
+                                }
+                            }
+                            grandSentBase += item.UncompressedSize;
+                        }
+
+                        SetFlashProgress(3, 5, 97, "0 MB/s", "Dang hoan tat phien & khoi dong lai may...");
+                        client.EndSession(true);
                     }
                 }
 
