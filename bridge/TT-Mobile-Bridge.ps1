@@ -1071,6 +1071,7 @@ namespace TTMobileBridge
         private readonly int _port;
         private readonly string _baseDir;
         private readonly string _toolsDir;
+        private readonly string _sharedToolsDir;
         private readonly string _fwDir;
         private readonly string _workDir;
         private readonly string _downloadsDir;
@@ -1095,6 +1096,9 @@ namespace TTMobileBridge
             _port = port;
             _baseDir = baseDir;
             _toolsDir = Path.Combine(baseDir, "tools");
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            _sharedToolsDir = string.IsNullOrEmpty(localApp) ? _toolsDir : Path.Combine(localApp, @"TT-Mobile-Bridge\tools");
+            try { if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir); } catch { }
             _fwDir = Path.Combine(baseDir, "Firmware");
             _workDir = Path.Combine(baseDir, "work");
             _logPath = Path.Combine(baseDir, "bridge.log");
@@ -1319,10 +1323,11 @@ namespace TTMobileBridge
         {
             TryStopPreviousInstance();
             StartListenerWithRecovery();
+            MigrateExistingPlatformTools();
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.0.1 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.0.2 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -1383,17 +1388,17 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.0.1 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.0.2 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.2 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
                 try { Process.Start("https://dangquoctai92-cloud.github.io/tt-mobile/"); } catch { }
             });
             menu.MenuItems.Add("M\u1edf th\u01b0 m\u1ee5c tools\\ (ADB / Fastboot)", delegate {
-                try { Process.Start("explorer.exe", "\"" + _toolsDir + "\""); } catch { }
+                try { Process.Start("explorer.exe", "\"" + (Directory.Exists(_sharedToolsDir) ? _sharedToolsDir : _toolsDir) + "\""); } catch { }
             });
             menu.MenuItems.Add("Xem nh\u1eadt k\u00fd (bridge.log)", delegate {
                 try
@@ -1453,9 +1458,17 @@ namespace TTMobileBridge
         private string FindBinary(string fileName)
         {
             List<string> candidates = new List<string>();
-            candidates.Add(Path.Combine(_toolsDir, fileName));
+            candidates.Add(Path.Combine(Path.Combine(_sharedToolsDir, "platform-tools"), fileName));
+            candidates.Add(Path.Combine(_sharedToolsDir, fileName));
             candidates.Add(Path.Combine(Path.Combine(_toolsDir, "platform-tools"), fileName));
+            candidates.Add(Path.Combine(_toolsDir, fileName));
             candidates.Add(Path.Combine(_baseDir, fileName));
+
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(localApp))
+            {
+                candidates.Add(Path.Combine(localApp, @"Android\Sdk\platform-tools\" + fileName));
+            }
             candidates.Add(Path.Combine(@"C:\platform-tools", fileName));
             candidates.Add(Path.Combine(@"C:\adb", fileName));
 
@@ -1470,6 +1483,46 @@ namespace TTMobileBridge
                 }
             }
 
+            List<string> searchRoots = new List<string>();
+            try
+            {
+                string p1 = Path.GetDirectoryName(_baseDir);
+                if (!string.IsNullOrEmpty(p1))
+                {
+                    searchRoots.Add(p1);
+                    string p2 = Path.GetDirectoryName(p1);
+                    if (!string.IsNullOrEmpty(p2)) searchRoots.Add(p2);
+                }
+            }
+            catch { }
+            if (!string.IsNullOrEmpty(_downloadsDir)) searchRoots.Add(_downloadsDir);
+            string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(prof))
+            {
+                searchRoots.Add(Path.Combine(prof, "Desktop"));
+                searchRoots.Add(Path.Combine(prof, @"OneDrive\Desktop"));
+            }
+
+            HashSet<string> seenRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int ri = 0; ri < searchRoots.Count; ri++)
+            {
+                string r = searchRoots[ri];
+                if (string.IsNullOrEmpty(r) || !seenRoots.Add(r) || !Directory.Exists(r)) continue;
+                try
+                {
+                    string[] subDirs = Directory.GetDirectories(r, "TT-Mobile-Bridge*");
+                    for (int si = 0; si < subDirs.Length; si++)
+                    {
+                        string sd = subDirs[si];
+                        candidates.Add(Path.Combine(sd, @"tools\platform-tools\" + fileName));
+                        candidates.Add(Path.Combine(sd, @"TT-Mobile-Bridge\tools\platform-tools\" + fileName));
+                        candidates.Add(Path.Combine(sd, @"tools\" + fileName));
+                        candidates.Add(Path.Combine(sd, @"TT-Mobile-Bridge\tools\" + fileName));
+                    }
+                }
+                catch { }
+            }
+
             for (int i = 0; i < candidates.Count; i++)
             {
                 try
@@ -1479,6 +1532,42 @@ namespace TTMobileBridge
                 catch { }
             }
             return "";
+        }
+
+        private void MigrateExistingPlatformTools()
+        {
+            try
+            {
+                string destDir = Path.Combine(_sharedToolsDir, "platform-tools");
+                string destAdb = Path.Combine(destDir, "adb.exe");
+                if (File.Exists(destAdb)) return;
+
+                string foundAdb = FindBinary("adb.exe");
+                if (string.IsNullOrEmpty(foundAdb) || !File.Exists(foundAdb)) return;
+                string srcDir = Path.GetDirectoryName(foundAdb);
+                if (string.IsNullOrEmpty(srcDir) || srcDir.Equals(destDir, StringComparison.OrdinalIgnoreCase)) return;
+
+                Directory.CreateDirectory(destDir);
+                string[] allFiles = Directory.GetFiles(srcDir);
+                for (int i = 0; i < allFiles.Length; i++)
+                {
+                    string fn = Path.GetFileName(allFiles[i]);
+                    if (fn.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                        fn.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            File.Copy(allFiles[i], Path.Combine(destDir, fn), true);
+                        }
+                        catch { }
+                    }
+                }
+                if (File.Exists(destAdb))
+                {
+                    LogLine("[OK] Da luu co dinh ADB/Fastboot vao thu muc dung chung: " + destDir);
+                }
+            }
+            catch { }
         }
 
         private ToolPaths LocateTools()
@@ -1748,10 +1837,11 @@ namespace TTMobileBridge
             }
             if (path == "/api/tools/open-folder" && method == "POST")
             {
-                try { Process.Start("explorer.exe", "\"" + _toolsDir + "\""); } catch { }
+                string targetDir = Directory.Exists(_sharedToolsDir) ? _sharedToolsDir : _toolsDir;
+                try { Process.Start("explorer.exe", "\"" + targetDir + "\""); } catch { }
                 Dictionary<string, object> of = new Dictionary<string, object>();
                 of["ok"] = true;
-                of["path"] = _toolsDir;
+                of["path"] = targetDir;
                 return of;
             }
             if (path == "/api/shutdown" && method == "POST")
@@ -1881,13 +1971,14 @@ namespace TTMobileBridge
             tools["odinBuiltin"] = true;
             tools["odinEngine"] = "Odin/Loke v3/v4 (Native C#)";
             tools["adbPath"] = tp.adbPath;
+            tools["sharedToolsDir"] = _sharedToolsDir;
             tools["odinPath"] = "Tich hop san (Odin/Loke Native)";
             tools["setupStatus"] = _setupStatus;
 
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.0.1";
+            res["version"] = "2.0.2";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3311,22 +3402,23 @@ namespace TTMobileBridge
             {
                 try
                 {
-                    string zipPath = Path.Combine(_toolsDir, "platform-tools-latest-windows.zip");
+                    if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir);
+                    string zipPath = Path.Combine(_sharedToolsDir, "platform-tools-latest-windows.zip");
                     using (WebClient wc = new WebClient())
                     {
                         wc.DownloadFile("https://dl.google.com/android/repository/platform-tools-latest-windows.zip", zipPath);
                     }
-                    string ptDir = Path.Combine(_toolsDir, "platform-tools");
+                    string ptDir = Path.Combine(_sharedToolsDir, "platform-tools");
                     if (Directory.Exists(ptDir)) { try { Directory.Delete(ptDir, true); } catch { } }
-                    ZipFile.ExtractToDirectory(zipPath, _toolsDir);
+                    ZipFile.ExtractToDirectory(zipPath, _sharedToolsDir);
                     try { File.Delete(zipPath); } catch { }
                     lock (_setupLock) { _setupStatus = "ready"; }
-                    Console.WriteLine("[OK] Da cai dat xong Google Platform-Tools (ADB & Fastboot) vao: " + _toolsDir);
+                    LogLine("[OK] Da cai dat co dinh Google Platform-Tools (ADB & Fastboot) vao: " + _sharedToolsDir);
                 }
                 catch (Exception ex)
                 {
                     lock (_setupLock) { _setupStatus = "error:" + ex.Message; }
-                    Console.WriteLine("[ERR] Setup ADB failed: " + ex.Message);
+                    LogLine("[ERR] Setup ADB failed: " + ex.Message);
                 }
                 finally
                 {
