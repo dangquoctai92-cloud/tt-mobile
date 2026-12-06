@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1100"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1120"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1100';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1120';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -7656,10 +7656,10 @@ function ttIsMobileSheetDialog(el) {
   try { return el && el.classList.contains('modal-overlay') && el.id !== 'choice-modal' && window.innerWidth <= 640; } catch (_) { return false; }
 }
 function ttDialogCloseDuration(el) {
-  if (!el || ttIsReducedMotion() || window.innerWidth <= 768) return 0;
-  if (el.id === 'choice-modal') return 100;
-  if (ttIsMobileSheetDialog(el)) return 165;
-  return 145;
+  if (!el || ttIsReducedMotion()) return 0;
+  if (el.id === 'choice-modal') return 200;
+  if (ttIsMobileSheetDialog(el)) return 260;
+  return 240;
 }
 function ttSyncDialogScrollLock() {
   try {
@@ -7668,6 +7668,11 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal'].some(id => {
+      const x = document.getElementById(id);
+      return !!(x && x.classList.contains('open'));
+    });
+    document.body.classList.toggle('tt-modal-depth', externalOpen);
   } catch (_) {}
 }
 function ttClearDialogTimers(el, st) {
@@ -7691,9 +7696,22 @@ function ttOpenDialog(el, opts = {}) {
   const replay = el.classList.contains('closing') || el.classList.contains('open');
   el.classList.remove('closing', 'tt-closing-below');
   if (el.style.display === 'none') el.style.display = '';
-  if (replay && !ttIsReducedMotion() && window.innerWidth > 768) {
+  if (replay && !ttIsReducedMotion()) {
     el.classList.remove('open');
     void el.offsetWidth;
+  }
+  const panelEl = el.querySelector('.modal, .choice-modal-container, .mb-panel, .tt-panic-cam-card');
+  if (panelEl) {
+    const ptr = window.__ttLastPointer;
+    if (window.innerWidth > 640 && ptr && (Date.now() - ptr.t) < 600 && window.innerWidth > 0 && window.innerHeight > 0) {
+      const ox = Math.max(32, Math.min(68, (ptr.x / window.innerWidth) * 100));
+      const oy = Math.max(28, Math.min(72, (ptr.y / window.innerHeight) * 100));
+      panelEl.style.setProperty('--tt-ox', ox.toFixed(1) + '%');
+      panelEl.style.setProperty('--tt-oy', oy.toFixed(1) + '%');
+    } else {
+      panelEl.style.removeProperty('--tt-ox');
+      panelEl.style.removeProperty('--tt-oy');
+    }
   }
   el.classList.add('open');
   ttSyncDialogScrollLock();
@@ -15923,6 +15941,42 @@ if ('serviceWorker' in navigator) {
   from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.965); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
+@keyframes ttModalSpatialOpen {
+  from { opacity: 0; transform: perspective(1200px) translate3d(0, 32px, 0) scale(.91) rotateX(3deg); }
+  to   { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+}
+@keyframes ttModalSpatialClose {
+  from { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+  to   { opacity: 0; transform: perspective(1200px) translate3d(0, 26px, 0) scale(.91) rotateX(-2.5deg); }
+}
+@keyframes ttPopOpen {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(.88); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ttPopClose {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to   { opacity: 0; transform: translate3d(0, 18px, 0) scale(.90); }
+}
+@keyframes ttSheetOpen {
+  from { opacity: .94; transform: translate3d(0, 100%, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ttSheetClose {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to   { opacity: .92; transform: translate3d(0, 100%, 0); }
+}
+@keyframes ttFormCardIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ttImgZoomOpen {
+  from { opacity: 0; transform: scale(.88); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes ttImgZoomClose {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(.88); }
+}
 @keyframes ttChoiceCardPop {
   from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.95); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -15999,7 +16053,16 @@ if ('serviceWorker' in navigator) {
     bottom: -240px; left: 8%;
     background: radial-gradient(circle, rgba(167,139,250,.09) 0%, rgba(77,148,255,.035) 45%, transparent 72%);
   }
-  #app { position: relative; z-index: 1; }
+  #app {
+    position: relative;
+    z-index: 1;
+    transform-origin: 50% 45%;
+    transition: transform .30s var(--tt-expo), opacity .26s ease;
+  }
+  body.tt-modal-depth #app {
+    transform: scale(.982);
+    opacity: .68;
+  }
 }
 .page-title {
   background: linear-gradient(105deg, #ffffff 0%, #c8dcff 40%, #7dd3fc 70%, #ffffff 100%);
@@ -16318,13 +16381,97 @@ if ('serviceWorker' in navigator) {
   box-shadow: 0 0 0 3px rgba(56,189,248,.16) !important;
   transition: box-shadow .20s ease, border-color .20s ease !important;
 }
+.modal-overlay.open {
+  animation: ttOvIn 280ms var(--tt-expo) both !important;
+}
+.modal-overlay.closing {
+  animation: ttOvOut 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+.modal-overlay > .modal {
+  transform-origin: var(--tt-ox, 50%) var(--tt-oy, 54%);
+  will-change: transform, opacity;
+}
 .modal-overlay.open > .modal {
-  animation: ttModalLuxeIn 220ms var(--tt-fluid) both !important;
+  animation: ttModalSpatialOpen 320ms var(--tt-expo) both !important;
+}
+.modal-overlay.closing > .modal {
+  animation: ttModalSpatialClose 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+@media (min-width: 641px) {
+  #form-modal.open #form-main-grid > .section-card:nth-child(1) {
+    animation: ttFormCardIn 280ms var(--tt-expo) 45ms both;
+  }
+  #form-modal.open #form-main-grid > .section-card:nth-child(2) {
+    animation: ttFormCardIn 280ms var(--tt-expo) 80ms both;
+  }
+  #form-modal.open #form-main-grid > .section-card:nth-child(3) {
+    animation: ttFormCardIn 280ms var(--tt-expo) 115ms both;
+  }
+  #form-modal.open #form-repair-container > .section-card {
+    animation: ttFormCardIn 300ms var(--tt-expo) 135ms both;
+  }
+  #form-modal.open #form-sale-container .section-card {
+    animation: ttFormCardIn 280ms var(--tt-expo) 60ms both;
+  }
+  #form-modal.open .modal-footer {
+    animation: ttFormCardIn 260ms var(--tt-expo) 120ms both;
+  }
 }
 @media (max-width: 640px) {
-  .modal-overlay:not(#choice-modal).open > .modal {
-    animation: ttSheetIn 240ms var(--tt-expo) both !important;
+  .modal-overlay:not(#choice-modal).open {
+    animation: ttOvIn 260ms var(--tt-expo) both !important;
   }
+  .modal-overlay:not(#choice-modal).closing {
+    animation: ttOvOut 260ms cubic-bezier(.32, .72, 0, 1) both !important;
+  }
+  .modal-overlay:not(#choice-modal).open > .modal {
+    animation: ttSheetOpen 320ms var(--tt-expo) both !important;
+  }
+  .modal-overlay:not(#choice-modal).closing > .modal {
+    animation: ttSheetClose 260ms cubic-bezier(.32, .72, 0, 1) both !important;
+  }
+}
+#choice-modal.open {
+  animation: ttOvIn 240ms var(--tt-expo) both !important;
+}
+#choice-modal.closing {
+  animation: ttOvOut 200ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+#choice-modal > .choice-modal-container {
+  transform-origin: var(--tt-ox, 50%) var(--tt-oy, 54%);
+  will-change: transform, opacity;
+}
+#choice-modal.open .choice-modal-container {
+  animation: ttPopOpen 280ms var(--tt-expo) both !important;
+}
+#choice-modal.closing .choice-modal-container {
+  animation: ttPopClose 200ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+.img-viewer-overlay.open {
+  animation: ttOvIn 240ms var(--tt-expo) both !important;
+}
+.img-viewer-overlay.closing {
+  animation: ttOvOut 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+.img-viewer-overlay.open .img-viewer-canvas,
+.img-viewer-overlay.open .img-viewer-ui {
+  animation: ttImgZoomOpen 260ms var(--tt-expo) both !important;
+}
+.img-viewer-overlay.closing .img-viewer-canvas,
+.img-viewer-overlay.closing .img-viewer-ui {
+  animation: ttImgZoomClose 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+.mb-overlay.open {
+  animation: ttOvIn 260ms var(--tt-expo) both !important;
+}
+.mb-overlay.closing {
+  animation: ttOvOut 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+.mb-overlay.open .mb-panel {
+  animation: ttModalSpatialOpen 300ms var(--tt-expo) both !important;
+}
+.mb-overlay.closing .mb-panel {
+  animation: ttModalSpatialClose 240ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 #choice-modal.open .choice-card {
   animation: ttChoiceCardPop .28s var(--tt-fluid) both !important;
@@ -16374,12 +16521,12 @@ input:focus, select:focus, textarea:focus {
 }
 .tt-confirm-overlay.open {
   display: flex;
-  animation: ttOvIn 180ms var(--tt-expo) both;
+  animation: ttOvIn 220ms var(--tt-expo) both;
 }
 .tt-confirm-overlay.closing {
   display: flex;
   pointer-events: none;
-  animation: ttOvOut 140ms ease-in both;
+  animation: ttOvOut 200ms cubic-bezier(.4, 0, .2, 1) both;
 }
 .tt-confirm-card {
   width: 100%;
@@ -16401,10 +16548,10 @@ input:focus, select:focus, textarea:focus {
     linear-gradient(180deg, #171b27, #10131c);
 }
 .tt-confirm-overlay.open > .tt-confirm-card {
-  animation: ttModalLuxeIn 220ms var(--tt-fluid) both;
+  animation: ttPopOpen 260ms var(--tt-expo) both;
 }
 .tt-confirm-overlay.closing > .tt-confirm-card {
-  animation: ttModalOut 140ms ease-in both;
+  animation: ttPopClose 200ms cubic-bezier(.4, 0, .2, 1) both;
 }
 .tt-confirm-card::before {
   content: '';
@@ -16505,7 +16652,18 @@ input:focus, select:focus, textarea:focus {
   #choice-modal.open .choice-card, .sel-bar.show, .toast,
   .tt-confirm-overlay.open, .tt-confirm-overlay.closing,
   .tt-confirm-overlay.open > .tt-confirm-card, .tt-confirm-overlay.closing > .tt-confirm-card,
-  .tt-confirm-card::before {
+  .tt-confirm-card::before,
+  #app,
+  .modal-overlay.open, .modal-overlay.closing,
+  .modal-overlay.open > .modal, .modal-overlay.closing > .modal,
+  #form-modal.open .section-card, #form-modal.open .modal-footer,
+  #choice-modal.open, #choice-modal.closing,
+  #choice-modal.open .choice-modal-container, #choice-modal.closing .choice-modal-container,
+  .img-viewer-overlay.open, .img-viewer-overlay.closing,
+  .img-viewer-overlay.open .img-viewer-canvas, .img-viewer-overlay.closing .img-viewer-canvas,
+  .img-viewer-overlay.open .img-viewer-ui, .img-viewer-overlay.closing .img-viewer-ui,
+  .mb-overlay.open, .mb-overlay.closing,
+  .mb-overlay.open .mb-panel, .mb-overlay.closing .mb-panel {
     animation: none !important;
     transition: none !important;
   }
@@ -16517,6 +16675,13 @@ input:focus, select:focus, textarea:focus {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // Record click/tap origin for directional modal bloom
+  document.addEventListener('pointerdown', (e) => {
+    if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+      window.__ttLastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
+    }
+  }, { capture: true, passive: true });
 
   // Layout-space coordinate helper (immune to :hover / :active transforms & scroll offsets)
   function getLayoutBox(el, container) {
@@ -16955,8 +17120,12 @@ input:focus, select:focus, textarea:focus {
       confirmResolver = null;
       el.classList.remove('open');
       el.classList.add('closing');
+      if (typeof ttSyncDialogScrollLock === 'function') ttSyncDialogScrollLock();
       clearTimeout(confirmCloseTimer);
-      confirmCloseTimer = setTimeout(() => { el.classList.remove('closing'); }, 150);
+      confirmCloseTimer = setTimeout(() => {
+        el.classList.remove('closing');
+        if (typeof ttSyncDialogScrollLock === 'function') ttSyncDialogScrollLock();
+      }, 210);
       if (resolve) resolve(val);
     };
     el.querySelector('#tt-confirm-cancel').addEventListener('click', () => finish(false));
@@ -16994,6 +17163,7 @@ input:focus, select:focus, textarea:focus {
     el.classList.remove('closing');
     void el.offsetWidth;
     el.classList.add('open');
+    if (typeof ttSyncDialogScrollLock === 'function') ttSyncDialogScrollLock();
     setTimeout(() => { try { cancelBtn.focus({ preventScroll: true }); } catch (_) {} }, 20);
     return new Promise((resolve) => { confirmResolver = resolve; });
   };
