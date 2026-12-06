@@ -1,4 +1,4 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 2.0.0 - TICH HOP LOI NAP ODIN/LOKE)
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.1.0 - TAI TRUC TIEP FUS + NAP ODIN/LOKE)
 ================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
@@ -8,7 +8,7 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
-DONG BO WEB & UP ROM SAMSUNG 1 CHAM:
-- Quay lai trinh duyet Web T&T Mobile -> muc "Up ROM / Flash", nut trang thai se tu dong chuyen XANH LA ("Da ket noi Bridge PC").
-- Loi nap Samsung Odin/Loke (ho tro .zip, .tar.md5, .lz4 va file >4GB) da duoc tich hop san ben trong Bridge PC v2.0.0 — KHONG CAN tai hay chep them odin4.exe / Odin3 ben ngoai!
-- Neu may chua co Driver Samsung USB hoac ADB, bam truc tiep nut "Tai Driver" / "Cai ADB" ngay tren Web.
+TINH NANG TU DONG HOA HOAN TOAN:
+- Bam "Tai Firmware" -> chon noi luu tren PC -> Bridge PC v2.1.0 tu ket noi may chu Samsung FUS (cong nghe ma nguon mo MIT tu zacharee/SamloaderKotlin, tep auth_param.dat kem theo) de tai truc tiep & giai ma thanh file .zip chuan ngay tren may, KHONG CAN mo trang SamFW ngoai!
+- Loi nap Samsung Odin/Loke (ho tro .zip, .tar.md5, .lz4 va file >4GB) tich hop san ben trong — bam "Bat dau" la tu giai nen + tu nap qua cong COM Download Mode.
+- Google ADB/Fastboot duoc luu co dinh tai %LOCALAPPDATA%\TT-Mobile-Bridge\tools\ nen chi can cai 1 lan duy nhat.

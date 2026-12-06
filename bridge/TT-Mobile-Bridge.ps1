@@ -26,6 +26,7 @@ using System.Management;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -1066,6 +1067,207 @@ namespace TTMobileBridge
         public string workSubDir = "";
     }
 
+    public class DownloadJobState
+    {
+        public bool running = false;
+        public bool done = false;
+        public bool ok = false;
+        public bool aborted = false;
+        public string error = "";
+        public string stage = "San sang";
+        public int pct = 0;
+        public long downloadedBytes = 0;
+        public long totalBytes = 0;
+        public string speed = "0 MB/s";
+        public string fileName = "";
+        public string targetPath = "";
+        public string fallbackUrl = "";
+        public HttpWebRequest activeReq = null;
+    }
+
+    public static class SamsungFusCrypto
+    {
+        private static readonly int[] SHIFT = new[] { 0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11 };
+
+        private static int ReadInt32LE(byte[] b, int off)
+        {
+            return b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24);
+        }
+
+        public static string AuthenticateNonce(byte[] authData, string nonce16)
+        {
+            if (authData == null || authData.Length < 100) throw new InvalidDataException("Thieu du lieu auth_param.dat.");
+            string n16 = string.IsNullOrEmpty(nonce16) ? "0000000000000000" : (nonce16.Length >= 16 ? nonce16.Substring(0, 16) : nonce16.PadRight(16, '0'));
+            byte[] inBlock = Encoding.ASCII.GetBytes(n16);
+            int b1Size = ReadInt32LE(authData, 12);
+            int b2Size = ReadInt32LE(authData, 20);
+            int b3Size = ReadInt32LE(authData, 44);
+            int headerOffset = 56;
+            int[] tempBlock = new int[320];
+            for (int i = 0; i < 16; i++) tempBlock[i] = inBlock[i];
+            byte[] outBlock = new byte[16];
+            int[] v15 = new int[64];
+            int baseFinal = b1Size;
+            int finalSrcStart = 288;
+
+            for (int j = 0; j < 9; j++)
+            {
+                int srcStart = j * 32;
+                int nextSrcStart = (j + 1) * 32;
+                int blkIdBase = j * 16;
+                int srcMid = srcStart + 16;
+                for (int idx = 0; idx < 16; idx++) tempBlock[srcStart + 16 + idx] = tempBlock[srcStart + SHIFT[idx]];
+                for (int i = 0; i < 4; i++)
+                {
+                    int i4 = i << 2;
+                    int i16 = i << 4;
+                    int blkIdRow = blkIdBase + i4;
+                    long base262 = (long)baseFinal + b2Size + b3Size + (6144L * (i + ((long)j << 2)));
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int idxVal = tempBlock[srcMid + i4 + k];
+                        int blkId = blkIdRow + k;
+                        long base257 = ((long)blkId << 12) + ((long)idxVal << 4);
+                        long selOffset = (long)baseFinal + b2Size + ((long)blkId << 5);
+                        int outStart = i16 + (k << 2);
+                        for (int outIdx = 0; outIdx < 4; outIdx++)
+                        {
+                            int acc = 0;
+                            int selBase = outIdx << 3;
+                            for (int bitIdx = 0; bitIdx < 8; bitIdx++)
+                            {
+                                int selByte = authData[headerOffset + selOffset + selBase + bitIdx];
+                                int srcIdx = (selByte >> 3) & 0x1F;
+                                int bitPos = 7 - (selByte & 0x7);
+                                int srcByte = srcIdx < 16 ? authData[headerOffset + base257 + srcIdx] : 0;
+                                acc |= ((srcByte >> bitPos) & 1) << (7 - bitIdx);
+                            }
+                            v15[outStart + outIdx] = acc & 0xFF;
+                        }
+                    }
+                    for (int k2 = 0; k2 < 4; k2++)
+                    {
+                        int a1 = v15[i16 + k2], a2 = v15[i16 + k2 + 4], a3 = v15[i16 + k2 + 8], a4 = v15[i16 + k2 + 12];
+                        long tblBase = headerOffset + base262 + 1536L * k2;
+                        int hi1 = ((a1 & 0xF0) | (a2 >> 4)) & 0xFF, lo1 = (((a1 & 0x0F) << 4) | (a2 & 0x0F)) & 0xFF;
+                        int v6 = ((16 * authData[tblBase + hi1]) ^ authData[tblBase + 256 + lo1]) & 0xFF;
+                        int hi2 = ((a3 & 0xF0) | (a4 >> 4)) & 0xFF, lo2 = (((a3 & 0x0F) << 4) | (a4 & 0x0F)) & 0xFF;
+                        int v7 = ((16 * authData[tblBase + 512 + hi2]) ^ authData[tblBase + 768 + lo2]) & 0xFF;
+                        int hi3 = ((v6 & 0xF0) | (v7 >> 4)) & 0xFF, lo3 = (((v6 & 0x0F) << 4) | (v7 & 0x0F)) & 0xFF;
+                        tempBlock[nextSrcStart + i4 + k2] = ((16 * authData[tblBase + 1024 + hi3]) ^ authData[tblBase + 1280 + lo3]) & 0xFF;
+                    }
+                }
+            }
+
+            for (int idx = 0; idx < 16; idx++)
+            {
+                long pos = headerOffset + (long)baseFinal + ((long)idx << 8) + tempBlock[SHIFT[idx] + finalSrcStart];
+                outBlock[idx] = authData[pos];
+            }
+            return BitConverter.ToString(outBlock).Replace("-", "").ToLowerInvariant();
+        }
+
+        public static string GetLogicCheck(string inp, string nonce)
+        {
+            if (string.IsNullOrEmpty(inp) || string.IsNullOrEmpty(nonce)) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < nonce.Length; i++)
+            {
+                int idx = nonce[i] & 0x0F;
+                if (idx < inp.Length) sb.Append(inp[idx]);
+            }
+            return sb.ToString();
+        }
+
+        public static byte[] ComputeDecryptionKey(string fileName, string model, string csc, string latestFwVer, string logicVal)
+        {
+            string keyStr = (!string.IsNullOrEmpty(fileName) && fileName.EndsWith(".enc4", StringComparison.OrdinalIgnoreCase))
+                ? GetLogicCheck(latestFwVer, logicVal)
+                : (csc + ":" + model + ":" + latestFwVer);
+            using (MD5 md5 = MD5.Create())
+            {
+                return md5.ComputeHash(Encoding.ASCII.GetBytes(keyStr));
+            }
+        }
+    }
+
+    public static class FusStreamDecryptor
+    {
+        public static bool DecryptStream(Stream encIn, Stream plainOut, byte[] aesKey, long totalEncBytes, long startOffset, Func<bool> isAborted, Action<long> onChunkWritten)
+        {
+            if (encIn == null) throw new ArgumentNullException("encIn");
+            if (plainOut == null) throw new ArgumentNullException("plainOut");
+            if (aesKey == null || aesKey.Length != 16) throw new ArgumentException("aesKey must be 16 bytes");
+
+            const int ChunkMax = 1048576;
+            byte[] readBuf = new byte[ChunkMax + 16];
+            byte[] decBuf = new byte[ChunkMax + 16];
+            long processed = startOffset;
+            int carry = 0;
+
+            using (Aes aes = Aes.Create())
+            {
+                aes.Mode = CipherMode.ECB;
+                aes.Padding = PaddingMode.None;
+                aes.Key = aesKey;
+                using (ICryptoTransform dec = aes.CreateDecryptor())
+                {
+                    while (true)
+                    {
+                        if (isAborted != null && isAborted()) return false;
+                        long remRead = totalEncBytes - (processed + carry);
+                        if (remRead <= 0) break;
+
+                        int toAsk = (int)Math.Min((long)ChunkMax, remRead);
+                        int n = encIn.Read(readBuf, carry, toAsk);
+                        if (n <= 0)
+                        {
+                            throw new EndOfStreamException(string.Format("Luot tai FUS bi ngat o {0}/{1} bytes.", processed + carry, totalEncBytes));
+                        }
+
+                        int avail = carry + n;
+                        int fullBlocksBytes = (avail / 16) * 16;
+                        int newCarry = avail - fullBlocksBytes;
+
+                        if (fullBlocksBytes > 0)
+                        {
+                            int decCount = dec.TransformBlock(readBuf, 0, fullBlocksBytes, decBuf, 0);
+                            processed += decCount;
+                            int writeLen = decCount;
+                            if (processed == totalEncBytes && decCount >= 16)
+                            {
+                                int pad = decBuf[decCount - 1];
+                                if (pad >= 1 && pad <= 16)
+                                {
+                                    bool okPad = true;
+                                    for (int k = 1; k <= pad; k++)
+                                    {
+                                        if (decBuf[decCount - k] != pad) { okPad = false; break; }
+                                    }
+                                    if (okPad) writeLen -= pad;
+                                }
+                            }
+                            if (writeLen > 0) plainOut.Write(decBuf, 0, writeLen);
+                            if (onChunkWritten != null) onChunkWritten(processed);
+                        }
+
+                        if (newCarry > 0)
+                        {
+                            Buffer.BlockCopy(readBuf, fullBlocksBytes, readBuf, 0, newCarry);
+                        }
+                        carry = newCarry;
+                    }
+                }
+            }
+
+            if (carry != 0 || processed < totalEncBytes)
+            {
+                throw new EndOfStreamException(string.Format("File giai ma chua du dung luong ({0}/{1} bytes).", processed + carry, totalEncBytes));
+            }
+            return true;
+        }
+    }
+
     public class BridgeServer
     {
         private readonly int _port;
@@ -1085,6 +1287,8 @@ namespace TTMobileBridge
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly object _flashLock = new object();
         private FlashJobState _flash = new FlashJobState();
+        private readonly object _dlLock = new object();
+        private DownloadJobState _dl = new DownloadJobState();
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
@@ -1327,12 +1531,12 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.0.2 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.1.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
             LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
-            LogLine("     Loi nap Samsung  : Tich hop san (Odin/Loke Native)");
+            LogLine("     Loi nap & Tai FW : Tich hop san (Odin/Loke + Smart FUS)");
 
             while (!_stopping)
             {
@@ -1388,10 +1592,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.0.2 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.1.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.2 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.1.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -1536,6 +1740,18 @@ namespace TTMobileBridge
 
         private void MigrateExistingPlatformTools()
         {
+            try
+            {
+                string srcAuth = Path.Combine(_baseDir, "auth_param.dat");
+                string dstAuth = Path.Combine(_sharedToolsDir, "auth_param.dat");
+                if (File.Exists(srcAuth) && !File.Exists(dstAuth))
+                {
+                    Directory.CreateDirectory(_sharedToolsDir);
+                    File.Copy(srcAuth, dstAuth, true);
+                }
+            }
+            catch { }
+
             try
             {
                 string destDir = Path.Combine(_sharedToolsDir, "platform-tools");
@@ -1780,36 +1996,50 @@ namespace TTMobileBridge
                 string csc = GetStr(body, "csc");
                 string build = GetStr(body, "build");
                 string saveDir = GetStr(body, "saveDir");
-                bool openUrl = body.ContainsKey("openUrl") && (body["openUrl"] is bool) && (bool)body["openUrl"];
+                string savePath = GetStr(body, "savePath");
+                bool fallbackOnly = body.ContainsKey("fallbackOnly") && (body["fallbackOnly"] is bool) && (bool)body["fallbackOnly"];
                 if (string.IsNullOrEmpty(csc)) csc = "XXV";
-                Dictionary<string, object> local = FindLocalFirmware(model, build, saveDir);
-                Dictionary<string, object> res = new Dictionary<string, object>();
-                res["ok"] = true;
-                res["mode"] = "browser_watch";
-                string samfwUrl = string.Format("https://samfw.com/firmware/{0}/{1}", NormalizeModel(model), csc.ToUpperInvariant());
-                res["samfwUrl"] = samfwUrl;
-                res["firmwareDir"] = _fwDir;
-                res["downloadsDir"] = _downloadsDir;
+                string normModel = NormalizeModel(model);
+                string cscUp = csc.ToUpperInvariant();
+                string samfwUrl = string.Format("https://samfw.com/firmware/{0}/{1}", normModel, cscUp);
+
+                string checkDir = saveDir;
+                if (string.IsNullOrEmpty(checkDir) && !string.IsNullOrEmpty(savePath))
+                {
+                    try { checkDir = Path.GetDirectoryName(savePath); } catch { }
+                }
+                Dictionary<string, object> local = FindLocalFirmware(model, build, checkDir);
                 object lf;
-                bool hasLocal = local.TryGetValue("localFile", out lf) && lf != null;
-                if (hasLocal)
+                if (local.TryGetValue("localFile", out lf) && lf != null)
                 {
-                    res["alreadyExists"] = true;
-                    res["localFile"] = lf;
+                    Dictionary<string, object> found = new Dictionary<string, object>();
+                    found["ok"] = true;
+                    found["alreadyExists"] = true;
+                    found["localFile"] = lf;
+                    found["samfwUrl"] = samfwUrl;
+                    return found;
                 }
-                else if (openUrl && samfwUrl.StartsWith("https://samfw.com/", StringComparison.OrdinalIgnoreCase))
+
+                if (fallbackOnly)
                 {
-                    try
-                    {
-                        Process.Start(samfwUrl);
-                        res["openedByBridge"] = true;
-                    }
-                    catch
-                    {
-                        res["openedByBridge"] = false;
-                    }
+                    Dictionary<string, object> fb = new Dictionary<string, object>();
+                    fb["ok"] = true;
+                    fb["mode"] = "browser_watch";
+                    fb["samfwUrl"] = samfwUrl;
+                    fb["firmwareDir"] = _fwDir;
+                    fb["downloadsDir"] = _downloadsDir;
+                    return fb;
                 }
-                return res;
+
+                return StartDirectFusDownload(normModel, cscUp, build, savePath, checkDir, samfwUrl);
+            }
+            if (path == "/api/samsung/download-status")
+            {
+                return GetDownloadStatus();
+            }
+            if (path == "/api/samsung/download-abort" && method == "POST")
+            {
+                return AbortDirectDownload();
             }
             if (path == "/api/samsung/flash" && method == "POST")
             {
@@ -1972,13 +2202,14 @@ namespace TTMobileBridge
             tools["odinEngine"] = "Odin/Loke v3/v4 (Native C#)";
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
+            tools["fusDirect"] = true;
             tools["odinPath"] = "Tich hop san (Odin/Loke Native)";
             tools["setupStatus"] = _setupStatus;
 
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.0.2";
+            res["version"] = "2.1.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3429,6 +3660,421 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["status"] = "downloading";
+            return res;
+        }
+
+        private byte[] LoadAuthParamBytes()
+        {
+            string[] locs = new[] {
+                Path.Combine(_baseDir, "auth_param.dat"),
+                Path.Combine(_sharedToolsDir, "auth_param.dat"),
+                Path.Combine(_toolsDir, "auth_param.dat")
+            };
+            for (int i = 0; i < locs.Length; i++)
+            {
+                try
+                {
+                    if (File.Exists(locs[i]) && new FileInfo(locs[i]).Length > 100000)
+                    {
+                        return File.ReadAllBytes(locs[i]);
+                    }
+                }
+                catch { }
+            }
+            string dlDest = Path.Combine(_sharedToolsDir, "auth_param.dat");
+            try { Directory.CreateDirectory(_sharedToolsDir); } catch { }
+            using (WebClient wc = new WebClient())
+            {
+                wc.DownloadFile("https://dangquoctai92-cloud.github.io/tt-mobile/bridge/auth_param.dat", dlDest);
+            }
+            return File.ReadAllBytes(dlDest);
+        }
+
+        private string XmlText(XmlDocument doc, string xpath)
+        {
+            if (doc == null) return "";
+            XmlNode n = doc.SelectSingleNode(xpath);
+            return n != null ? (n.InnerText ?? "").Trim() : "";
+        }
+
+        private Dictionary<string, object> StartDirectFusDownload(string model, string csc, string build, string savePath, string saveDir, string fallbackUrl)
+        {
+            string chosenDir = !string.IsNullOrEmpty(saveDir) ? saveDir : (!string.IsNullOrEmpty(_customSaveDir) ? _customSaveDir : (Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir));
+            try { if (!Directory.Exists(chosenDir)) Directory.CreateDirectory(chosenDir); } catch { }
+
+            string defaultFile = string.Format("{0}_{1}_{2}.zip", model, csc, string.IsNullOrEmpty(build) ? "STOCK" : build);
+            char[] badChars = Path.GetInvalidFileNameChars();
+            for (int i = 0; i < badChars.Length; i++) defaultFile = defaultFile.Replace(badChars[i], '_');
+
+            string finalTarget = !string.IsNullOrEmpty(savePath) ? savePath : Path.Combine(chosenDir, defaultFile);
+            if (!finalTarget.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) finalTarget += ".zip";
+            try
+            {
+                string parent = Path.GetDirectoryName(finalTarget);
+                if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
+            }
+            catch { }
+
+            lock (_dlLock)
+            {
+                if (_dl.running)
+                {
+                    Dictionary<string, object> busy = new Dictionary<string, object>();
+                    busy["ok"] = false;
+                    busy["error"] = "Dang co tien trinh tai Firmware dang chay.";
+                    return busy;
+                }
+                _dl = new DownloadJobState();
+                _dl.running = true;
+                _dl.stage = "Dang lay thong tin Firmware tu may chu Samsung...";
+                _dl.fileName = Path.GetFileName(finalTarget);
+                _dl.targetPath = finalTarget;
+                _dl.fallbackUrl = fallbackUrl;
+            }
+
+            Task.Run(delegate { ExecuteDirectFusDownload(model, csc, build, finalTarget, fallbackUrl); });
+
+            Dictionary<string, object> ok = new Dictionary<string, object>();
+            ok["ok"] = true;
+            ok["mode"] = "direct_fus";
+            ok["started"] = true;
+            ok["targetPath"] = finalTarget;
+            ok["fallbackUrl"] = fallbackUrl;
+            return ok;
+        }
+
+        private void ExecuteDirectFusDownload(string model, string csc, string buildHint, string targetPath, string fallbackUrl)
+        {
+            string partPath = targetPath + ".part";
+            try
+            {
+                byte[] authData = LoadAuthParamBytes();
+
+                // 1. Fetch official Samsung FOTA XML for exact 4-part version string
+                string fwVer = "";
+                try
+                {
+                    string fotaUrl = string.Format("https://fota-cloud-dn.ospserver.net/firmware/{0}/{1}/version.xml", csc, model);
+                    HttpWebRequest fReq = (HttpWebRequest)WebRequest.Create(fotaUrl);
+                    fReq.Method = "GET";
+                    fReq.UserAgent = "Kies2.0_FUS";
+                    fReq.Timeout = 10000;
+                    using (HttpWebResponse fResp = (HttpWebResponse)fReq.GetResponse())
+                    using (StreamReader sr = new StreamReader(fResp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        XmlDocument fDoc = new XmlDocument();
+                        fDoc.LoadXml(sr.ReadToEnd());
+                        string rawVer = XmlText(fDoc, "//firmware/version/latest");
+                        if (!string.IsNullOrEmpty(rawVer))
+                        {
+                            string[] sp = rawVer.Split('/');
+                            fwVer = sp.Length == 3 ? (sp[0] + "/" + sp[1] + "/" + sp[2] + "/" + sp[0]) : rawVer;
+                        }
+                    }
+                }
+                catch { }
+
+                if (string.IsNullOrEmpty(fwVer) && !string.IsNullOrEmpty(buildHint))
+                {
+                    fwVer = buildHint + "/" + buildHint + "/" + buildHint + "/" + buildHint;
+                }
+                if (string.IsNullOrEmpty(fwVer))
+                {
+                    FailDirectDownload("Khong lay duoc ma phien ban FOTA cho " + model + "/" + csc + ". Thu link SamFW du phong!");
+                    return;
+                }
+
+                string nonce = "";
+                string auth = "";
+                string sessionId = "";
+
+                Func<string, string, string> postSmart = delegate(string ep, string xmlBody)
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://neofussvr.sslcs.cdngc.net/" + ep);
+                    req.Method = "POST";
+                    req.UserAgent = "SMART 2.0";
+                    req.Timeout = 15000;
+                    req.Headers["Authorization"] = "FUS nonce=\"" + nonce + "\", signature=\"" + auth + "\", nc=\"\", type=\"\", realm=\"\"";
+                    if (!string.IsNullOrEmpty(sessionId))
+                    {
+                        req.Headers["Cookie"] = "JSESSIONID=" + sessionId + ";SESSION=" + sessionId;
+                    }
+                    byte[] b = Encoding.UTF8.GetBytes(xmlBody ?? "");
+                    req.ContentLength = b.Length;
+                    if (b.Length > 0)
+                    {
+                        using (Stream st = req.GetRequestStream()) st.Write(b, 0, b.Length);
+                    }
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    {
+                        string nHdr = resp.Headers["NONCE"];
+                        if (!string.IsNullOrEmpty(nHdr))
+                        {
+                            nonce = nHdr;
+                            auth = SamsungFusCrypto.AuthenticateNonce(authData, nonce);
+                        }
+                        string sc = resp.Headers["Set-Cookie"];
+                        if (!string.IsNullOrEmpty(sc))
+                        {
+                            string[] scParts = sc.Split(';', ',');
+                            for (int i = 0; i < scParts.Length; i++)
+                            {
+                                string tr = scParts[i].Trim();
+                                if (tr.StartsWith("JSESSIONID=")) sessionId = tr.Substring(11);
+                                else if (tr.StartsWith("SESSION=")) sessionId = tr.Substring(8);
+                            }
+                        }
+                        using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        {
+                            return sr.ReadToEnd();
+                        }
+                    }
+                };
+
+                // 2. Smart FUS Handshake + BinaryInform + BinaryInit
+                postSmart("NF_SmartDownloadGenerateNonce.do", "");
+                if (_dl.aborted) { AbortDirectCleanup(partPath); return; }
+
+                string informXml =
+                    "<FUSMsg><FUSHdr><ProtoVer>1</ProtoVer><SessionID>0</SessionID><MsgID>1</MsgID></FUSHdr><FUSBody><Put>" +
+                    "<CmdID>1</CmdID>" +
+                    "<REQUEST_TYPE><Data>2</Data></REQUEST_TYPE>" +
+                    "<BINARY_SW_VERSION><Data>" + SecurityElementEscape(fwVer) + "</Data></BINARY_SW_VERSION>" +
+                    "<DEVICE_SN_NUMBER><Data></Data></DEVICE_SN_NUMBER>" +
+                    "<BINARY_LOCAL_CODE><Data>" + SecurityElementEscape(csc) + "</Data></BINARY_LOCAL_CODE>" +
+                    "<BINARY_MODEL_NAME><Data>" + SecurityElementEscape(model) + "</Data></BINARY_MODEL_NAME>" +
+                    "<ACCESS_MODE><Data>1</Data></ACCESS_MODE>" +
+                    "<BINARY_NATURE><Data>1</Data></BINARY_NATURE>" +
+                    "<LOGIC_CHECK><Data>" + SecurityElementEscape(SamsungFusCrypto.GetLogicCheck(fwVer, nonce)) + "</Data></LOGIC_CHECK>" +
+                    "</Put></FUSBody></FUSMsg>";
+
+                string infResp = postSmart("NF_SmartDownloadBinaryInform.do", informXml);
+                XmlDocument infDoc = new XmlDocument();
+                infDoc.LoadXml(infResp);
+                string status = XmlText(infDoc, "//FUSBody/Results/Status");
+                string encName = XmlText(infDoc, "//FUSBody/Put/BINARY_NAME/Data");
+                string mpath = XmlText(infDoc, "//FUSBody/Put/MODEL_PATH/Data");
+                string sizeStr = XmlText(infDoc, "//FUSBody/Put/BINARY_BYTE_SIZE/Data");
+                string mtype = XmlText(infDoc, "//FUSBody/Put/DEVICE_MODEL_TYPE/Data");
+                string logicFac = XmlText(infDoc, "//FUSBody/Put/LOGIC_VALUE_FACTORY/Data");
+                if (string.IsNullOrEmpty(logicFac)) logicFac = XmlText(infDoc, "//FUSBody/Put/LOGIC_VALUE_HOME/Data");
+                string latestSw = XmlText(infDoc, "//FUSBody/Results/BINARY_SW_VERSION/Data");
+                if (string.IsNullOrEmpty(latestSw)) latestSw = fwVer;
+
+                long totalBytes;
+                long.TryParse(sizeStr, out totalBytes);
+                if (string.IsNullOrEmpty(encName) || totalBytes <= 0 || (status != "S00" && status != "200"))
+                {
+                    FailDirectDownload("May chu Samsung FUS tra ma " + (string.IsNullOrEmpty(status) ? "khong ro" : status) + ". Thu tai qua SamFW du phong!");
+                    return;
+                }
+
+                string special = encName.Length >= 25 ? encName.Substring(encName.Length - 25, 16) : encName.Split('.')[0];
+                string initXml =
+                    "<FUSMsg><FUSHdr><ProtoVer>1</ProtoVer><SessionID>0</SessionID><MsgID>1</MsgID></FUSHdr><FUSBody><Put>" +
+                    "<BINARY_NAME><Data>" + SecurityElementEscape(encName) + "</Data></BINARY_NAME>" +
+                    "<BINARY_SW_VERSION><Data>" + SecurityElementEscape(latestSw) + "</Data></BINARY_SW_VERSION>" +
+                    "<DEVICE_LOCAL_CODE><Data>" + SecurityElementEscape(csc) + "</Data></DEVICE_LOCAL_CODE>" +
+                    (string.IsNullOrEmpty(mtype) ? "" : ("<DEVICE_MODEL_TYPE><Data>" + SecurityElementEscape(mtype) + "</Data></DEVICE_MODEL_TYPE>")) +
+                    "<LOGIC_CHECK><Data>" + SecurityElementEscape(SamsungFusCrypto.GetLogicCheck(special, nonce)) + "</Data></LOGIC_CHECK>" +
+                    "</Put></FUSBody></FUSMsg>";
+                postSmart("NF_SmartDownloadBinaryInitForMass.do", initXml);
+                if (_dl.aborted) { AbortDirectCleanup(partPath); return; }
+
+                byte[] aesKey = SamsungFusCrypto.ComputeDecryptionKey(encName, model, csc, latestSw, logicFac);
+                string dlUrl = "http://cloud-neofussvr.samsungmobile.com/NF_SmartDownloadBinaryForMass.do?file=" + mpath + encName;
+
+                lock (_dlLock)
+                {
+                    _dl.totalBytes = totalBytes;
+                    _dl.stage = "Dang tai & giai ma truc tiep tu may chu Samsung...";
+                }
+                LogLine(string.Format("[FUS] Bat dau tai {0} ({1:0.##} GB) -> {2}", Path.GetFileName(targetPath), (double)totalBytes / (1024.0 * 1024.0 * 1024.0), targetPath));
+
+                // 3. Stream download + on-the-fly AES-128-ECB decryption with up to 5 Range retries
+                long encryptedCursor = 0;
+                Stopwatch sw = Stopwatch.StartNew();
+                DateTime lastTick = DateTime.MinValue;
+                bool completed = false;
+
+                using (FileStream plainOut = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1048576))
+                {
+                    for (int attempt = 0; attempt < 6 && !completed; attempt++)
+                    {
+                        if (_dl.aborted) { break; }
+                        long resumeOff = (encryptedCursor / 16L) * 16L;
+                        if (resumeOff != plainOut.Position)
+                        {
+                            plainOut.Seek(resumeOff, SeekOrigin.Begin);
+                            plainOut.SetLength(resumeOff);
+                        }
+
+                        HttpWebRequest dreq = (HttpWebRequest)WebRequest.Create(dlUrl);
+                        dreq.Method = "GET";
+                        dreq.UserAgent = "SMART 2.0";
+                        dreq.Timeout = 20000;
+                        dreq.ReadWriteTimeout = 30000;
+                        dreq.Headers["Authorization"] = "FUS nonce=\"" + nonce + "\", signature=\"" + auth + "\", nc=\"\", type=\"\", realm=\"\"";
+                        if (resumeOff > 0) dreq.AddRange(resumeOff);
+
+                        lock (_dlLock) { _dl.activeReq = dreq; }
+                        try
+                        {
+                            using (HttpWebResponse dresp = (HttpWebResponse)dreq.GetResponse())
+                            using (Stream encStream = dresp.GetResponseStream())
+                            {
+                                completed = FusStreamDecryptor.DecryptStream(
+                                    encStream,
+                                    plainOut,
+                                    aesKey,
+                                    totalBytes,
+                                    resumeOff,
+                                    delegate { return _dl.aborted; },
+                                    delegate(long doneBytes)
+                                    {
+                                        encryptedCursor = doneBytes;
+                                        DateTime now = DateTime.UtcNow;
+                                        if ((now - lastTick).TotalMilliseconds < 200 && doneBytes < totalBytes) return;
+                                        lastTick = now;
+                                        double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
+                                        double mbps = ((double)doneBytes / (1024.0 * 1024.0)) / sec;
+                                        int pct = totalBytes > 0 ? (int)((100.0 * doneBytes) / (double)totalBytes) : 0;
+                                        if (pct > 99 && doneBytes < totalBytes) pct = 99;
+                                        lock (_dlLock)
+                                        {
+                                            _dl.downloadedBytes = doneBytes;
+                                            _dl.pct = pct;
+                                            _dl.speed = string.Format("{0:0.#} MB/s", mbps);
+                                        }
+                                    }
+                                );
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            if (_dl.aborted || attempt >= 5) throw;
+                            LogLine("[WARN] Tam ngat ket noi FUS (" + ex.Message + "), dang tu noi lai o " + resumeOff + "...");
+                            Thread.Sleep(1200);
+                        }
+                        finally
+                        {
+                            lock (_dlLock) { _dl.activeReq = null; }
+                        }
+                    }
+                    plainOut.Flush();
+                }
+
+                if (_dl.aborted || !completed)
+                {
+                    AbortDirectCleanup(partPath);
+                    return;
+                }
+
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+                File.Move(partPath, targetPath);
+
+                long finalDiskSize = new FileInfo(targetPath).Length;
+                lock (_dlLock)
+                {
+                    _dl.running = false;
+                    _dl.done = true;
+                    _dl.ok = true;
+                    _dl.pct = 100;
+                    _dl.downloadedBytes = finalDiskSize;
+                    _dl.totalBytes = finalDiskSize;
+                    _dl.speed = "0 MB/s";
+                    _dl.stage = "Hoan tat tai & giai ma Firmware!";
+                }
+                LogLine("[OK] Tai & giai ma xong Firmware: " + targetPath);
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                if (_dl.aborted)
+                {
+                    AbortDirectCleanup(partPath);
+                }
+                else
+                {
+                    FailDirectDownload("Loi tai FUS: " + ex.Message);
+                }
+            }
+        }
+
+        private string SecurityElementEscape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&apos;");
+        }
+
+        private void FailDirectDownload(string err)
+        {
+            lock (_dlLock)
+            {
+                _dl.running = false;
+                _dl.done = true;
+                _dl.ok = false;
+                _dl.error = err;
+                _dl.stage = err;
+                _dl.speed = "0 MB/s";
+            }
+            LogLine("[ERR] Direct FUS download: " + err);
+        }
+
+        private void AbortDirectCleanup(string partPath)
+        {
+            try { if (!string.IsNullOrEmpty(partPath) && File.Exists(partPath)) File.Delete(partPath); } catch { }
+            lock (_dlLock)
+            {
+                _dl.running = false;
+                _dl.done = true;
+                _dl.ok = false;
+                _dl.aborted = true;
+                _dl.stage = "Da huy tai Firmware";
+                _dl.speed = "0 MB/s";
+            }
+        }
+
+        private Dictionary<string, object> GetDownloadStatus()
+        {
+            lock (_dlLock)
+            {
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["running"] = _dl.running;
+                d["done"] = _dl.done;
+                d["ok"] = _dl.ok;
+                d["aborted"] = _dl.aborted;
+                d["error"] = _dl.error;
+                d["stage"] = _dl.stage;
+                d["pct"] = _dl.pct;
+                d["downloadedBytes"] = _dl.downloadedBytes;
+                d["totalBytes"] = _dl.totalBytes;
+                d["speed"] = _dl.speed;
+                d["fileName"] = _dl.fileName;
+                d["targetPath"] = _dl.targetPath;
+                d["fallbackUrl"] = _dl.fallbackUrl;
+                return d;
+            }
+        }
+
+        private Dictionary<string, object> AbortDirectDownload()
+        {
+            string partPath = "";
+            lock (_dlLock)
+            {
+                _dl.aborted = true;
+                if (!string.IsNullOrEmpty(_dl.targetPath)) partPath = _dl.targetPath + ".part";
+                if (_dl.activeReq != null)
+                {
+                    try { _dl.activeReq.Abort(); } catch { }
+                }
+            }
+            Task.Run(delegate {
+                Thread.Sleep(250);
+                try { if (!string.IsNullOrEmpty(partPath) && File.Exists(partPath)) File.Delete(partPath); } catch { }
+            });
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
             return res;
         }
     }
