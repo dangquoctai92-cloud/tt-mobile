@@ -5249,10 +5249,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2220"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2230"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2220';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2230';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19929,6 +19929,8 @@ input:focus, select:focus, textarea:focus {
     flashDone: false,
     hasResultBanner: false,
     lastJobSig: '',
+    disconnectStreak: 0,
+    scanning: false,
     stageIdx: -1,
     partIdx: -1,
     wakeSentinel: null
@@ -20271,6 +20273,7 @@ input:focus, select:focus, textarea:focus {
     if (info.currentBuild) sam.fw.build = info.currentBuild;
     sam.dlDone = false;
     sam.flashDone = false;
+    sam.disconnectStreak = 0;
     sam.stageIdx = -1;
     sam.partIdx = -1;
     samRenderResultBanner('');
@@ -20332,6 +20335,66 @@ input:focus, select:focus, textarea:focus {
     if (!window.__ttSamRunning) { clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0; }
   };
 
+  function samHandleDeviceUnplugged() {
+    if (window.__ttSamRunning || sam.dlPollTimer || sam.pickingSave) return;
+    const hadDevice = !!sam.detected;
+    sam.detected = null;
+    sam.bootloader = null;
+    sam.fw = null;
+    sam.dlDone = false;
+    sam.disconnectStreak = 0;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
+    const cancelDlBtn = document.getElementById('sam-btn-cancel-dl');
+    if (cancelDlBtn) cancelDlBtn.style.display = 'none';
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    renderBootloaderCard('sam-bl-card', null);
+    const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
+    if (waitMsg) waitMsg.textContent = 'Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...';
+    if (!sam.flashDone && !sam.hasResultBanner) {
+      sam.stageIdx = -1;
+      sam.partIdx = -1;
+      const fHud = document.getElementById('sam-flash-hud');
+      if (fHud) fHud.classList.remove('is-running', 'is-pass');
+      const fFill = document.getElementById('sam-flash-fill');
+      if (fFill) fFill.style.transform = 'scaleX(0)';
+      const fPct = document.getElementById('sam-flash-pct');
+      if (fPct) fPct.textContent = '0%';
+      const fSpd = document.getElementById('sam-flash-spd');
+      if (fSpd) fSpd.textContent = '0 MB/s';
+      const fTime = document.getElementById('sam-flash-time');
+      if (fTime) fTime.textContent = '00:00';
+      const fStg = document.getElementById('sam-flash-stage');
+      if (fStg) fStg.textContent = 'Chờ sẵn sàng Firmware từ Bước 02';
+      const fDet = document.getElementById('sam-flash-detail');
+      if (fDet) fDet.textContent = '';
+    }
+    samRenderSteps();
+    if (hadDevice) {
+      samLog('Đã rút cáp USB — thiết bị Samsung đã ngắt kết nối.', 'warn');
+      if (!sam.flashDone && typeof toast === 'function') {
+        toast('Đã rút cáp USB — chuyển về chế độ chờ cắm máy.', 'info');
+      }
+    }
+  }
+
+  function samStartDeviceWatcher() {
+    clearInterval(sam.pollTimer);
+    sam.pollTimer = 0;
+    if (state.bridgeStatus !== 'online') return;
+    sam.pollTimer = setInterval(() => {
+      const pg = document.getElementById('page-flash');
+      const vs = document.getElementById('fl-view-samsung');
+      if (!pg || !pg.classList.contains('active') || !vs || vs.style.display === 'none' || state.bridgeStatus !== 'online') {
+        clearInterval(sam.pollTimer);
+        sam.pollTimer = 0;
+        return;
+      }
+      if (window.__ttSamRunning || sam.dlPollTimer || sam.pickingSave || sam.scanning) return;
+      window.ttSamScanDevice(false);
+    }, 2000);
+  }
+
   window.ttSamInitView = function() {
     const logoEl = document.getElementById('sam-brand-logo');
     if (logoEl) {
@@ -20346,19 +20409,8 @@ input:focus, select:focus, textarea:focus {
     samRenderSteps();
     if (state.bridgeStatus === 'online') {
       samSyncFlashStatusFromBridge();
-      if (!sam.detected) {
-        window.ttSamScanDevice(false);
-        window.ttSamStopPoll();
-        sam.pollTimer = setInterval(() => {
-          const pg = document.getElementById('page-flash');
-          const vs = document.getElementById('fl-view-samsung');
-          if (!pg || !pg.classList.contains('active') || !vs || vs.style.display === 'none' || sam.detected) {
-            window.ttSamStopPoll();
-            return;
-          }
-          window.ttSamScanDevice(false);
-        }, 2600);
-      }
+      window.ttSamScanDevice(false);
+      samStartDeviceWatcher();
     }
   };
 
@@ -20393,34 +20445,71 @@ input:focus, select:focus, textarea:focus {
       }
       return;
     }
+    if (sam.scanning && !verbose) return;
+    sam.scanning = true;
     try {
       const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
       if (res.ok) {
         const d = await res.json();
         if (d && d.connected && d.modelCode) {
-          clearInterval(sam.pollTimer); sam.pollTimer = 0;
-          d.isReal = true;
-          samApplyDetectedDevice(d);
-          if (typeof toast === 'function') toast(`Đã nhận diện máy thật ${d.modelCode} (${d.port || 'USB'})!`, 'success');
+          sam.disconnectStreak = 0;
+          const nextCode = samNormalizeCode(d.modelCode);
+          const nextImei = d.imei || '—';
+          const prevCode = sam.detected ? sam.detected.modelCode : '';
+          const prevImei = sam.detected ? (sam.detected.imei || '—') : '';
+          if (!sam.detected) {
+            d.isReal = true;
+            samApplyDetectedDevice(d);
+            if (typeof toast === 'function') toast(`Đã nhận diện máy thật ${nextCode} (${d.port || 'USB'})!`, 'success');
+            return;
+          }
+          if (nextCode !== prevCode || (nextImei !== '—' && prevImei !== '—' && nextImei !== prevImei)) {
+            d.isReal = true;
+            samApplyDetectedDevice(d);
+            if (typeof toast === 'function') toast(`Đã chuyển sang thiết bị mới ${nextCode} (${d.port || 'USB'})!`, 'success');
+            return;
+          }
+          let changed = false;
+          if (d.port && sam.detected.port !== d.port) { sam.detected.port = d.port; changed = true; }
+          if (d.mode && sam.detected.mode !== d.mode) { sam.detected.mode = d.mode; changed = true; }
+          if (typeof d.inDownloadMode === 'boolean' && sam.detected.inDownloadMode !== d.inDownloadMode) { sam.detected.inDownloadMode = d.inDownloadMode; changed = true; }
+          if (d.bat && sam.detected.bat !== d.bat) { sam.detected.bat = d.bat; changed = true; }
+          if (changed) samRenderSteps();
           return;
         }
         if (d && d.connected && !d.modelCode) {
-          const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
-          if (waitMsg) {
-            const ver = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
-            const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
-            waitMsg.textContent = d.inDownloadMode
-              ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.1) để tự đọc Model/CSC/Bit!`
-                  : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
-              : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
+          sam.disconnectStreak = 0;
+          if (!sam.detected) {
+            const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
+            if (waitMsg) {
+              const ver = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+              const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
+              waitMsg.textContent = d.inDownloadMode
+                ? (oldBridge
+                    ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.1) để tự đọc Model/CSC/Bit!`
+                    : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
+                : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
+            }
+            if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc đưa vào Download Mode để tự nhận diện.`, 'warn');
           }
-          if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc đưa vào Download Mode để tự nhận diện.`, 'warn');
           return;
         }
+        if (sam.detected && !window.__ttSamRunning && !sam.dlPollTimer && !sam.pickingSave) {
+          sam.disconnectStreak = (sam.disconnectStreak || 0) + 1;
+          if (verbose || sam.disconnectStreak >= 2) {
+            samHandleDeviceUnplugged();
+            return;
+          }
+        } else if (!sam.detected) {
+          const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
+          if (waitMsg) waitMsg.textContent = 'Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...';
+        }
       }
-    } catch (_) {}
-    if (verbose) samLog('Chưa phát hiện máy Samsung trên cổng USB/COM.', 'warn');
+    } catch (_) {
+    } finally {
+      sam.scanning = false;
+    }
+    if (verbose && !sam.detected) samLog('Chưa phát hiện máy Samsung trên cổng USB/COM.', 'warn');
   };
 
   window.ttSamCheckBootloader = async function() {
@@ -20466,6 +20555,7 @@ input:focus, select:focus, textarea:focus {
     sam.fw = null;
     sam.dlDone = false;
     sam.flashDone = false;
+    sam.disconnectStreak = 0;
     sam.stageIdx = -1;
     sam.partIdx = -1;
     sam.startTime = 0;
@@ -20494,7 +20584,8 @@ input:focus, select:focus, textarea:focus {
         if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none' && !sam.detected) {
           window.ttSamScanDevice(false);
         }
-      }, 1600);
+      }, 1000);
+      samStartDeviceWatcher();
     }
   };
 
