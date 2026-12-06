@@ -1,5 +1,6 @@
 ﻿param(
-  [int]$Port = 47890
+  [int]$Port = 47890,
+  [switch]$NoTray
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,8 @@ $csharpSource = @'
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -66,6 +69,8 @@ namespace TTMobileBridge
         private readonly string _fwDir;
         private readonly string _workDir;
         private readonly string _downloadsDir;
+        private readonly string _logPath;
+        private readonly object _logLock = new object();
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly object _flashLock = new object();
         private FlashJobState _flash = new FlashJobState();
@@ -82,26 +87,65 @@ namespace TTMobileBridge
             _toolsDir = Path.Combine(baseDir, "tools");
             _fwDir = Path.Combine(baseDir, "Firmware");
             _workDir = Path.Combine(baseDir, "work");
+            _logPath = Path.Combine(baseDir, "bridge.log");
             string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             _downloadsDir = string.IsNullOrEmpty(prof) ? _fwDir : Path.Combine(prof, "Downloads");
             _json.MaxJsonLength = 8 * 1024 * 1024;
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
         }
 
+        private void LogLine(string msg)
+        {
+            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + msg;
+            try { Console.WriteLine(line); } catch { }
+            lock (_logLock)
+            {
+                try
+                {
+                    if (File.Exists(_logPath) && new FileInfo(_logPath).Length > 524288)
+                    {
+                        File.WriteAllText(_logPath, line + Environment.NewLine, Encoding.UTF8);
+                    }
+                    else
+                    {
+                        File.AppendAllText(_logPath, line + Environment.NewLine, Encoding.UTF8);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private void TryStopPreviousInstance()
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/api/shutdown");
+                req.Method = "POST";
+                req.ContentLength = 0;
+                req.Timeout = 450;
+                req.ReadWriteTimeout = 450;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                }
+                Thread.Sleep(350);
+            }
+            catch { }
+        }
+
         public void StartBlocking()
         {
+            TryStopPreviousInstance();
             _listener = new TcpListener(IPAddress.Loopback, _port);
             _listener.Start();
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            Console.WriteLine("[OK] Bridge PC v1.1.0 dang lang nghe tai: http://127.0.0.1:" + _port);
-            Console.WriteLine("     Thu muc Firmware : " + _fwDir);
-            Console.WriteLine("     Thu muc Downloads: " + _downloadsDir);
-            Console.WriteLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
-            Console.WriteLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
-            Console.WriteLine("     Cong cu Odin4    : " + (string.IsNullOrEmpty(tp.odin4Path) ? "Chua co (chep odin4.exe vao thu muc tools\\)" : tp.odin4Path));
-            Console.WriteLine("------------------------------------------------------------------------");
+            LogLine("[OK] Bridge PC v1.2.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("     Thu muc Firmware : " + _fwDir);
+            LogLine("     Thu muc Downloads: " + _downloadsDir);
+            LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
+            LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
+            LogLine("     Cong cu Odin4    : " + (string.IsNullOrEmpty(tp.odin4Path) ? "Chua co (chep odin4.exe vao thu muc tools\\)" : tp.odin4Path));
 
             while (!_stopping)
             {
@@ -116,9 +160,91 @@ namespace TTMobileBridge
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("[WARN] Accept error: " + ex.Message);
+                    LogLine("[WARN] Accept error: " + ex.Message);
                 }
             }
+        }
+
+        private Icon CreateTrayIcon()
+        {
+            using (Bitmap bmp = new Bitmap(32, 32))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 21, 37)))
+                {
+                    g.FillEllipse(bg, 1, 1, 30, 30);
+                }
+                using (Pen ring = new Pen(Color.FromArgb(56, 189, 248), 2.2f))
+                {
+                    g.DrawEllipse(ring, 2, 2, 27, 27);
+                }
+                using (Font f = new Font("Segoe UI", 11.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush fg = new SolidBrush(Color.FromArgb(240, 249, 255)))
+                {
+                    StringFormat sf = new StringFormat();
+                    sf.Alignment = StringAlignment.Center;
+                    sf.LineAlignment = StringAlignment.Center;
+                    g.DrawString("TT", f, fg, new RectangleF(1, 2, 30, 29), sf);
+                }
+                return Icon.FromHandle(bmp.GetHicon());
+            }
+        }
+
+        public void RunWithTray()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            NotifyIcon tray = new NotifyIcon();
+            Icon ic = null;
+            try { ic = CreateTrayIcon(); } catch { }
+            tray.Icon = ic != null ? ic : SystemIcons.Application;
+            tray.Text = "T&T Mobile Bridge PC v1.2.0 (127.0.0.1:" + _port + ")";
+
+            ContextMenu menu = new ContextMenu();
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.2.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            hdr.Enabled = false;
+            menu.MenuItems.Add(hdr);
+            menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
+                try { Process.Start("https://dangquoctai92-cloud.github.io/tt-mobile/"); } catch { }
+            });
+            menu.MenuItems.Add("M\u1edf th\u01b0 m\u1ee5c tools\\ (Odin4 / ADB)", delegate {
+                try { Process.Start("explorer.exe", "\"" + _toolsDir + "\""); } catch { }
+            });
+            menu.MenuItems.Add("Xem nh\u1eadt k\u00fd (bridge.log)", delegate {
+                try
+                {
+                    if (!File.Exists(_logPath)) LogLine("Khoi tao bridge.log");
+                    Process.Start("notepad.exe", "\"" + _logPath + "\"");
+                }
+                catch { }
+            });
+            menu.MenuItems.Add("-");
+            menu.MenuItems.Add("T\u1eaft Bridge PC", delegate {
+                Stop();
+                tray.Visible = false;
+                tray.Dispose();
+                Application.Exit();
+            });
+
+            tray.ContextMenu = menu;
+            tray.DoubleClick += delegate {
+                try { Process.Start("https://dangquoctai92-cloud.github.io/tt-mobile/"); } catch { }
+            };
+            Application.ApplicationExit += delegate {
+                try { tray.Visible = false; tray.Dispose(); } catch { }
+            };
+            tray.Visible = true;
+            try
+            {
+                tray.ShowBalloonTip(2500, "T&T Mobile Bridge PC", "\u0110ang ch\u1ea1y ng\u1ea7m — s\u1eb5n s\u00e0ng k\u1ebft n\u1ed1i Web & c\u00e1p USB!", ToolTipIcon.Info);
+            }
+            catch { }
+
+            Task.Run(delegate { StartBlocking(); });
+            Application.Run();
         }
 
         public void Stop()
@@ -405,6 +531,18 @@ namespace TTMobileBridge
                 of["path"] = _toolsDir;
                 return of;
             }
+            if (path == "/api/shutdown" && method == "POST")
+            {
+                Task.Run(delegate {
+                    Thread.Sleep(180);
+                    Stop();
+                    try { Application.Exit(); } catch { }
+                });
+                Dictionary<string, object> sd = new Dictionary<string, object>();
+                sd["ok"] = true;
+                sd["stopping"] = true;
+                return sd;
+            }
             Dictionary<string, object> nf = new Dictionary<string, object>();
             nf["ok"] = false;
             nf["error"] = "Endpoint not found: " + path;
@@ -524,7 +662,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.1.0";
+            res["version"] = "1.2.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -1451,7 +1589,11 @@ Add-Type -TypeDefinition $csharpSource -ReferencedAssemblies @(
 
 $srv = New-Object TTMobileBridge.BridgeServer($Port, $baseDir)
 try {
-  $srv.StartBlocking()
+  if ($NoTray) {
+    $srv.StartBlocking()
+  } else {
+    $srv.RunWithTray()
+  }
 } finally {
   $srv.Stop()
 }

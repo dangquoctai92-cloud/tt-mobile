@@ -4726,7 +4726,7 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-bridge-dl-top">
           <div>
             <div style="font-size:13px;font-weight:800;color:#e0f2fe">T&amp;T Mobile Bridge PC (Windows 10/11)</div>
-            <div style="font-size:12px;color:var(--text3);margin-top:2px">Giải nén → Bấm đúp <code style="font-family:var(--mono);color:#7dd3fc">Chay-TT-Bridge.bat</code> → Web tự kết nối xanh lá sau 3 giây</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:2px">Giải nén → Bấm đúp <code style="font-family:var(--mono);color:#7dd3fc">Chay-TT-Bridge.bat</code> (tự ẩn chạy ngầm dưới khay hệ thống, không hiện bảng đen) → Web tự kết nối xanh lá</div>
           </div>
           <a class="btn btn-blue" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" style="white-space:nowrap">
             ⬇ Tải App PC (.zip)
@@ -5272,10 +5272,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1845"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1855"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1845';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1855';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19288,7 +19288,7 @@ input:focus, select:focus, textarea:focus {
 
   window.ttFlashOnDownloadBridge = function() {
     if (typeof toast === 'function') {
-      toast('Đang tải TT-Mobile-Bridge-Win.zip — giải nén rồi bấm đúp Chay-TT-Bridge.bat, web sẽ tự kết nối!', 'info');
+      toast('Đang tải TT-Mobile-Bridge-Win.zip — giải nén rồi bấm đúp Chay-TT-Bridge.bat, app tự ẩn chạy ngầm dưới khay hệ thống (góc dưới phải)!', 'info');
     }
   };
 

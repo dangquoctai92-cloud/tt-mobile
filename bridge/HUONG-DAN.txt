@@ -1,17 +1,14 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 1.0.0)
-=====================================================
+T&T MOBILE - BRIDGE PC CHO WINDOWS (PHIEN BAN 1.2.0 - CHAY NGAM)
+==================================================================
 
-CACH CHAY NHANH (KHONG CAN CAI DAT):
+CACH CHAY NHANH (KHONG HIEN BANG DEN):
 1. Giai nen toan bo thu muc nay ra Desktop hoac o D:\ (vi du D:\TT-Mobile-Bridge\).
 2. Bam dup file: Chay-TT-Bridge.bat
-   - Giu cua so den mo thu nho o thanh taskbar.
-   - Quay lai trinh duyet Web T&T Mobile -> muc "Up ROM / Flash", nut trang thai se tu dong chuyen XANH LA ("Da ket noi Bridge PC").
+   - App tu an chay ngam khong hien cua so den tren man hinh.
+   - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
+   - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
-CAM DIEN THOAI SAMSUNG DE TU NHAN DIEN:
-- Cai Samsung USB Driver (neu PC chua nhan cong Samsung Mobile USB Modem / Download Mode).
-- Hoac bat "Go loi USB" (USB Debugging) tren may khach de doc nhanh Model, CSC, Binary Bit, Pin va tu vao Download Mode.
-
-NAP ROM 1 CHAM TU DONG (ODIN4):
-- Khi ban da tai file ROM .zip ve thu muc Downloads cua trinh duyet (hoac chon file trong tab "Da co file tren PC"), Web + Bridge se tu dong phat hien file.
-- De nap truc tiep khong can mo cua so Odin thu cong, chep file odin4.exe vao thu muc tools\ nam cung cho voi Chay-TT-Bridge.bat.
-- ADB & Fastboot co the bam nut "Cai tu dong ADB / Fastboot" ngay trong popup Cau hinh Bridge PC tren web.
+DONG BO WEB & CAM MAY THAT:
+- Quay lai trinh duyet Web T&T Mobile -> muc "Up ROM / Flash", nut trang thai se tu dong chuyen XANH LA ("Da ket noi Bridge PC").
+- Neu may chua co Driver Samsung USB hoac ADB, bam truc tiep nut "Tai Driver" / "Cai ADB" ngay tren Web.
+- De nap Samsung 1 cham bang Odin4, chep odin4.exe vao thu muc tools\ (chuot phai icon khay -> Mo thu muc tools\).
