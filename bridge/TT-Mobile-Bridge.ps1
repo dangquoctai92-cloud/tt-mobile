@@ -3065,6 +3065,9 @@ namespace TTMobileBridge
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
         private string _drvSetupStatus = "idle";
+        private readonly object _infVidLock = new object();
+        private DateTime _infVidCacheTime = DateTime.MinValue;
+        private string _infVidText = "";
         private TcpListener _listener;
         private volatile bool _stopping = false;
 
@@ -4021,6 +4024,48 @@ namespace TTMobileBridge
             return false;
         }
 
+        private string GetCombinedOemInfText()
+        {
+            lock (_infVidLock)
+            {
+                if ((DateTime.UtcNow - _infVidCacheTime).TotalSeconds < 30.0) return _infVidText;
+                StringBuilder sb = new StringBuilder();
+                try
+                {
+                    string infDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
+                    if (Directory.Exists(infDir))
+                    {
+                        string[] files = Directory.GetFiles(infDir, "oem*.inf");
+                        for (int i = 0; i < files.Length; i++)
+                        {
+                            try
+                            {
+                                FileInfo fi = new FileInfo(files[i]);
+                                if (fi.Length > 1048576) continue;
+                                sb.AppendLine(File.ReadAllText(files[i], Encoding.UTF8));
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+                _infVidText = sb.ToString();
+                _infVidCacheTime = DateTime.UtcNow;
+                return _infVidText;
+            }
+        }
+
+        private bool HasOemInfMatch(string[] tokens)
+        {
+            string txt = GetCombinedOemInfText();
+            if (string.IsNullOrEmpty(txt) || tokens == null) return false;
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(tokens[i]) && txt.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
         private Dictionary<string, object> DetectDrivers()
         {
             bool samsungUsb = false;
@@ -4094,22 +4139,23 @@ namespace TTMobileBridge
                 catch { }
             }
 
-            if (!samsungUsb && HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus" }))
+            if (!samsungUsb && (HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus" }) || HasOemInfMatch(new[] { "VID_04E8" })))
             {
                 samsungUsb = true;
-                samsungDetail = "Windows DriverStore (ssud)";
+                samsungDetail = "Windows DriverStore (04E8)";
             }
 
-            bool androidUsb = regGoogleAndroid || HasDriverStoreMatch(new[] { "android_winusb", "google_usb" });
-            bool qualcomm9008 = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
-            bool mtk = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
-            bool huaweiCom = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" });
+            bool androidUsb = regGoogleAndroid || HasDriverStoreMatch(new[] { "android_winusb", "google_usb" }) || HasOemInfMatch(new[] { "VID_18D1" });
+            bool qualcomm9008 = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" }) || HasOemInfMatch(new[] { "VID_05C6", "PID_9008" });
+            bool mtk = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" }) || HasOemInfMatch(new[] { "VID_0E8D" });
+            bool huaweiCom = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" }) || HasOemInfMatch(new[] { "VID_12D1", "VID_3517" });
 
-            bool xiaomiUsb = androidUsb || regXiaomi || HasDriverStoreMatch(new[] { "miusb", "xiaomi" });
-            bool oppoUsb = androidUsb || regOppo || HasDriverStoreMatch(new[] { "oppo", "oplus", "realme" });
-            bool realmeUsb = androidUsb || regRealme || regOppo || HasDriverStoreMatch(new[] { "realme", "oplus", "oppo" });
-            bool vivoUsb = androidUsb || regVivo || HasDriverStoreMatch(new[] { "vivo" });
-            bool honorUsb = androidUsb || huaweiCom || regHonor;
+            // Strict per-brand USB verification (no generic androidUsb false-positive)
+            bool xiaomiUsb = regXiaomi || HasDriverStoreMatch(new[] { "miusb", "xiaomi" }) || HasOemInfMatch(new[] { "VID_2717", "xiaomiwinusb" });
+            bool oppoUsb = regOppo || HasDriverStoreMatch(new[] { "oppo", "oplus" }) || HasOemInfMatch(new[] { "VID_22D9" });
+            bool realmeUsb = regRealme || regOppo || HasDriverStoreMatch(new[] { "realme", "oplus", "oppo" }) || HasOemInfMatch(new[] { "VID_22D9" });
+            bool vivoUsb = regVivo || HasDriverStoreMatch(new[] { "vivo" }) || HasOemInfMatch(new[] { "VID_2D95" });
+            bool honorUsb = huaweiCom || regHonor;
 
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["samsungUsb"] = samsungUsb;
@@ -4124,6 +4170,24 @@ namespace TTMobileBridge
             d["vivoUsb"] = vivoUsb;
             d["honorUsb"] = honorUsb;
             return d;
+        }
+
+        public static string IdentifyAdbBrand(string adbBrandRaw, string adbMfrRaw, string modelRaw, string extraRaw)
+        {
+            string b = (adbBrandRaw ?? "").Trim().ToLowerInvariant();
+            string m = (adbMfrRaw ?? "").Trim().ToLowerInvariant();
+            string mod = (modelRaw ?? "").Trim().ToUpperInvariant();
+            string ex = (extraRaw ?? "").Trim().ToLowerInvariant();
+            string combined = b + " " + m + " " + ex;
+
+            if (b.Contains("samsung") || m.Contains("samsung") || mod.StartsWith("SM-") || mod.StartsWith("SC-") || mod.StartsWith("GT-")) return "samsung";
+            if (b.Contains("realme") || m.Contains("realme") || mod.StartsWith("RMX")) return "realme";
+            if (b.Contains("vivo") || b.Contains("iqoo") || m.Contains("vivo") || mod.StartsWith("PD")) return "vivo";
+            if (b.Contains("honor") || m.Contains("honor") || b.Contains("huawei") || m.Contains("huawei") || ex.Contains("magicos") || ex.Contains("emui")) return "honor";
+            if (b.Contains("oppo") || m.Contains("oppo") || mod.StartsWith("CPH")) return "oppo";
+            if (b.Contains("xiaomi") || b.Contains("redmi") || b.Contains("poco") || b.Contains("blackshark") || m.Contains("xiaomi") || ex.Contains("miui") || ex.Contains("hyperos")) return "xiaomi";
+            if (combined.Contains("oplus")) return "oppo";
+            return "";
         }
 
         private Dictionary<string, object> BuildHealth()
@@ -4150,7 +4214,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.4.1";
+            res["version"] = "2.4.2";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -4720,14 +4784,27 @@ namespace TTMobileBridge
 
                 if (!string.IsNullOrEmpty(adbSerial))
                 {
+                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.model; getprop ro.csc.sales_code; getprop ril.sales_code; getprop ro.bootloader; getprop ro.build.version.release; getprop ro.product.brand; getprop ro.product.manufacturer; dumpsys battery\"", 3500);
+                    string[] pl = props.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
+                    string adbRawModel = pl.Length >= 1 ? pl[0].Trim() : adbModelProp;
+                    string adbBrandStr = pl.Length >= 6 ? pl[5].Trim() : "";
+                    string adbMfrStr = pl.Length >= 7 ? pl[6].Trim() : "";
+                    string identified = IdentifyAdbBrand(adbBrandStr, adbMfrStr, adbRawModel, "");
+                    if (!string.IsNullOrEmpty(identified) && identified != "samsung")
+                    {
+                        res["connected"] = false;
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = identified.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua ADB — vui long quay lai chon dung hang!", identified.ToUpperInvariant(), string.IsNullOrEmpty(adbRawModel) ? adbBrandStr : adbRawModel);
+                        return res;
+                    }
+
                     res["connected"] = true;
                     res["adbReady"] = true;
                     res["serial"] = adbSerial;
                     if (!res.ContainsKey("imei") || string.IsNullOrEmpty(Convert.ToString(res["imei"])))
                         res["imei"] = adbSerial;
 
-                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.model; getprop ro.csc.sales_code; getprop ril.sales_code; getprop ro.bootloader; getprop ro.build.version.release; dumpsys battery\"", 3500);
-                    string[] pl = props.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
                     if (pl.Length >= 1 && !string.IsNullOrWhiteSpace(pl[0]))
                     {
                         string mCode = NormalizeModel(pl[0]);
@@ -5825,7 +5902,7 @@ namespace TTMobileBridge
                             }
                         }
                     }
-                    lock (_drvSetupLock) { _drvSetupStatus = "ready"; }
+                    lock (_drvSetupLock) { _drvSetupStatus = "ready"; _infVidCacheTime = DateTime.MinValue; }
                     LogLine("[OK] Da cai dat Android USB Driver (android_winusb.inf) qua pnputil.");
                 }
                 catch (System.ComponentModel.Win32Exception)
@@ -6489,6 +6566,17 @@ namespace TTMobileBridge
                     string brd = pl.Length > 1 ? pl[1].Trim().ToLowerInvariant() : "";
                     string miuiVer = pl.Length > 2 ? pl[2].Trim() : "";
                     bool isXiaomiBrand = mfr.Contains("xiaomi") || brd.Contains("xiaomi") || brd.Contains("redmi") || brd.Contains("poco") || brd.Contains("blackshark") || !string.IsNullOrEmpty(miuiVer);
+                    if (!isXiaomiBrand)
+                    {
+                        string devModelTmp = pl.Length > 5 ? pl[5].Trim() : "";
+                        string identified = IdentifyAdbBrand(brd, mfr, devModelTmp, "");
+                        if (!string.IsNullOrEmpty(identified))
+                        {
+                            res["brandMismatch"] = true;
+                            res["detectedBrand"] = identified.ToUpperInvariant();
+                            res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua ADB — vui long doi sang dung hang {0}!", identified.ToUpperInvariant(), string.IsNullOrEmpty(devModelTmp) ? identified : devModelTmp);
+                        }
+                    }
                     if (isXiaomiBrand)
                     {
                         string devCode = pl.Length > 3 ? pl[3].Trim().ToLowerInvariant() : "";
@@ -7726,7 +7814,7 @@ namespace TTMobileBridge
             string b = (brand ?? "").Trim().ToLowerInvariant();
             if (b == "oppo") return "https://support.oppo.com/vn/software-update/";
             if (b == "realme") return "https://www.realme.com/vn/support/software-update";
-            if (b == "vivo") return "https://www.vivo.com/vn/support/upgradePackage";
+            if (b == "vivo") return "https://www.vivo.com/vn/support/system-update";
             if (b == "honor") return "https://www.honor.com/vn/support/";
             return "https://www.google.com/search?q=" + Uri.EscapeDataString(b + " " + (model ?? "") + " firmware");
         }
@@ -7861,14 +7949,33 @@ namespace TTMobileBridge
                     if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vendor.oplus.market.name", 2000).Trim();
                     if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.market.name", 2000).Trim();
                     if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.config.marketing_name", 2000).Trim();
+                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop msc.config.marketing_name", 2000).Trim();
 
                     string buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.version.ota", 2000).Trim();
                     if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.product.version", 2000).Trim();
+                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.comp.real.hl.product_base_version", 2000).Trim();
                     if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.display.id", 2000).Trim();
+
+                    string detectedOem = IdentifyAdbBrand(adbBrand, adbMfr, model, market + " " + buildId);
+                    if (!string.IsNullOrEmpty(detectedOem) && detectedOem != brand)
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = detectedOem.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua ADB — vui long doi sang dung hang {0}!", detectedOem.ToUpperInvariant(), string.IsNullOrEmpty(market) ? model : market);
+                        return res;
+                    }
 
                     string rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.oplus.regionmark", 2000).Trim();
                     if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.country.code", 2000).Trim();
                     if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.hw.country", 2000).Trim();
+                    if (string.IsNullOrEmpty(rgn) && brand == "honor" && !string.IsNullOrEmpty(buildId))
+                    {
+                        if (buildId.IndexOf("(C636", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "SEA/C636";
+                        else if (buildId.IndexOf("(C431", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "EU/C431";
+                        else if (buildId.IndexOf("(C00", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "CN/C00";
+                        else if (buildId.IndexOf("(C185", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "MEA/C185";
+                        else if (buildId.IndexOf("(C675", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "IN/C675";
+                    }
 
                     string flashLocked = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.flash.locked", 2000).Trim();
                     string vbState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.verifiedbootstate", 2000).Trim().ToLowerInvariant();

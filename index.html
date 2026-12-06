@@ -4529,7 +4529,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.1 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.2 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4742,7 +4742,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="oem-brand-logo" aria-label="Hãng"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.1 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.2 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -5704,10 +5704,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2420"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2430"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2420';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2430';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19674,7 +19674,7 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.4.1)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.4.2)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
@@ -19727,7 +19727,7 @@ input:focus, select:focus, textarea:focus {
           if (oemEngBtn) oemEngBtn.style.display = 'none';
         } else {
           oemEngEl.classList.add('is-warn');
-          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.4.1)';
+          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.4.2)';
           if (oemEngBtn) oemEngBtn.style.display = '';
         }
       } else {
@@ -20264,19 +20264,50 @@ input:focus, select:focus, textarea:focus {
     }
   };
 
+  const OEM_DRIVER_PORTALS = {
+    samsung: 'https://developer.samsung.com/mobile/android-usb-driver.html',
+    xiaomi: 'https://www.mi.com/global/support/',
+    oppo: 'https://support.oppo.com/vn/software-update/',
+    realme: 'https://www.realme.com/vn/support/software-update',
+    vivo: 'https://www.vivo.com/vn/support/system-update',
+    honor: 'https://www.honor.com/vn/support/'
+  };
+
+  function setWaitStatusMsg(waitSelector, mismatchMsg) {
+    const el = document.querySelector(waitSelector + ' .sam-wait-msg');
+    if (!el) return;
+    if (mismatchMsg) {
+      el.textContent = mismatchMsg;
+      el.style.color = '#fbbf24';
+    } else {
+      el.textContent = 'Chờ cắm cáp USB...';
+      el.style.color = '';
+    }
+  }
+
   window.ttFlashInstallDriver = async function(brandArg) {
     const bId = String(brandArg || (state.step === 'oem' && typeof oem !== 'undefined' ? oem.brand : state.brandId) || 'xiaomi').toLowerCase();
     if (bId === 'samsung') {
-      try { window.open('https://developer.samsung.com/mobile/android-usb-driver.html', '_blank', 'noopener,noreferrer'); } catch (_) {}
+      try { window.open(OEM_DRIVER_PORTALS.samsung, '_blank', 'noopener,noreferrer'); } catch (_) {}
       window.ttFlashOnDownloadDriver();
       return;
     }
 
     const tools = (state.bridgeStatus === 'online' && state.bridgeInfo && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
+    const drv = (state.bridgeStatus === 'online' && state.bridgeInfo && state.bridgeInfo.drivers) ? state.bridgeInfo.drivers : null;
+    if (drv && drv.androidUsb) {
+      const url = OEM_DRIVER_PORTALS[bId] || 'https://developer.android.com/studio/run/oem-usb';
+      try { window.open(url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+      if (typeof toast === 'function') {
+        toast(`PC đã có Google Android USB — đang mở trang ${bId.toUpperCase()} để tải Driver/PC Suite riêng, cài xong bấm "↻ Kiểm tra"!`, 'info');
+      }
+      return;
+    }
+
     if (!tools || !tools.driverInstallBuiltin) {
       try { window.open('https://dl.google.com/android/repository/usb_driver_r13-windows.zip', '_blank', 'noopener,noreferrer'); } catch (_) {}
       if (typeof toast === 'function') {
-        toast('Đang tải Google Android USB Driver — hoặc cập nhật Bridge PC v2.4.1 để cài tự động 1 chạm!', 'info');
+        toast('Đang tải Google Android USB Driver — hoặc cập nhật Bridge PC v2.4.2 để cài tự động 1 chạm!', 'info');
       }
       return;
     }
@@ -20302,9 +20333,11 @@ input:focus, select:focus, textarea:focus {
         const drvNow = state.bridgeInfo && state.bridgeInfo.drivers ? state.bridgeInfo.drivers : null;
         const toolsNow = state.bridgeInfo && state.bridgeInfo.tools ? state.bridgeInfo.tools : null;
         const st = toolsNow && toolsNow.driverSetupStatus ? String(toolsNow.driverSetupStatus) : '';
-        if ((drvNow && (drvNow[key] || drvNow.androidUsb)) || st === 'ready') {
+        if ((drvNow && drvNow[key]) || st === 'ready') {
           restoreBtns();
-          if (typeof toast === 'function') toast('Đã cài xong Driver USB thành công!', 'success');
+          if (typeof toast === 'function') {
+            toast(drvNow && drvNow[key] ? 'Đã cài xong Driver USB thành công!' : 'Đã cài Google Android USB Driver! Nếu máy chưa nhận cổng riêng, bấm lại để mở trang tải Suite hãng.', drvNow && drvNow[key] ? 'success' : 'info');
+          }
           return;
         }
         if (st === 'cancelled') {
@@ -21425,8 +21458,7 @@ input:focus, select:focus, textarea:focus {
             return;
           }
         } else if (!sam.detected) {
-          const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
-          if (waitMsg) waitMsg.textContent = 'Chờ cắm cáp USB...';
+          setWaitStatusMsg('#sam-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }
     } catch (_) {
@@ -23029,6 +23061,8 @@ input:focus, select:focus, textarea:focus {
             miHandleDeviceUnplugged();
             return;
           }
+        } else if (!mi.detected) {
+          setWaitStatusMsg('#mi-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }
     } catch (_) {
@@ -23460,7 +23494,7 @@ input:focus, select:focus, textarea:focus {
       secTitle: 'OTA Push / ADB Sideload',
       edlTitle: 'EDL 9008 / MTK BROM',
       authLabel: 'Vivo Auth Server / Tool chuyên dụng',
-      portalDefault: 'https://www.vivo.com/vn/support/upgradePackage'
+      portalDefault: 'https://www.vivo.com/vn/support/system-update'
     },
     honor: {
       name: 'Honor',
@@ -24285,6 +24319,8 @@ input:focus, select:focus, textarea:focus {
             oemHandleDeviceUnplugged();
             return;
           }
+        } else if (!oem.detected) {
+          setWaitStatusMsg('#oem-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }
     } catch (_) {

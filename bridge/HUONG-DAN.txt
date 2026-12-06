@@ -1,4 +1,4 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.4.1 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.4.2 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
 ================================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
@@ -8,8 +8,8 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
-TINH NANG TU DONG HOA HOAN TOAN (v2.4.1):
-- Kiem tra & Cai dat tu dong Driver USB + Google ADB/Fastboot: tự kiem tra Driver rieng cho Samsung, Xiaomi, OPPO, Vivo, Realme, Honor; co nut "Cai Driver" 1 cham cho Windows khi thieu.
+TINH NANG TU DONG HOA HOAN TOAN (v2.4.2):
+- Kiem tra Driver USB chinh xac theo tung hang qua Windows oem*.inf & DriverStore (Samsung VID_04E8, Xiaomi VID_2717, OPPO/Realme VID_22D9, Vivo VID_2D95, Honor VID_12D1) + chan nhan nham hang qua ADB.
 - Samsung: Tai firmware truc tiep tu may chu Samsung FUS (zacharee/SamloaderKotlin + auth_param.dat) va nap qua loi Odin/Loke tich hop san (.zip, .tar.md5, .lz4 >4GB).
 - Xiaomi / Redmi / POCO: Tu nhan dien Fastboot, Mi Assistant Recovery Sideload, ADB va 9008/MTK BROM; chi mo Fastboot (.tgz) khi da Unlock Bootloader va dung Mi Assistant (.zip) khi khoa Bootloader.
 - OPPO / Realme: Nhan dien ADB/Fastboot/Sideload & 9008/BROM; tra cuu & tai OTA theo ma may (CPH/RMX); ho tro Day OTA (/sdcard/), ADB Sideload (cho may khoa BL) va Fastboot (neu da Unlock BL); canh bao trung thuc khi goi .ofp/.ops hoac cong 9008 can OPlus Auth.
