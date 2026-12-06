@@ -5250,10 +5250,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2130"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2140"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2130';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2140';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17145,7 +17145,7 @@ if ('serviceWorker' in navigator) {
 }
 .sam-pipeline {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -19805,7 +19805,7 @@ input:focus, select:focus, textarea:focus {
     return acc;
   }, {});
 
-  const SAM_STAGES = ['Kiểm tra FW', 'Vào Download Mode', 'Giải nén ROM', 'Nạp Firmware', 'Hoàn tất (PASS)'];
+  const SAM_STAGES = ['Kiểm tra FW', 'Giải nén ROM', 'Nạp Firmware', 'Hoàn tất (PASS)'];
   const SAM_PARTS = ['PIT', 'BL', 'AP', 'CP', 'HOME_CSC', 'REBOOT'];
 
   const sam = {
@@ -20675,7 +20675,7 @@ input:focus, select:focus, textarea:focus {
               }
               seenLogs = st.logs.length;
             }
-            if (typeof st.stageIdx === 'number') sam.stageIdx = st.stageIdx;
+            if (typeof st.stageIdx === 'number') sam.stageIdx = st.stageIdx < 0 ? -1 : (st.stageIdx <= 1 ? 0 : Math.min(SAM_STAGES.length - 1, st.stageIdx - 1));
             if (typeof st.partIdx === 'number') sam.partIdx = st.partIdx;
             samRenderPipeline();
             if (fFill) fFill.style.transform = `scaleX(${((st.pct || 0) / 100).toFixed(3)})`;
