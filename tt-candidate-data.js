@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1335';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1350';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -970,7 +970,7 @@ async function applyServerSnapshot(rows,binding){
    const nextAck=db.ackedDeletes.filter(x=>{
     const n=Number(x&&x.ticketId);
     const small=Number.isSafeInteger(n)&&n>0&&n<1000000;
-    const crossDs=Boolean(x&&x.datasetId&&x.datasetId!==binding.datasetId);
+    const crossDs=!x||x.datasetId!==binding.datasetId;
     return !(small||crossDs);
    });
    if(nextAck.length!==db.ackedDeletes.length){db.ackedDeletes=nextAck;pruned++;}

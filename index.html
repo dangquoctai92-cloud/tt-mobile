@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1335"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1350"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1335';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1350';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -11607,9 +11607,10 @@ async function pullFromSheets(opts) {
   if(!silent)toast('Đã áp dụng snapshot v2 đủ trang; '+result.applied+' phiếu cập nhật.','success');
   return {status:'applied',...result,revision:snapshot.revision};
  }catch(e){
-  console.warn('[pullFromSheets]',e&&(e.code||e.message)||e);
-  if(!silent)toast('Không thể pull v2 an toàn; giữ toàn bộ dữ liệu local/pending.','warning');
-  return {status:'blocked',errorCode:e.code||String(e.message).replace(/[^A-Z_]/g,'').slice(0,50)};
+  const errHint=String((e&&(e.code?e.code+(e.message?': '+e.message:''):e.message))||e||'UNKNOWN').slice(0,180);
+  console.warn('[pullFromSheets]',errHint);
+  if(!silent)toast('Không thể pull v2 an toàn ['+errHint+']; giữ toàn bộ dữ liệu local/pending.','warning');
+  return {status:'blocked',errorCode:e&&e.code||String(e&&e.message||'').replace(/[^A-Z_]/g,'').slice(0,50)};
  }
 }
 // ══════ DRIVE STATUS
