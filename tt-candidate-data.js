@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1405';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1430';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -444,6 +444,12 @@ function getView(){
  if(bootstrapError||bootstrapStatus==='BLOCKED')throw (bootstrapError||fail('Kho canonical đang bị khóa phục hồi.','CANONICAL_CORRUPT'));
  if(!ready||canonicalCache===null)throw fail('Kho canonical chưa sẵn sàng.','NOT_READY');
  return clone(canonicalCache);
+}
+function hasPendingSync(){
+ if(!ready||canonicalCache===null)return true;
+ if(Array.isArray(canonicalCache.outbox)&&canonicalCache.outbox.length>0)return true;
+ if(Array.isArray(canonicalCache.tombstones)&&canonicalCache.tombstones.length>0)return true;
+ return Array.isArray(canonicalCache.tickets)&&canonicalCache.tickets.some(t=>t&&(t.needs_sync||t.pending_operation_id));
 }
 function getBootstrapState(){
  return {status:bootstrapStatus,ready,fromIdb:canonicalFromIdb,epoch:canonicalEpoch,lineageId:currentLineageId,buildId:BUILD_ID,projectionStale,lastProjectionError:lastProjectionError?.message||null,error:bootstrapError?{code:bootstrapError.code,message:bootstrapError.message}:null};
@@ -1793,7 +1799,7 @@ if(typeof window!=='undefined'){
 }
 
 window.TTCandidateData={
- BUILD_ID,read,readCanonical,bootstrap,hydrate,isReady,isBlocked,getView,getBootstrapState,getRecoveryStatus,getRecoveryStatusAsync,
+ BUILD_ID,read,readCanonical,bootstrap,hydrate,isReady,isBlocked,getView,hasPendingSync,getBootstrapState,getRecoveryStatus,getRecoveryStatusAsync,
  onHydrate,images,commitTicket,commitImage,commitDelete,reconcileImages,acknowledgeTicket,acknowledgeDelete,markAllForSync,ensureOutbox,markOperationAttempted,
  draft,listDrafts,listDraftsAsync,getDraftImages,clearDraft,isHeld,stage,available,applyServerSnapshot,
  exportRecoveryPackage,restoreRecoveryPackage,adminForceRestoreRecoveryPackage,setSchemaFencing,CLIENT_PROTOCOL_VERSION
