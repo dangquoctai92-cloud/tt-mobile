@@ -4543,7 +4543,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.3.1 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4761,6 +4761,241 @@ input:focus, select:focus, textarea:focus,
         </div>
       </div>
 
+      <!-- BƯỚC 2A-OEM: OPPO / VIVO / REALME / HONOR AUTO-PILOT 1 CHẠM -->
+      <div id="fl-view-oem" style="display:none">
+        <div class="fl-ws-topbar">
+          <div class="fl-ws-left">
+            <button type="button" class="btn btn-ghost fl-back-btn" onclick="ttFlashGoHome()">← Đổi hãng</button>
+            <div class="fl-ws-brand-badge" id="oem-brand-logo" aria-label="Hãng"></div>
+          </div>
+          <div class="fl-ws-right">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.0 cho Windows">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải App PC</span>
+            </a>
+            <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-oem" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
+              <span class="fl-dot" aria-hidden="true"></span>
+              <span class="fl-bridge-label">Chưa bật Bridge PC</span>
+              <span class="fl-bridge-host">127.0.0.1:47890</span>
+            </button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="oem-btn-guide" onclick="ttOemOpenGuide()">Hướng dẫn</button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttOemSwitchManual()">Thủ công</button>
+          </div>
+        </div>
+
+        <!-- THANH MÔI TRƯỜNG MULTI-OEM -->
+        <div class="sam-env-bar" id="oem-driver-bar" aria-label="Trạng thái Driver và Công cụ">
+          <div class="sam-drv-list">
+            <div class="sam-drv-chip is-idle" id="oem-drv-adb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="oem-drv-adb-txt">ADB / Fastboot: Chờ App PC</span>
+              <button type="button" class="sam-drv-action is-accent" id="oem-drv-adb-btn" onclick="ttFlashSetupAdb()" style="display:none">⬇ Cài ADB</button>
+            </div>
+            <div class="sam-drv-chip is-idle" id="oem-drv-edl-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="oem-drv-edl-txt">Qualcomm 9008 / MTK: Chờ App PC</span>
+            </div>
+            <div class="sam-drv-chip is-idle" id="oem-drv-engine-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="oem-drv-engine-txt">Lõi nạp OEM: Chờ App PC</span>
+              <button type="button" class="sam-drv-action" id="oem-drv-engine-btn" onclick="ttFlashDownloadBridge()" style="display:none">Cập nhật App PC</button>
+            </div>
+          </div>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver, Bridge PC và quét thiết bị USB">↻ Kiểm tra</button>
+        </div>
+
+        <div class="sam-steps-stack">
+          <!-- BƯỚC 01: TỰ NHẬN DIỆN THIẾT BỊ -->
+          <section class="sam-step-card is-active" id="oem-step-1">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">01</span>
+                <div>
+                  <h3 class="sam-step-title" id="oem-s1-title">Tự nhận diện thiết bị</h3>
+                </div>
+              </div>
+              <span class="sam-step-badge is-wait" id="oem-s1-badge">Đang chờ cắm cáp</span>
+            </div>
+
+            <div id="oem-detect-waiting">
+              <div class="sam-wait-row">
+                <div class="sam-wait-msg">Chờ cắm cáp USB...</div>
+              </div>
+            </div>
+
+            <div id="oem-detect-ready" style="display:none">
+              <div class="sam-detected-bar">
+                <div class="sam-detected-main">
+                  <div class="sam-detected-name" id="oem-det-name">—</div>
+                  <div class="sam-detected-pills" id="oem-det-pills"></div>
+                </div>
+                <div class="sam-detected-actions" id="oem-det-actions">
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="oem-act-fastboot" onclick="ttOemAction('reboot-fastboot')">Vào Fastboot</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="oem-act-recovery" onclick="ttOemAction('reboot-recovery')">Vào Recovery</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="oem-act-reboot" onclick="ttOemAction('reboot-system')">Khởi động lại</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttOemResetDevice()">Đổi máy</button>
+                </div>
+              </div>
+            </div>
+            <div class="mi-strategy-bar" id="oem-strategy-bar" style="display:none"></div>
+            <div class="mi-edl-card" id="oem-edl-card" style="display:none"></div>
+          </section>
+
+          <!-- BƯỚC 02: FIRMWARE CHUẨN & CHỌN GÓI ROM -->
+          <section class="sam-step-card is-locked" id="oem-step-2">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">02</span>
+                <div>
+                  <h3 class="sam-step-title" id="oem-s2-title">Bản Firmware chuẩn &amp; Chọn file ROM</h3>
+                </div>
+              </div>
+              <span class="sam-step-badge is-idle" id="oem-s2-badge">Chờ bước 01</span>
+            </div>
+
+            <div id="oem-fw-empty" class="sam-empty-note">
+              Chờ nhận diện máy ở Bước 01.
+            </div>
+
+            <div id="oem-fw-ready-box" style="display:none">
+              <div class="mi-region-bar" id="oem-region-pills"></div>
+              <div class="sam-fw-summary">
+                <div>
+                  <div class="sam-fw-build-row">
+                    <span class="sam-fw-build" id="oem-fw-build">—</span>
+                    <span class="sam-match-tag" id="oem-fw-tag">Khớp đúng máy</span>
+                  </div>
+                  <div class="sam-fw-meta" id="oem-fw-meta">—</div>
+                </div>
+                <a class="sam-fw-link" id="oem-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Cổng tải ROM hãng ↗</a>
+              </div>
+
+              <div class="sam-dl-actions">
+                <button type="button" class="btn btn-blue sam-btn-primary" id="oem-btn-download" onclick="ttOemDownloadFw()" style="display:none">
+                  ⬇ Tải Firmware OTA
+                </button>
+                <button type="button" class="btn btn-ghost sam-local-pick" id="oem-btn-pick-local" onclick="ttOemPickLocalFile()">
+                  Chọn file ROM trên PC...
+                </button>
+                <input type="file" id="oem-local-file-input" accept=".zip,.ozip,.app,.bat,.ofp,.ops" style="display:none" onchange="ttOemUseLocalFiles(this.files)">
+              </div>
+
+              <div id="oem-dl-progress-wrap" style="display:none;margin-top:12px">
+                <div class="fl-progress-track" style="margin:0 0 6px">
+                  <div class="fl-progress-fill" id="oem-dl-fill"></div>
+                </div>
+                <div class="fl-hud-metrics">
+                  <span id="oem-dl-file">—</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px">
+                    <span><strong id="oem-dl-pct">0%</strong> · <strong id="oem-dl-spd">0 MB/s</strong></span>
+                    <button type="button" class="fl-mini-btn" id="oem-btn-cancel-dl" onclick="ttOemAbortDownload()" style="display:none;padding:2px 8px;font-size:11px">Hủy tải</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 03: BẮT ĐẦU UP ROM TỰ ĐỘNG (GATED BY BL) -->
+          <section class="sam-step-card is-locked" id="oem-step-3">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">03</span>
+                <div>
+                  <h3 class="sam-step-title">Bắt đầu Up ROM tự động</h3>
+                </div>
+              </div>
+              <div class="sam-step3-right">
+                <span class="sam-step-badge is-idle" id="oem-s3-badge">Chờ xác nhận BL</span>
+              </div>
+            </div>
+
+            <div class="sam-fw-empty" id="oem-s3-empty">
+              Chờ xác nhận trạng thái Bootloader ở Bước 01 để mở phương thức nạp phù hợp.
+            </div>
+
+            <div id="oem-s3-work" style="display:none">
+              <div class="mi-method-picker" id="oem-method-picker">
+                <button type="button" class="mi-method-btn" id="oem-meth-fastboot" onclick="ttOemSelectMethod('fastboot')">
+                  <strong>Fastboot (BL mở)</strong>
+                  <span class="mi-meth-tag" id="oem-meth-fastboot-tag">Cần Unlock BL</span>
+                </button>
+                <button type="button" class="mi-method-btn" id="oem-meth-secondary" onclick="ttOemSelectMethod('secondary')">
+                  <strong id="oem-meth-secondary-title">OTA Push / Sideload</strong>
+                  <span class="mi-meth-tag" id="oem-meth-secondary-tag">Hỗ trợ BL khóa</span>
+                </button>
+                <button type="button" class="mi-method-btn" id="oem-meth-edl" disabled>
+                  <strong id="oem-meth-edl-title">EDL 9008 / MTK BROM</strong>
+                  <span class="mi-meth-tag" id="oem-meth-edl-tag">Cần Auth</span>
+                </button>
+              </div>
+
+              <div class="sam-pipeline" id="oem-pipeline"></div>
+
+              <div class="sam-data-choice" id="oem-mode-grid">
+                <button type="button" class="sam-choice-btn is-keep active" id="oem-mode-keep" onclick="ttOemSetDataMode('keep')">
+                  <strong>Giữ dữ liệu</strong>
+                </button>
+                <button type="button" class="sam-choice-btn is-wipe" id="oem-mode-wipe" onclick="ttOemSetDataMode('wipe')">
+                  <strong>Xóa sạch máy</strong>
+                </button>
+              </div>
+
+              <div class="sam-data-choice" id="oem-ota-submode" style="display:none">
+                <button type="button" class="sam-choice-btn is-keep active" id="oem-sub-push" onclick="ttOemSetOtaSubmode('ota_push')">
+                  <strong>Đẩy OTA vào máy (/sdcard/)</strong>
+                </button>
+                <button type="button" class="sam-choice-btn is-wipe" id="oem-sub-side" onclick="ttOemSetOtaSubmode('sideload')">
+                  <strong>ADB Sideload (Recovery)</strong>
+                </button>
+              </div>
+
+              <div class="oem-otg-row" id="oem-otg-row" style="display:none">
+                <label for="oem-otg-drive">Ổ USB OTG / Thẻ nhớ (tạo thư mục <code>dload/</code>):</label>
+                <select class="oem-otg-select" id="oem-otg-drive" onchange="ttOemSelectDrive(this.value)"></select>
+                <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:12px" onclick="ttOemScanDevice(true)">↻ Tìm ổ USB</button>
+              </div>
+
+              <div class="mi-sideload-notice" id="oem-method-notice" style="display:none"></div>
+
+              <div class="sam-run-row">
+                <button type="button" class="btn btn-green sam-btn-go" id="oem-btn-start" onclick="ttOemStartAutoFlash()" disabled>
+                  ▶ Bắt đầu
+                </button>
+                <button type="button" class="btn btn-red" id="oem-btn-abort" onclick="ttOemAbort()" style="display:none">
+                  Dừng khẩn cấp
+                </button>
+              </div>
+
+              <div class="sam-flash-hud" id="oem-flash-hud">
+                <div class="fl-progress-track" style="margin:0 0 8px">
+                  <div class="fl-progress-fill" id="oem-flash-fill"></div>
+                </div>
+                <div class="fl-hud-metrics">
+                  <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="oem-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span></span>
+                  <span><strong id="oem-flash-pct">0%</strong> · <strong id="oem-flash-spd">0 MB/s</strong> · <strong id="oem-flash-time">00:00</strong></span>
+                </div>
+                <div class="sam-flash-detail" id="oem-flash-detail"></div>
+                <div class="fl-part-list" id="oem-part-list" style="margin-top:10px"></div>
+              </div>
+            </div>
+
+            <details class="sam-log-details" id="oem-log-details">
+              <summary class="sam-log-summary">
+                <span>Nhật ký kỹ thuật: <code id="oem-log-last">Sẵn sàng nhận diện thiết bị.</code></span>
+                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
+              </summary>
+              <div class="sam-log-body">
+                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttOemCopyLog()">Copy Log</button>
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttOemClearLog()">Xóa Log</button>
+                </div>
+                <div class="fl-console" id="oem-console" style="height:150px" aria-live="polite"></div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+
       <!-- BƯỚC 2B: KHÔNG GIAN NẠP ROM (CÁC HÃNG KHÁC & THỦ CÔNG) -->
       <div id="fl-view-workspace" style="display:none">
         <div class="fl-ws-topbar">
@@ -4972,6 +5207,15 @@ input:focus, select:focus, textarea:focus,
     <button type="button" class="sam-res-close" onclick="ttMiCloseResultModal()" aria-label="Đóng">×</button>
     <div id="mi-res-modal-body"></div>
     <div class="sam-res-actions" id="mi-res-modal-footer"></div>
+  </div>
+</div>
+
+<!-- MODAL THÔNG BÁO KẾT QUẢ UP ROM MULTI-OEM -->
+<div class="modal-overlay" id="oem-result-modal" role="dialog" aria-modal="true" aria-labelledby="oem-res-heading" onclick="if(event.target===this) ttOemCloseResultModal()">
+  <div class="modal sam-res-modal" id="oem-res-card">
+    <button type="button" class="sam-res-close" onclick="ttOemCloseResultModal()" aria-label="Đóng">×</button>
+    <div id="oem-res-modal-body"></div>
+    <div class="sam-res-actions" id="oem-res-modal-footer"></div>
   </div>
 </div>
 
@@ -5500,10 +5744,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2370"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2400"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2370';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2400';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8274,7 +8518,7 @@ function normalizeBrand(brand, model) {
 }
 
 // ══════ SHARED DIALOG OPEN/CLOSE TRANSITION CONTROLLER ══════
-const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'fl-guide-modal'];
+const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'oem-result-modal', 'fl-guide-modal'];
 const ttDialogStateMap = new WeakMap();
 let ttPendingFormReturnFocus = null;
 function ttGetDialogState(el) {
@@ -8326,7 +8570,7 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
-    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'fl-guide-modal'].some(id => {
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal', 'oem-result-modal', 'fl-guide-modal'].some(id => {
       const x = document.getElementById(id);
       return !!(x && x.classList.contains('open'));
     });
@@ -16654,7 +16898,7 @@ if ('serviceWorker' in navigator) {
 
 .fl-brand-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   width: 100%;
   box-sizing: border-box;
@@ -17464,7 +17708,7 @@ if ('serviceWorker' in navigator) {
 .sam-flash-hud.is-pass {
   border-color: rgba(16,185,129,.48);
 }
-#sam-result-modal, #mi-result-modal, #fl-guide-modal {
+#sam-result-modal, #mi-result-modal, #oem-result-modal, #fl-guide-modal {
   align-items: center !important;
   justify-content: center !important;
   padding: 18px !important;
@@ -17610,6 +17854,30 @@ if ('serviceWorker' in navigator) {
 .mi-method-btn.is-edl-active .mi-meth-tag { color: #fca5a5; }
 @media (max-width: 720px) {
   .mi-method-picker, .mi-mode-grid { grid-template-columns: 1fr; }
+}
+.oem-otg-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(56,189,248,.28);
+  background: rgba(56,189,248,.07);
+  font-size: 12.5px;
+  color: var(--text2);
+}
+.oem-otg-select {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(15,23,42,.85);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
 }
 .sam-choice-btn.is-danger.active {
   border-color: rgba(239,68,68,.75);
@@ -19002,7 +19270,7 @@ input:focus, select:focus, textarea:focus {
     alert: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#f87171"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
   };
 
-  const FL_BRAND_LOGOS = {"samsung": {"vb": "0 9.8 24 4.4", "fill": "#F8FAFC", "w": 154, "h": 29, "d": "M19.8166 10.2808l.0459 2.6934h-.023l-.7793-2.6934h-1.2837v3.3925h.8481l-.0458-2.785h.023l.8366 2.785h1.2264v-3.3925zm-16.149 0l-.6418 3.427h.9284l.4699-3.1175h.0229l.4585 3.1174h.9169l-.6304-3.4269zm5.1805 0l-.424 2.6132h-.023l-.424-2.6132H6.5788l-.0688 3.427h.8596l.023-3.0832h.0114l.573 3.0831h.8711l.5731-3.083h.023l.0228 3.083h.8596l-.0802-3.4269zm-7.2664 2.4527c.0343.0802.0229.1949.0114.2522-.0229.1146-.1031.2292-.3324.2292-.2177 0-.3438-.126-.3438-.3095v-.3323H0v.2636c0 .7679.6074.9971 1.2493.9971.6189 0 1.1346-.2178 1.2149-.7794.0458-.298.0114-.4928 0-.5616-.1605-.722-1.467-.9283-1.5588-1.3295-.0114-.0688-.0114-.1375 0-.1834.023-.1146.1032-.2292.3095-.2292.2063 0 .321.126.321.3095v.2063h.8595v-.2407c0-.745-.6762-.8596-1.1576-.8596-.6074 0-1.1117.2063-1.2034.7564-.023.149-.0344.2866.0114.4585.1376.7106 1.364.9169 1.5358 1.3524m11.152 0c.0343.0803.0228.1834.0114.2522-.023.1146-.1032.2292-.3324.2292-.2178 0-.3438-.126-.3438-.3095v-.3323h-.917v.2636c0 .7564.596.9857 1.2379.9857.6189 0 1.1232-.2063 1.2034-.7794.0459-.298.0115-.4814 0-.5616-.1375-.7106-1.4327-.9284-1.5243-1.318-.0115-.0688-.0115-.1376 0-.1835.0229-.1146.1031-.2292.3094-.2292.1948 0 .321.126.321.3095v.2063h.848v-.2407c0-.745-.6647-.8596-1.146-.8596-.6075 0-1.1004.1948-1.192.7564-.023.149-.023.2866.0114.4585.1376.7106 1.341.9054 1.513 1.3524m2.8882.4585c.2407 0 .3094-.1605.3323-.2522.0115-.0343.0115-.0917.0115-.126v-2.533h.871v2.4642c0 .0688 0 .1948-.0114.2292-.0573.6419-.5616.8482-1.192.8482-.6303 0-1.1346-.2063-1.192-.8482 0-.0344-.0114-.1604-.0114-.2292v-2.4642h.871v2.533c0 .0458 0 .0916.0115.126 0 .0917.0688.2522.3095.2522m7.1518-.0344c.2522 0 .3324-.1605.3553-.2522.0115-.0343.0115-.0917.0115-.126v-.4929h-.3553v-.5043H24v.917c0 .0687 0 .1145-.0115.2292-.0573.6303-.596.8481-1.2034.8481-.6075 0-1.1461-.2178-1.2034-.8481-.0115-.1147-.0115-.1605-.0115-.2293v-1.444c0-.0574.0115-.172.0115-.2293.0802-.6419.596-.8482 1.2034-.8482s1.1347.2063 1.2034.8482c.0115.1031.0115.2292.0115.2292v.1146h-.8596v-.1948s0-.0803-.0115-.1261c-.0114-.0802-.0802-.2521-.3438-.2521-.2521 0-.321.1604-.3438.2521-.0115.0458-.0115.1032-.0115.1605v1.5702c0 .0458 0 .0916.0115.126 0 .0917.0917.2522.3323.2522"}, "xiaomi": {"vb": "0 0 24 24", "fill": "#FF6900", "w": 58, "h": 58, "d": "M12 0C8.016 0 4.756.255 2.493 2.516.23 4.776 0 8.033 0 12.012c0 3.98.23 7.235 2.494 9.497C4.757 23.77 8.017 24 12 24c3.983 0 7.243-.23 9.506-2.491C23.77 19.247 24 15.99 24 12.012c0-3.984-.233-7.243-2.502-9.504C19.234.252 15.978 0 12 0zM4.906 7.405h5.624c1.47 0 3.007.068 3.764.827.746.746.827 2.233.83 3.676v4.54a.15.15 0 0 1-.152.147h-1.947a.15.15 0 0 1-.152-.148V11.83c-.002-.806-.048-1.634-.464-2.051-.358-.36-1.026-.441-1.72-.458H7.158a.15.15 0 0 0-.151.147v6.98a.15.15 0 0 1-.152.148H4.906a.15.15 0 0 1-.15-.148V7.554a.15.15 0 0 1 .15-.149zm12.131 0h1.949a.15.15 0 0 1 .15.15v8.892a.15.15 0 0 1-.15.148h-1.949a.15.15 0 0 1-.151-.148V7.554a.15.15 0 0 1 .151-.149zM8.92 10.948h2.046c.083 0 .15.066.15.147v5.352a.15.15 0 0 1-.15.148H8.92a.15.15 0 0 1-.152-.148v-5.352a.15.15 0 0 1 .152-.147Z"}, "oppo": {"vb": "0 9.0 24 6.2", "fill": "#22C55E", "w": 134, "h": 35, "d": "M2.85 12.786h-.001C1.639 12.774.858 12.2.858 11.321s.781-1.452 1.99-1.465c1.21.013 1.992.588 1.992 1.465s-.782 1.453-1.99 1.465zm.034-3.638h-.073C1.156 9.175 0 10.068 0 11.32s1.156 2.147 2.811 2.174h.073c1.655-.027 2.811-.921 2.811-2.174S4.54 9.175 2.885 9.148zm18.27 3.638c-1.21-.012-1.992-.587-1.992-1.465s.782-1.452 1.991-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.035-3.638h-.073c-1.655.027-2.811.92-2.811 2.173s1.156 2.147 2.81 2.174h.074C22.844 13.468 24 12.574 24 11.32s-1.156-2.146-2.811-2.173zm-6.126 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.036-3.638h-.073c-.789.013-1.464.222-1.955.574v-.37h-.857v5.5h.857v-1.931c.49.351 1.166.56 1.954.574h.074c1.655-.027 2.81-.921 2.81-2.174s-1.155-2.146-2.81-2.173zm-6.144 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.037-3.638H8.92c-.789.013-1.464.222-1.955.574v-.37h-.856v5.5h.856v-1.931c.491.351 1.166.56 1.955.574a3.728 3.728 0 0 0 .073 0c1.655-.027 2.811-.921 2.811-2.174s-1.156-2.146-2.81-2.173z"}, "vivo": {"vb": "0 8.6 24 6.8", "fill": "#4D7CFF", "w": 124, "h": 35, "d": "M19.604 14.101c-1.159 0-1.262-.95-1.262-1.24 0-.29.103-1.242 1.262-1.242h2.062c1.16 0 1.263.951 1.263 1.242 0 .29-.104 1.24-1.263 1.24m-2.062-3.527c-2.142 0-2.333 1.752-2.333 2.287 0 .535.19 2.286 2.333 2.286h2.062c2.143 0 2.334-1.751 2.334-2.286 0-.535-.19-2.287-2.334-2.287m-5.477.107c-.286 0-.345.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.06.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.022-3.082-.11-.164-.17-.213-.456-.213h-.668c-.154 0-.224.12-.127.267l2.283 3.467c.354.521.614.732 1.196.732s.842-.21 1.196-.732l2.284-3.467c.096-.146.026-.267-.128-.267m-8.876.284c0-.203.08-.284.283-.284h.505c.203 0 .283.08.283.283v3.9c0 .202-.08.283-.283.283h-.505c-.203 0-.283-.08-.283-.283zm-1.769-.285c-.287 0-.346.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.061.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.023-3.082-.11-.164-.169-.213-.455-.213H.175c-.171 0-.224.12-.127.267l2.283 3.467c.355.521.615.732 1.197.732.582 0 .842-.21 1.196-.732l2.283-3.467c.097-.146.044-.267-.127-.267m1.055-.893c-.165-.164-.165-.295 0-.46l.351-.351c.165-.165.296-.165.46 0l.352.351c.165.165.165.296 0 .46l-.352.352c-.164.165-.295.165-.46 0z"}, "realme": {"vb": "8.0 3.8 64.5 14.8", "fill": "#FFC915", "w": 138, "h": 32, "d": "m 33.02,7.14889 c 1.25334,0 2.46223,0.42444 3.37778,1.17556 V 7.32 h 1.71778 v 10.93111 h -1.71778 v -1 C 35.49778,17.99778 34.28889,18.42 33.02,18.42 31.46445,18.42 30.04889,17.84445 29.03556,16.8 28.03112,15.76889 27.48,14.34667 27.48,12.79333 27.48,11.23778 28.03334,9.81111 29.03556,8.77556 30.05112,7.72667 31.46667,7.14889 33.02,7.14889 Z m -11.89111,-0.04 c 1.40667,0 2.68223,0.51333 3.59556,1.44889 0.97111,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84667 c 0.10667,2.05333 1.67334,3.57778 3.71111,3.57778 1.46223,0 2.50889,-0.62445 3.29556,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66667,2.65333 -4.79556,2.65333 -3.21111,0 -5.45333,-2.31333 -5.45333,-5.62445 0,-3.27111 2.31111,-5.64444 5.49555,-5.64444 z m 45.69556,0 c 1.40667,0 2.68222,0.51333 3.59555,1.44889 0.97112,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84666 c 0.10666,2.05333 1.67333,3.57778 3.71111,3.57778 1.46222,0 2.50889,-0.62445 3.29555,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66666,2.65333 -4.79555,2.65333 -3.21111,0 -5.45334,-2.31333 -5.45556,-5.62445 0,-3.27111 2.31333,-5.64444 5.49778,-5.64444 z M 14.97112,7.29778 V 8.93111 H 9.99334 v 9.31778 H 8.25556 V 7.29778 Z m 40.84,-0.14889 c 2.48888,0 4.03555,1.70889 4.03555,4.46 v 6.62 h -1.73778 v -6.62 c 0,-1.71778 -0.98444,-2.82667 -2.50889,-2.82667 -1.96,0 -2.65777,1.35111 -2.65777,2.61556 v 6.83333 h -1.73778 v -6.62 c 0,-1.74444 -0.95333,-2.82666 -2.48889,-2.82666 -1.26444,0 -2.61556,0.98222 -2.61556,2.44444 v 6.99556 H 44.36223 V 7.29556 H 46.1 v 1.06 c 0.71778,-0.78223 1.74,-1.20667 2.93334,-1.20667 1.76666,0 2.73333,0.89333 3.25333,1.74 0.79111,-1.10889 2.05778,-1.74 3.52445,-1.74 z M 42.10667,4.07111 V 18.22889 H 40.36889 V 4.07111 Z m -9.17333,4.81778 c -2.11778,0 -3.71556,1.68 -3.71556,3.90667 0,2.21555 1.59778,3.88444 3.71556,3.88666 2.19778,0 3.67333,-1.56222 3.67333,-3.88666 0,-2.33556 -1.47555,-3.90667 -3.67333,-3.90667 z M 21.08889,8.74 c -1.75111,0 -3.21333,1.16445 -3.63111,2.85778 h 7 C 24.15112,9.88 22.82223,8.74 21.08889,8.74 Z m 45.69334,0 c -1.75111,0 -3.21334,1.16445 -3.63111,2.85778 h 7 C 69.84445,9.88 68.51556,8.74 66.78223,8.74 Z"}, "honor": {"vb": "0 9.5 24 5.0", "fill": "#F1F5F9", "w": 136, "h": 28, "d": "M2.601 9.753v1.823H.807V9.753H0v4.498h.807v-1.874h1.794v1.874h.807V9.753h-.807Zm18.671.801h.898c.369 0 .667.297.667.662a.665.665 0 0 1-.667.663h-.898v-1.325Zm-.806-.801v4.498h.806v-2.002l1.68 2.002H24l-1.376-1.64a1.462 1.462 0 0 0-.444-2.858h-1.716.002Zm-7.63-.014v2.807l-1.959-2.807h-.644v4.498h.807v-2.82l1.968 2.82h.633V9.739h-.805Zm-7.532 2.26c0-.832.68-1.506 1.517-1.506A1.51 1.51 0 0 1 8.337 12c0 .832-.679 1.506-1.516 1.506-.403 0-.789-.159-1.073-.441A1.504 1.504 0 0 1 5.304 12v-.001ZM4.497 12c0 .933.566 1.774 1.434 2.132.869.357 1.868.16 2.533-.5.664-.66.863-1.653.503-2.515a2.324 2.324 0 0 0-2.146-1.425 2.316 2.316 0 0 0-2.323 2.307L4.497 12Zm11.04-.001a1.513 1.513 0 0 1 1.518-1.506c.838 0 1.516.675 1.516 1.507a1.513 1.513 0 0 1-1.518 1.506c-.402 0-.788-.159-1.072-.441a1.5 1.5 0 0 1-.444-1.066ZM14.73 12c0 .933.566 1.774 1.434 2.132.868.357 1.868.16 2.532-.5.665-.66.864-1.653.504-2.515a2.325 2.325 0 0 0-2.147-1.425 2.316 2.316 0 0 0-2.323 2.307V12Z"}, "oneplus": {"vb": "0 0 24 24", "fill": "#EB0028", "w": 54, "h": 54, "d": "M0 3.74V24h20.26V12.428h-2.256v9.317H2.254V5.995h9.318V3.742zM18.004 0v3.74h-3.758v2.256h3.758v3.758h2.255V5.996H24V3.74h-3.758V0zm-6.45 18.756V8.862H9.562c0 .682-.228 1.189-.577 1.504-.367.297-.91.437-1.556.437h-.245v1.625h2.133v6.31h2.237z"}, "nokia": {"vb": "0 9.0 24 6.0", "fill": "#38BDF8", "w": 140, "h": 35, "d": "M16.59 9.348v5.304h.796V9.348Zm-8.497-.09c-1.55 0-2.752 1.127-2.752 2.742 0 1.687 1.202 2.742 2.752 2.742 1.55 0 2.754-1.055 2.751-2.742a2.72 2.72 0 0 0-2.751-2.742ZM10.05 12c0 1.195-.876 1.987-1.957 1.987-1.082 0-1.958-.792-1.958-1.987 0-1.174.876-1.987 1.958-1.987 1.08 0 1.957.813 1.957 1.987zM0 9.176v5.476h.812v-3.619l4.218 3.79v-1.135zM11.442 12l2.952 2.652h1.184L12.622 12l2.956-2.652h-1.184ZM24 14.652h-.875l-.64-1.175h-2.898l-.64 1.175h-.875l1.06-1.958h2.937l-1.465-2.72.432-.798Z"}};
+  const FL_BRAND_LOGOS = {"samsung": {"vb": "0 9.8 24 4.4", "fill": "#F8FAFC", "w": 154, "h": 29, "d": "M19.8166 10.2808l.0459 2.6934h-.023l-.7793-2.6934h-1.2837v3.3925h.8481l-.0458-2.785h.023l.8366 2.785h1.2264v-3.3925zm-16.149 0l-.6418 3.427h.9284l.4699-3.1175h.0229l.4585 3.1174h.9169l-.6304-3.4269zm5.1805 0l-.424 2.6132h-.023l-.424-2.6132H6.5788l-.0688 3.427h.8596l.023-3.0832h.0114l.573 3.0831h.8711l.5731-3.083h.023l.0228 3.083h.8596l-.0802-3.4269zm-7.2664 2.4527c.0343.0802.0229.1949.0114.2522-.0229.1146-.1031.2292-.3324.2292-.2177 0-.3438-.126-.3438-.3095v-.3323H0v.2636c0 .7679.6074.9971 1.2493.9971.6189 0 1.1346-.2178 1.2149-.7794.0458-.298.0114-.4928 0-.5616-.1605-.722-1.467-.9283-1.5588-1.3295-.0114-.0688-.0114-.1375 0-.1834.023-.1146.1032-.2292.3095-.2292.2063 0 .321.126.321.3095v.2063h.8595v-.2407c0-.745-.6762-.8596-1.1576-.8596-.6074 0-1.1117.2063-1.2034.7564-.023.149-.0344.2866.0114.4585.1376.7106 1.364.9169 1.5358 1.3524m11.152 0c.0343.0803.0228.1834.0114.2522-.023.1146-.1032.2292-.3324.2292-.2178 0-.3438-.126-.3438-.3095v-.3323h-.917v.2636c0 .7564.596.9857 1.2379.9857.6189 0 1.1232-.2063 1.2034-.7794.0459-.298.0115-.4814 0-.5616-.1375-.7106-1.4327-.9284-1.5243-1.318-.0115-.0688-.0115-.1376 0-.1835.0229-.1146.1031-.2292.3094-.2292.1948 0 .321.126.321.3095v.2063h.848v-.2407c0-.745-.6647-.8596-1.146-.8596-.6075 0-1.1004.1948-1.192.7564-.023.149-.023.2866.0114.4585.1376.7106 1.341.9054 1.513 1.3524m2.8882.4585c.2407 0 .3094-.1605.3323-.2522.0115-.0343.0115-.0917.0115-.126v-2.533h.871v2.4642c0 .0688 0 .1948-.0114.2292-.0573.6419-.5616.8482-1.192.8482-.6303 0-1.1346-.2063-1.192-.8482 0-.0344-.0114-.1604-.0114-.2292v-2.4642h.871v2.533c0 .0458 0 .0916.0115.126 0 .0917.0688.2522.3095.2522m7.1518-.0344c.2522 0 .3324-.1605.3553-.2522.0115-.0343.0115-.0917.0115-.126v-.4929h-.3553v-.5043H24v.917c0 .0687 0 .1145-.0115.2292-.0573.6303-.596.8481-1.2034.8481-.6075 0-1.1461-.2178-1.2034-.8481-.0115-.1147-.0115-.1605-.0115-.2293v-1.444c0-.0574.0115-.172.0115-.2293.0802-.6419.596-.8482 1.2034-.8482s1.1347.2063 1.2034.8482c.0115.1031.0115.2292.0115.2292v.1146h-.8596v-.1948s0-.0803-.0115-.1261c-.0114-.0802-.0802-.2521-.3438-.2521-.2521 0-.321.1604-.3438.2521-.0115.0458-.0115.1032-.0115.1605v1.5702c0 .0458 0 .0916.0115.126 0 .0917.0917.2522.3323.2522"}, "xiaomi": {"vb": "0 0 24 24", "fill": "#FF6900", "w": 58, "h": 58, "d": "M12 0C8.016 0 4.756.255 2.493 2.516.23 4.776 0 8.033 0 12.012c0 3.98.23 7.235 2.494 9.497C4.757 23.77 8.017 24 12 24c3.983 0 7.243-.23 9.506-2.491C23.77 19.247 24 15.99 24 12.012c0-3.984-.233-7.243-2.502-9.504C19.234.252 15.978 0 12 0zM4.906 7.405h5.624c1.47 0 3.007.068 3.764.827.746.746.827 2.233.83 3.676v4.54a.15.15 0 0 1-.152.147h-1.947a.15.15 0 0 1-.152-.148V11.83c-.002-.806-.048-1.634-.464-2.051-.358-.36-1.026-.441-1.72-.458H7.158a.15.15 0 0 0-.151.147v6.98a.15.15 0 0 1-.152.148H4.906a.15.15 0 0 1-.15-.148V7.554a.15.15 0 0 1 .15-.149zm12.131 0h1.949a.15.15 0 0 1 .15.15v8.892a.15.15 0 0 1-.15.148h-1.949a.15.15 0 0 1-.151-.148V7.554a.15.15 0 0 1 .151-.149zM8.92 10.948h2.046c.083 0 .15.066.15.147v5.352a.15.15 0 0 1-.15.148H8.92a.15.15 0 0 1-.152-.148v-5.352a.15.15 0 0 1 .152-.147Z"}, "oppo": {"vb": "0 9.0 24 6.2", "fill": "#22C55E", "w": 134, "h": 35, "d": "M2.85 12.786h-.001C1.639 12.774.858 12.2.858 11.321s.781-1.452 1.99-1.465c1.21.013 1.992.588 1.992 1.465s-.782 1.453-1.99 1.465zm.034-3.638h-.073C1.156 9.175 0 10.068 0 11.32s1.156 2.147 2.811 2.174h.073c1.655-.027 2.811-.921 2.811-2.174S4.54 9.175 2.885 9.148zm18.27 3.638c-1.21-.012-1.992-.587-1.992-1.465s.782-1.452 1.991-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.035-3.638h-.073c-1.655.027-2.811.92-2.811 2.173s1.156 2.147 2.81 2.174h.074C22.844 13.468 24 12.574 24 11.32s-1.156-2.146-2.811-2.173zm-6.126 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.036-3.638h-.073c-.789.013-1.464.222-1.955.574v-.37h-.857v5.5h.857v-1.931c.49.351 1.166.56 1.954.574h.074c1.655-.027 2.81-.921 2.81-2.174s-1.155-2.146-2.81-2.173zm-6.144 3.638c-1.21-.012-1.99-.587-1.99-1.465s.78-1.452 1.99-1.465c1.21.013 1.991.588 1.991 1.465s-.781 1.453-1.99 1.465zm.037-3.638H8.92c-.789.013-1.464.222-1.955.574v-.37h-.856v5.5h.856v-1.931c.491.351 1.166.56 1.955.574a3.728 3.728 0 0 0 .073 0c1.655-.027 2.811-.921 2.811-2.174s-1.156-2.146-2.81-2.173z"}, "vivo": {"vb": "0 8.6 24 6.8", "fill": "#4D7CFF", "w": 124, "h": 35, "d": "M19.604 14.101c-1.159 0-1.262-.95-1.262-1.24 0-.29.103-1.242 1.262-1.242h2.062c1.16 0 1.263.951 1.263 1.242 0 .29-.104 1.24-1.263 1.24m-2.062-3.527c-2.142 0-2.333 1.752-2.333 2.287 0 .535.19 2.286 2.333 2.286h2.062c2.143 0 2.334-1.751 2.334-2.286 0-.535-.19-2.287-2.334-2.287m-5.477.107c-.286 0-.345.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.06.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.022-3.082-.11-.164-.17-.213-.456-.213h-.668c-.154 0-.224.12-.127.267l2.283 3.467c.354.521.614.732 1.196.732s.842-.21 1.196-.732l2.284-3.467c.096-.146.026-.267-.128-.267m-8.876.284c0-.203.08-.284.283-.284h.505c.203 0 .283.08.283.283v3.9c0 .202-.08.283-.283.283h-.505c-.203 0-.283-.08-.283-.283zm-1.769-.285c-.287 0-.346.05-.456.213-.11.164-2.022 3.082-2.022 3.082-.061.09-.126.126-.206.126-.08 0-.145-.036-.206-.126 0 0-1.912-2.918-2.023-3.082-.11-.164-.169-.213-.455-.213H.175c-.171 0-.224.12-.127.267l2.283 3.467c.355.521.615.732 1.197.732.582 0 .842-.21 1.196-.732l2.283-3.467c.097-.146.044-.267-.127-.267m1.055-.893c-.165-.164-.165-.295 0-.46l.351-.351c.165-.165.296-.165.46 0l.352.351c.165.165.165.296 0 .46l-.352.352c-.164.165-.295.165-.46 0z"}, "realme": {"vb": "8.0 3.8 64.5 14.8", "fill": "#FFC915", "w": 138, "h": 32, "d": "m 33.02,7.14889 c 1.25334,0 2.46223,0.42444 3.37778,1.17556 V 7.32 h 1.71778 v 10.93111 h -1.71778 v -1 C 35.49778,17.99778 34.28889,18.42 33.02,18.42 31.46445,18.42 30.04889,17.84445 29.03556,16.8 28.03112,15.76889 27.48,14.34667 27.48,12.79333 27.48,11.23778 28.03334,9.81111 29.03556,8.77556 30.05112,7.72667 31.46667,7.14889 33.02,7.14889 Z m -11.89111,-0.04 c 1.40667,0 2.68223,0.51333 3.59556,1.44889 0.97111,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84667 c 0.10667,2.05333 1.67334,3.57778 3.71111,3.57778 1.46223,0 2.50889,-0.62445 3.29556,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66667,2.65333 -4.79556,2.65333 -3.21111,0 -5.45333,-2.31333 -5.45333,-5.62445 0,-3.27111 2.31111,-5.64444 5.49555,-5.64444 z m 45.69556,0 c 1.40667,0 2.68222,0.51333 3.59555,1.44889 0.97112,0.99555 1.48889,2.39333 1.5,4.04667 v 0.56222 h -8.84666 c 0.10666,2.05333 1.67333,3.57778 3.71111,3.57778 1.46222,0 2.50889,-0.62445 3.29555,-1.96445 l 0.0956,-0.16222 1.48889,0.95778 -0.0867,0.14889 c -1.00889,1.73555 -2.66666,2.65333 -4.79555,2.65333 -3.21111,0 -5.45334,-2.31333 -5.45556,-5.62445 0,-3.27111 2.31333,-5.64444 5.49778,-5.64444 z M 14.97112,7.29778 V 8.93111 H 9.99334 v 9.31778 H 8.25556 V 7.29778 Z m 40.84,-0.14889 c 2.48888,0 4.03555,1.70889 4.03555,4.46 v 6.62 h -1.73778 v -6.62 c 0,-1.71778 -0.98444,-2.82667 -2.50889,-2.82667 -1.96,0 -2.65777,1.35111 -2.65777,2.61556 v 6.83333 h -1.73778 v -6.62 c 0,-1.74444 -0.95333,-2.82666 -2.48889,-2.82666 -1.26444,0 -2.61556,0.98222 -2.61556,2.44444 v 6.99556 H 44.36223 V 7.29556 H 46.1 v 1.06 c 0.71778,-0.78223 1.74,-1.20667 2.93334,-1.20667 1.76666,0 2.73333,0.89333 3.25333,1.74 0.79111,-1.10889 2.05778,-1.74 3.52445,-1.74 z M 42.10667,4.07111 V 18.22889 H 40.36889 V 4.07111 Z m -9.17333,4.81778 c -2.11778,0 -3.71556,1.68 -3.71556,3.90667 0,2.21555 1.59778,3.88444 3.71556,3.88666 2.19778,0 3.67333,-1.56222 3.67333,-3.88666 0,-2.33556 -1.47555,-3.90667 -3.67333,-3.90667 z M 21.08889,8.74 c -1.75111,0 -3.21333,1.16445 -3.63111,2.85778 h 7 C 24.15112,9.88 22.82223,8.74 21.08889,8.74 Z m 45.69334,0 c -1.75111,0 -3.21334,1.16445 -3.63111,2.85778 h 7 C 69.84445,9.88 68.51556,8.74 66.78223,8.74 Z"}, "honor": {"vb": "0 9.5 24 5.0", "fill": "#F1F5F9", "w": 136, "h": 28, "d": "M2.601 9.753v1.823H.807V9.753H0v4.498h.807v-1.874h1.794v1.874h.807V9.753h-.807Zm18.671.801h.898c.369 0 .667.297.667.662a.665.665 0 0 1-.667.663h-.898v-1.325Zm-.806-.801v4.498h.806v-2.002l1.68 2.002H24l-1.376-1.64a1.462 1.462 0 0 0-.444-2.858h-1.716.002Zm-7.63-.014v2.807l-1.959-2.807h-.644v4.498h.807v-2.82l1.968 2.82h.633V9.739h-.805Zm-7.532 2.26c0-.832.68-1.506 1.517-1.506A1.51 1.51 0 0 1 8.337 12c0 .832-.679 1.506-1.516 1.506-.403 0-.789-.159-1.073-.441A1.504 1.504 0 0 1 5.304 12v-.001ZM4.497 12c0 .933.566 1.774 1.434 2.132.869.357 1.868.16 2.533-.5.664-.66.863-1.653.503-2.515a2.324 2.324 0 0 0-2.146-1.425 2.316 2.316 0 0 0-2.323 2.307L4.497 12Zm11.04-.001a1.513 1.513 0 0 1 1.518-1.506c.838 0 1.516.675 1.516 1.507a1.513 1.513 0 0 1-1.518 1.506c-.402 0-.788-.159-1.072-.441a1.5 1.5 0 0 1-.444-1.066ZM14.73 12c0 .933.566 1.774 1.434 2.132.868.357 1.868.16 2.532-.5.665-.66.864-1.653.504-2.515a2.325 2.325 0 0 0-2.147-1.425 2.316 2.316 0 0 0-2.323 2.307V12Z"}};
 
   const FLASH_BRANDS = [
     {
@@ -19170,47 +19438,6 @@ input:focus, select:focus, textarea:focus {
         device: { port: 'COM5 (Upgrade)', mode: 'Upgrade Mode', model: 'ALI-NX1 (Honor X9b)', serial: 'AHN92340112', bl: 'Signed', bat: '79%' },
         files: { UPDATE_APP: { name: 'HONOR_ALI-NX1_MagicOS_8.0_dload.zip', size: 4680 * 1024 * 1024 } }
       }
-    },
-    {
-      id: 'oneplus', name: 'OnePlus', accent: '#eb0028', squareLogo: true, brandKeys: ['OnePlus'],
-      keyGuide: 'Fastboot: Tắt máy → Giữ Volume Up + Volume Down + Nguồn. EDL MSM: Tắt máy → Giữ Volume Up + Volume Down → Cắm cáp.',
-      modes: [
-        { id: 'op_fb', label: 'Fastboot / payload.bin' },
-        { id: 'op_msm', label: 'MSM / Qualcomm 9008' }
-      ],
-      slotsByMode: {
-        op_fb: [
-          { id: 'PAYLOAD', label: 'payload.bin / OxygenOS .zip', hint: 'Nạp qua fastbootd / payload-dumper trên Bridge PC', required: true },
-          { id: 'OP_KEEP', label: 'Giữ userdata (không chạy -w)', hint: 'Cứu hệ thống vẫn giữ ảnh khách', safeKeep: true, defaultOn: true }
-        ],
-        op_msm: [{ id: 'OP_OFP', label: 'Gói MSM / .ofp 9008', hint: 'Cứu hard-brick & relock bootloader', wipeRisk: true }]
-      },
-      partitions: ['FASTBOOTD', 'boot_a/b', 'init_boot_a/b', 'modem_a/b', 'super', 'REBOOT'],
-      sample: {
-        mode: 'op_fb',
-        device: { port: 'USB Fastbootd', mode: 'Fastbootd', model: 'CPH2447 (OnePlus 11 5G)', serial: 'OP11A88310', bl: 'Slot A', bat: '85%' },
-        files: { PAYLOAD: { name: 'OnePlus11_CPH2447_OxygenOS14_payload.zip', size: 5180 * 1024 * 1024 } }
-      }
-    },
-    {
-      id: 'nokia', name: 'Nokia', accent: '#38bdf8', brandKeys: ['Nokia', 'Khác'],
-      keyGuide: 'Fastboot / Recovery: Tắt máy → Cắm cáp USB → Giữ Volume Down + Nguồn (hoặc ADB: adb reboot bootloader).',
-      modes: [
-        { id: 'nk_fb', label: 'Fastboot / .nb0 Stock' },
-        { id: 'nk_mtk', label: 'MediaTek BROM' },
-        { id: 'nk_sideload', label: 'ADB Sideload OTA' }
-      ],
-      slotsByMode: {
-        nk_fb: [{ id: 'NB0', label: 'Firmware .nb0 / .zip', hint: 'ROM gốc Nokia / HMD Global / Android thuần', required: true }],
-        nk_mtk: [{ id: 'SCATTER', label: 'Scatter MTK (Nokia G/C series)', hint: 'MT6xxx_Android_scatter.txt' }],
-        nk_sideload: [{ id: 'OTA', label: 'Gói OTA (.zip)', hint: 'Apply update from ADB' }]
-      },
-      partitions: ['BOOTLOADER', 'boot', 'vendor_boot', 'super', 'REBOOT'],
-      sample: {
-        mode: 'nk_fb',
-        device: { port: 'USB Fastboot', mode: 'Fastboot', model: 'TA-1474 (Nokia G42 5G)', serial: 'NK42G901122', bl: 'Unlocked', bat: '73%' },
-        files: { NB0: { name: 'TA-1474_Android14_Stock_ROM.zip', size: 2890 * 1024 * 1024 } }
-      }
     }
   ];
 
@@ -19286,7 +19513,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   function renderBridgeBadges() {
-    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam', 'fl-bridge-badge-mi'].forEach(id => {
+    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam', 'fl-bridge-badge-mi', 'fl-bridge-badge-oem'].forEach(id => {
       const badge = document.getElementById(id);
       if (!badge) return;
       badge.classList.remove('is-online', 'is-offline', 'is-checking');
@@ -19300,7 +19527,7 @@ input:focus, select:focus, textarea:focus {
       }
       if (host) host.textContent = state.bridgeUrl.replace(/^https?:\/\//i, '');
     });
-    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-mi', 'fl-btn-dl-bridge-ws'].forEach(id => {
+    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-mi', 'fl-btn-dl-bridge-oem', 'fl-btn-dl-bridge-ws'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.classList.toggle('is-connected', state.bridgeStatus === 'online');
     });
@@ -19472,13 +19699,63 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.3.1)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.4.0)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
         miEngEl.classList.add('is-idle');
         miEngTxt.textContent = 'Lõi nạp Xiaomi: Chờ App PC';
         if (miEngBtn) miEngBtn.style.display = 'none';
+      }
+    }
+
+    const oemAdbEl = document.getElementById('oem-drv-adb-item');
+    const oemAdbTxt = document.getElementById('oem-drv-adb-txt');
+    const oemAdbBtn = document.getElementById('oem-drv-adb-btn');
+    if (oemAdbEl && oemAdbTxt) {
+      oemAdbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        oemAdbEl.classList.add(tools.adb && tools.fastboot ? 'is-ok' : 'is-warn');
+        oemAdbTxt.textContent = tools.adb && tools.fastboot ? 'ADB / Fastboot: Sẵn sàng ✓' : 'ADB / Fastboot: Chưa cài';
+        if (oemAdbBtn) oemAdbBtn.style.display = (tools.adb && tools.fastboot) ? 'none' : '';
+      } else {
+        oemAdbEl.classList.add('is-idle');
+        oemAdbTxt.textContent = 'ADB / Fastboot: Chờ App PC';
+        if (oemAdbBtn) oemAdbBtn.style.display = 'none';
+      }
+    }
+    const oemEdlEl = document.getElementById('oem-drv-edl-item');
+    const oemEdlTxt = document.getElementById('oem-drv-edl-txt');
+    if (oemEdlEl && oemEdlTxt) {
+      oemEdlEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (drv) {
+        const hasEdl = !!(drv.qualcomm9008 || drv.mtk || drv.huaweiCom || drv.androidUsb);
+        oemEdlEl.classList.add(hasEdl ? 'is-ok' : 'is-idle');
+        oemEdlTxt.textContent = 'USB / 9008 / MTK: ' + (drv.qualcomm9008 ? '9008 Sẵn sàng ✓' : (drv.mtk ? 'MTK Sẵn sàng ✓' : (drv.huaweiCom ? 'Huawei/Honor COM ✓' : (drv.androidUsb ? 'Android USB ✓' : 'Cơ bản'))));
+      } else {
+        oemEdlEl.classList.add('is-idle');
+        oemEdlTxt.textContent = 'Qualcomm 9008 / MTK: Chờ App PC';
+      }
+    }
+    const oemEngEl = document.getElementById('oem-drv-engine-item');
+    const oemEngTxt = document.getElementById('oem-drv-engine-txt');
+    const oemEngBtn = document.getElementById('oem-drv-engine-btn');
+    if (oemEngEl && oemEngTxt) {
+      oemEngEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        if (tools.oemBuiltin) {
+          oemEngEl.classList.add('is-ok');
+          oemEngTxt.textContent = 'Lõi nạp OEM: Tích hợp sẵn ✓';
+          if (oemEngBtn) oemEngBtn.style.display = 'none';
+        } else {
+          oemEngEl.classList.add('is-warn');
+          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.4.0)';
+          if (oemEngBtn) oemEngBtn.style.display = '';
+        }
+      } else {
+        oemEngEl.classList.add('is-idle');
+        oemEngTxt.textContent = 'Lõi nạp OEM: Chờ App PC';
+        if (oemEngBtn) oemEngBtn.style.display = 'none';
       }
     }
   }
@@ -19822,19 +20099,22 @@ input:focus, select:focus, textarea:focus {
     const vBrands = document.getElementById('fl-view-brands');
     const vSam = document.getElementById('fl-view-samsung');
     const vMi = document.getElementById('fl-view-xiaomi');
+    const vOem = document.getElementById('fl-view-oem');
     const vWs = document.getElementById('fl-view-workspace');
     if (!vBrands || !vWs) return;
-    [vBrands, vSam, vMi, vWs].forEach(el => {
+    [vBrands, vSam, vMi, vOem, vWs].forEach(el => {
       if (el) el.classList.remove('fl-enter-fwd', 'fl-enter-back');
     });
     if (vBrands) vBrands.style.display = step === 'brands' ? '' : 'none';
     if (vSam) vSam.style.display = step === 'samsung' ? '' : 'none';
     if (vMi) vMi.style.display = step === 'xiaomi' ? '' : 'none';
+    if (vOem) vOem.style.display = step === 'oem' ? '' : 'none';
     if (vWs) vWs.style.display = step === 'workspace' ? '' : 'none';
-    const target = step === 'samsung' ? vSam : (step === 'xiaomi' ? vMi : (step === 'workspace' ? vWs : vBrands));
+    const target = step === 'samsung' ? vSam : (step === 'xiaomi' ? vMi : (step === 'oem' ? vOem : (step === 'workspace' ? vWs : vBrands)));
     if (target && animDir) requestAnimationFrame(() => target.classList.add(animDir));
     if (step !== 'samsung' && typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
     if (step !== 'xiaomi' && typeof window.ttMiStopPoll === 'function') window.ttMiStopPoll();
+    if (step !== 'oem' && typeof window.ttOemStopPoll === 'function') window.ttOemStopPoll();
   }
 
   function stopTimers() {
@@ -19842,7 +20122,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning) return;
+    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning && !window.__ttOemRunning) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -19855,7 +20135,7 @@ input:focus, select:focus, textarea:focus {
   }, { passive: true });
 
   window.ttFlashOpenBrand = function(brandId) {
-    if (state.running || window.__ttSamRunning || window.__ttMiRunning) {
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
       return;
     }
@@ -19869,6 +20149,12 @@ input:focus, select:focus, textarea:focus {
     if (brandId === 'xiaomi' && typeof window.ttMiInitView === 'function') {
       window.ttMiInitView();
       showStepView('xiaomi', 'fl-enter-fwd');
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
+      return;
+    }
+    if ((brandId === 'oppo' || brandId === 'vivo' || brandId === 'realme' || brandId === 'honor') && typeof window.ttOemInitView === 'function') {
+      window.ttOemInitView(brandId);
+      showStepView('oem', 'fl-enter-fwd');
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
       return;
     }
@@ -19902,7 +20188,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttFlashGoHome = function() {
-    if (state.running || window.__ttSamRunning || window.__ttMiRunning) {
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi quay lại chọn hãng.', 'warning');
       return;
     }
@@ -19942,6 +20228,7 @@ input:focus, select:focus, textarea:focus {
     stopBridgeHeartbeat();
     if (typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
     if (typeof window.ttMiStopPoll === 'function') window.ttMiStopPoll();
+    if (typeof window.ttOemStopPoll === 'function') window.ttOemStopPoll();
   };
 
   window.ttFlashInitPage = function() {
@@ -20091,6 +20378,10 @@ input:focus, select:focus, textarea:focus {
           if (vmi && vmi.style.display !== 'none' && typeof window.ttMiInitView === 'function') {
             window.ttMiInitView();
           }
+          const voem = document.getElementById('fl-view-oem');
+          if (voem && voem.style.display !== 'none' && typeof window.ttOemInitView === 'function') {
+            window.ttOemInitView();
+          }
         } else if (verbose) {
           const vs = document.getElementById('fl-view-samsung');
           if (vs && vs.style.display !== 'none' && typeof window.ttSamScanDevice === 'function') {
@@ -20099,6 +20390,10 @@ input:focus, select:focus, textarea:focus {
           const vmi = document.getElementById('fl-view-xiaomi');
           if (vmi && vmi.style.display !== 'none' && typeof window.ttMiScanDevice === 'function') {
             window.ttMiScanDevice(true);
+          }
+          const voem = document.getElementById('fl-view-oem');
+          if (voem && voem.style.display !== 'none' && typeof window.ttOemScanDevice === 'function') {
+            window.ttOemScanDevice(true);
           }
         }
         return true;
@@ -21806,6 +22101,8 @@ input:focus, select:focus, textarea:focus {
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
       const mm = document.getElementById('mi-result-modal');
       if (mm && mm.classList.contains('open')) window.ttMiCloseResultModal();
+      const om = document.getElementById('oem-result-modal');
+      if (om && om.classList.contains('open')) window.ttOemCloseResultModal();
       const gm = document.getElementById('fl-guide-modal');
       if (gm && gm.classList.contains('open')) window.ttFlashCloseGuideModal();
     }
@@ -21814,11 +22111,15 @@ input:focus, select:focus, textarea:focus {
     const pg = document.getElementById('page-flash');
     const vs = document.getElementById('fl-view-samsung');
     const vmi = document.getElementById('fl-view-xiaomi');
+    const voem = document.getElementById('fl-view-oem');
     if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
       void samVerifyLocalFwExists();
     }
     if (pg && pg.classList.contains('active') && vmi && vmi.style.display !== 'none') {
       void miVerifyLocalFwExists();
+    }
+    if (pg && pg.classList.contains('active') && voem && voem.style.display !== 'none') {
+      void oemVerifyLocalFwExists();
     }
   });
 
@@ -21906,11 +22207,45 @@ input:focus, select:focus, textarea:focus {
         { badge: 'Android ADB — Tự đọc máy & tự chuyển chế độ', steps: 'Cài đặt → Giới thiệu điện thoại → chạm 7 lần Phiên bản HyperOS / MIUI → Cài đặt bổ sung → Tùy chọn nhà phát triển → bật Gỡ lỗi USB → cắm cáp & bấm Cho phép.' },
         { badge: 'EDL 9008 / MTK BROM — Cứu máy mất Fastboot', steps: 'Chập Test Point trên main (Qualcomm 9008) hoặc tắt hẳn máy giữ Vol + và Vol - rồi cắm cáp (MediaTek BROM). Máy HyperOS đời mới cần tài khoản Xiaomi Auth.' }
       ]
+    },
+    oppo: {
+      title: 'Hướng dẫn vào các chế độ OPPO',
+      items: [
+        { badge: 'Recovery / ADB Sideload — Dùng cả khi khóa Bootloader', steps: 'Tắt hẳn nguồn → giữ Vol - và Nguồn để vào Recovery → chọn English → Online Update / Format / hoặc cắm cáp chọn ADB Sideload nếu hỗ trợ. Cách ổn định nhất: đẩy file OTA (.zip/.ozip) vào bộ nhớ rồi vào Cài đặt → Cập nhật phần mềm → dấu 3 chấm → Cài đặt cục bộ.' },
+        { badge: 'Fastboot Mode — Máy đã Unlock Bootloader', steps: 'Tắt nguồn → giữ Vol - và Vol + hoặc Vol - và Nguồn tùy đời ColorOS → cắm cáp USB (OPPO thương mại khóa Bootloader mặc định).' },
+        { badge: 'EDL 9008 / MTK BROM — Cứu treo brick sâu', steps: 'Tắt hẳn máy → giữ đồng thời Vol + và Vol - rồi cắm cáp USB để vào Qualcomm 9008 / MTK BROM. Máy OPPO đời mới nạp .ofp/.ops qua 9008/BROM cần OPlus Auth hoặc tool chuyên dụng.' }
+      ]
+    },
+    realme: {
+      title: 'Hướng dẫn vào các chế độ Realme',
+      items: [
+        { badge: 'Cập nhật cục bộ / ADB Sideload — Hỗ trợ khóa Bootloader', steps: 'Đẩy gói OTA (.ozip/.zip) vào bộ nhớ trong → mở Cài đặt → Giới thiệu thiết bị → Realme UI → dấu 3 chấm → Cài đặt cục bộ (chỉ cần bật Tùy chọn nhà phát triển). Hoặc vào Recovery (Vol - + Nguồn).' },
+        { badge: 'Fastboot / Bootloader — Máy đã Unlock BL (Deep Testing)', steps: 'Tắt máy → giữ Vol - và Nguồn → cắm cáp USB để kiểm tra Unlock BL trước khi mở Fastboot.' },
+        { badge: 'EDL 9008 / MTK BROM — Cứu hard-brick', steps: 'Tắt hẳn nguồn → giữ Vol + và Vol - cắm cáp USB. Nạp file .ofp trực tiếp ở cổng 9008/BROM yêu cầu OPlus Auth Server.' }
+      ]
+    },
+    vivo: {
+      title: 'Hướng dẫn vào các chế độ Vivo / iQOO',
+      items: [
+        { badge: 'Recovery Mode / ADB Sideload — Dùng khi khóa Bootloader', steps: 'Tắt hẳn nguồn → giữ Vol + và Nguồn để vào Menu Fastboot → dùng nút âm lượng chọn Recovery Mode → bấm Nguồn → chọn Install software → Phone storage hoặc Via ADB.' },
+        { badge: 'Cập nhật cục bộ (Local Upgrade) — An toàn nhất', steps: 'Dùng Bridge PC đẩy file ROM OTA (.zip) đúng mã PDxxxx vào thư mục gốc /sdcard/ → Cài đặt → Cập nhật hệ thống → biểu tượng bánh răng góc trên → Nâng cấp cục bộ.' },
+        { badge: 'Fastboot & EDL 9008 / MTK BROM', steps: 'Fastboot: Tắt máy → giữ Vol + và Nguồn. Cứu boot sâu (9008 / MTK BROM): tắt máy giữ Vol + và Vol - cắm cáp hoặc Testpoint; máy Vivo đời mới yêu cầu Vivo Auth để nạp cổng sâu.' }
+      ]
+    },
+    honor: {
+      title: 'Hướng dẫn vào các chế độ Honor (MagicOS)',
+      items: [
+        { badge: 'USB OTG / SDCard dload (UPDATE.APP) — Dùng khi khóa BL', steps: 'Cắm USB OTG vào PC → dùng Bridge PC chép đúng chuẩn dload/UPDATE.APP ra USB OTG → cắm OTG vào máy Honor → tắt hẳn nguồn → giữ đồng thời 3 nút Vol + + Vol - + Nguồn đến khi hiện màn hình nâng cấp.' },
+        { badge: 'Recovery / ADB Sideload / eRecovery Wi-Fi', steps: 'Tắt nguồn → giữ Vol + và Nguồn → chọn Update mode → Memory card / OTG update hoặc Download latest version and recovery (eRecovery Wi-Fi).' },
+        { badge: 'Fastboot Mode — Kiểm tra thông số & Lock-state', steps: 'Tắt nguồn → giữ Vol - rồi cắm cáp USB vào PC để đọc model, bản build và FB LockState. Chỉ mở nạp Fastboot nếu Bootloader đã Unlock.' },
+        { badge: 'Huawei / Honor USB COM 1.0 & Qualcomm 9008', steps: 'Chập Testpoint trên main sẽ nhận cổng HUAWEI USB COM 1.0 hoặc 9008. Cứu máy ở cổng này yêu cầu Honor Auth / Box dịch vụ.' }
+      ]
     }
   };
 
   window.ttFlashOpenGuideModal = function(brand) {
-    const cfg = FLASH_MODE_GUIDES[brand === 'xiaomi' ? 'xiaomi' : 'samsung'];
+    const key = FLASH_MODE_GUIDES[brand] ? brand : 'samsung';
+    const cfg = FLASH_MODE_GUIDES[key];
     const modal = document.getElementById('fl-guide-modal');
     const titleEl = document.getElementById('fl-guide-title');
     const bodyEl = document.getElementById('fl-guide-body');
@@ -23105,6 +23440,1277 @@ input:focus, select:focus, textarea:focus {
     const box = document.getElementById('mi-console');
     if (box) box.replaceChildren();
     miLog('Đã làm sạch nhật ký Xiaomi.', 'info');
+  };
+
+  // ==================== BỘ ĐIỀU KHIỂN MULTI-OEM (OPPO / VIVO / REALME / HONOR · 3 BƯỚC) ====================
+  const OEM_BRAND_META = {
+    oppo: {
+      name: 'OPPO',
+      accent: '#22c55e',
+      s1Title: 'Tự nhận diện thiết bị OPPO (ColorOS)',
+      s2Title: 'Bản ColorOS / OTA chuẩn & Chọn file ROM',
+      secTitle: 'OTA Push / ADB Sideload',
+      edlTitle: 'EDL 9008 / MTK BROM',
+      authLabel: 'OPlus Auth / Tool chuyên dụng',
+      portalDefault: 'https://support.oppo.com/vn/software-update/'
+    },
+    realme: {
+      name: 'Realme',
+      accent: '#ffc915',
+      s1Title: 'Tự nhận diện thiết bị Realme',
+      s2Title: 'Bản Realme UI / OTA chuẩn & Chọn file ROM',
+      secTitle: 'OTA Push / ADB Sideload',
+      edlTitle: 'EDL 9008 / MTK BROM',
+      authLabel: 'OPlus Auth / Tool chuyên dụng',
+      portalDefault: 'https://www.realme.com/vn/support/software-update'
+    },
+    vivo: {
+      name: 'Vivo',
+      accent: '#4d7cff',
+      s1Title: 'Tự nhận diện thiết bị Vivo / iQOO (mã PD)',
+      s2Title: 'Bản Funtouch OS / OriginOS & Chọn file ROM',
+      secTitle: 'OTA Push / ADB Sideload',
+      edlTitle: 'EDL 9008 / MTK BROM',
+      authLabel: 'Vivo Auth Server / Tool chuyên dụng',
+      portalDefault: 'https://www.vivo.com/vn/support/upgradePackage'
+    },
+    honor: {
+      name: 'Honor',
+      accent: '#38bdf8',
+      s1Title: 'Tự nhận diện thiết bị Honor (MagicOS)',
+      s2Title: 'Bản MagicOS (UPDATE.APP / dload / ZIP)',
+      secTitle: 'USB OTG dload / Sideload',
+      edlTitle: 'USB COM 1.0 / EDL 9008',
+      authLabel: 'Honor Auth / Box dịch vụ',
+      portalDefault: 'https://www.honor.com/vn/support/'
+    }
+  };
+
+  const OEM_PARTS = ['VERIFY', 'STAGE', 'TRANSFER', 'APPLY', 'FINISH'];
+  const oem = {
+    brand: 'oppo',
+    pollTimer: 0,
+    fwWatchTimer: 0,
+    dlPollTimer: 0,
+    flashPollTimer: 0,
+    elapsedTimer: 0,
+    startTime: 0,
+    pickingSave: false,
+    scanning: false,
+    verifyingFw: false,
+    detected: null,
+    catalog: null,
+    selectedRegion: 'GLO',
+    selectedMethod: '',
+    otaSubmode: 'ota_push',
+    selectedDrive: '',
+    fw: null,
+    dataMode: 'keep',
+    dlDone: false,
+    flashDone: false,
+    lastJobSig: '',
+    lastRunMeta: null,
+    disconnectStreak: 0,
+    stageIdx: -1,
+    partIdx: -1,
+    wakeSentinel: null
+  };
+
+  function oemMeta() {
+    return OEM_BRAND_META[oem.brand] || OEM_BRAND_META.oppo;
+  }
+
+  function oemLog(msg, cls) {
+    const box = document.getElementById('oem-console');
+    const ts = new Date().toTimeString().slice(0, 8);
+    if (box) {
+      const el = document.createElement('div');
+      el.className = 'fl-log-line ' + (cls ? ('log-' + cls) : 'log-info');
+      el.textContent = `[${ts}] ${msg}`;
+      box.appendChild(el);
+      while (box.childElementCount > 140) box.removeChild(box.firstElementChild);
+      box.scrollTop = box.scrollHeight;
+    }
+    const last = document.getElementById('oem-log-last');
+    if (last) last.textContent = msg;
+  }
+
+  function oemResetFlashHud(stageMsg) {
+    oem.stageIdx = -1;
+    oem.partIdx = -1;
+    const fHud = document.getElementById('oem-flash-hud');
+    if (fHud) fHud.classList.remove('is-running', 'is-pass');
+    const fFill = document.getElementById('oem-flash-fill');
+    if (fFill) fFill.style.transform = 'scaleX(0)';
+    const fPct = document.getElementById('oem-flash-pct');
+    if (fPct) fPct.textContent = '0%';
+    const fSpd = document.getElementById('oem-flash-spd');
+    if (fSpd) fSpd.textContent = '0 MB/s';
+    const fTime = document.getElementById('oem-flash-time');
+    if (fTime) fTime.textContent = '00:00';
+    const fDet = document.getElementById('oem-flash-detail');
+    if (fDet) fDet.textContent = '';
+    const fStg = document.getElementById('oem-flash-stage');
+    if (fStg) fStg.textContent = stageMsg || 'Chờ sẵn sàng Firmware từ Bước 02';
+  }
+
+  function oemResolveStrategy(brandRaw, d) {
+    const brand = String(brandRaw || oem.brand || 'oppo').toLowerCase();
+    const meta = OEM_BRAND_META[brand] || OEM_BRAND_META.oppo;
+    if (!d) {
+      return {
+        mode: 'pending',
+        allowedFastboot: false,
+        allowedSecondary: false,
+        secondaryKind: brand === 'honor' ? 'dload_otg' : 'sideload',
+        isEdl: false,
+        badge: 'Chờ xác nhận BL',
+        detail: ''
+      };
+    }
+    const ct = String(d.connType || '').toLowerCase();
+    if (ct === 'edl9008' || ct === 'mtk_brom' || ct === 'huawei_com1') {
+      return {
+        mode: 'edl_blocked',
+        allowedFastboot: false,
+        allowedSecondary: false,
+        secondaryKind: brand === 'honor' ? 'dload_otg' : 'sideload',
+        isEdl: true,
+        badge: 'Cổng cứu boot (Cần ' + meta.authLabel + ')',
+        detail: d.edlAuthWarning || ('Cổng sâu ' + (d.mode || ct) + ' yêu cầu ' + meta.authLabel + '.')
+      };
+    }
+
+    const isSideloadConn = ct === 'sideload';
+    const isUnlocked = d.bootloaderUnlocked === true;
+    const isLocked = d.bootloaderUnlocked === false;
+    const allowedFastboot = isUnlocked && !isSideloadConn;
+    const defaultSec = (brand === 'honor' && !isSideloadConn) ? 'dload_otg' : 'sideload';
+    const allowedSecondary = true;
+
+    let mode = defaultSec;
+    if (allowedFastboot && oem.selectedMethod !== 'secondary') {
+      mode = 'fastboot';
+    } else if (mode === 'dload_otg' && oem.otaSubmode === 'sideload') {
+      mode = 'sideload';
+    } else if (mode === 'sideload' && oem.otaSubmode === 'ota_push' && d.adbReady) {
+      mode = 'ota_push';
+    }
+
+    let badge = '';
+    if (allowedFastboot && mode === 'fastboot') {
+      badge = `Bootloader đã Unlock · Cho phép Fastboot & ${meta.secTitle}`;
+    } else if (allowedFastboot) {
+      badge = `Bootloader đã Unlock · Đang chọn ${mode === 'dload_otg' ? 'USB OTG dload' : (mode === 'ota_push' ? 'Đẩy OTA (/sdcard/)' : 'ADB Sideload')}`;
+    } else if (isLocked) {
+      badge = brand === 'honor'
+        ? 'Bootloader đang Khóa · Mở USB OTG dload (UPDATE.APP) & ADB Sideload'
+        : 'Bootloader đang Khóa · Chỉ cho phép Đẩy OTA / ADB Sideload';
+    } else if (isSideloadConn) {
+      badge = 'Đang ở ADB Sideload · Hỗ trợ máy khóa Bootloader';
+    } else {
+      badge = brand === 'honor'
+        ? 'Chưa xác nhận Unlock BL · Mở USB OTG dload (UPDATE.APP) & ADB Sideload'
+        : 'Chưa xác nhận Unlock BL · Chỉ cho phép Đẩy OTA / ADB Sideload';
+    }
+    return {
+      mode,
+      allowedFastboot,
+      allowedSecondary,
+      secondaryKind: defaultSec,
+      isEdl: false,
+      badge,
+      detail: ''
+    };
+  }
+
+  function oemRenderMethodPicker(strategy) {
+    const meta = oemMeta();
+    const bFb = document.getElementById('oem-meth-fastboot');
+    const bSec = document.getElementById('oem-meth-secondary');
+    const bSecTitle = document.getElementById('oem-meth-secondary-title');
+    const bEdl = document.getElementById('oem-meth-edl');
+    const bEdlTitle = document.getElementById('oem-meth-edl-title');
+    const fbTag = document.getElementById('oem-meth-fastboot-tag');
+    const secTag = document.getElementById('oem-meth-secondary-tag');
+    const edlTag = document.getElementById('oem-meth-edl-tag');
+    const lockedByRun = !!window.__ttOemRunning || !!oem.dlPollTimer;
+
+    if (bSecTitle) bSecTitle.textContent = meta.secTitle;
+    if (bEdlTitle) bEdlTitle.textContent = meta.edlTitle;
+
+    if (bFb) {
+      bFb.disabled = !strategy.allowedFastboot || lockedByRun;
+      bFb.classList.toggle('active', strategy.mode === 'fastboot');
+    }
+    if (fbTag) {
+      fbTag.textContent = strategy.allowedFastboot
+        ? (strategy.mode === 'fastboot' ? 'Được phép · Đang chọn' : 'Được phép (BL mở)')
+        : 'Không cho phép (BL khóa/chưa mở)';
+    }
+    const secActive = strategy.mode === 'sideload' || strategy.mode === 'ota_push' || strategy.mode === 'dload_otg';
+    if (bSec) {
+      bSec.disabled = !strategy.allowedSecondary || lockedByRun;
+      bSec.classList.toggle('active', secActive);
+    }
+    if (secTag) {
+      secTag.textContent = strategy.allowedSecondary
+        ? (secActive ? 'Được phép · Đang chọn' : 'Được phép (BL khóa)')
+        : 'Không khả dụng';
+    }
+    if (bEdl) {
+      bEdl.disabled = true;
+      bEdl.classList.toggle('is-edl-active', !!strategy.isEdl);
+    }
+    if (edlTag) edlTag.textContent = strategy.isEdl ? 'Đang ở cổng cứu boot · Cần Auth' : 'Cần Auth';
+  }
+
+  function oemRenderPipeline() {
+    const strategy = oemResolveStrategy(oem.brand, oem.detected);
+    let stages = ['Kiểm tra BL & ROM', 'Chuẩn bị gói ROM', 'Nạp Fastboot', 'Hoàn tất (PASS)'];
+    let parts = ['VERIFY', 'UNPACK', 'FLASH', 'REBOOT', 'PASS'];
+    if (strategy.mode === 'dload_otg') {
+      stages = ['Xác thực 55 AA 5A A5', 'Chép dload/ OTG', 'Đồng bộ USB', 'Sẵn sàng 3 phím (PASS)'];
+      parts = ['HEADER', 'dload/', 'UPDATE.APP', 'SYNC', 'OTG PASS'];
+    } else if (strategy.mode === 'ota_push') {
+      stages = ['Kiểm tra OTA', 'Đẩy vào /sdcard/', 'Xác nhận tệp', 'Cài đặt cục bộ (PASS)'];
+      parts = ['VERIFY', 'ADB PUSH', '/sdcard/', 'LOCAL OTA', 'PASS'];
+    } else if (strategy.mode === 'sideload') {
+      stages = ['Vào Recovery', 'ADB Sideload', 'Cài đặt trên máy', 'Hoàn tất (PASS)'];
+      parts = ['RECOVERY', 'SIDELOAD', 'VERIFY', 'APPLY', 'PASS'];
+    }
+
+    const wrap = document.getElementById('oem-pipeline');
+    if (wrap) {
+      const frag = document.createDocumentFragment();
+      stages.forEach((lbl, idx) => {
+        const d = document.createElement('div');
+        const st = oem.flashDone || idx < oem.stageIdx ? 'is-done' : (idx === oem.stageIdx ? 'is-active' : '');
+        d.className = 'sam-pipe-node' + (st ? ' ' + st : '');
+        d.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + lbl;
+        frag.appendChild(d);
+      });
+      wrap.replaceChildren(frag);
+    }
+    const pWrap = document.getElementById('oem-part-list');
+    if (pWrap) {
+      const frag = document.createDocumentFragment();
+      parts.forEach((p, idx) => {
+        const chip = document.createElement('span');
+        const st = oem.flashDone || idx < oem.partIdx ? 'is-done' : (idx === oem.partIdx ? 'is-active' : '');
+        chip.className = 'fl-part-chip' + (st ? ' ' + st : '');
+        chip.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + p;
+        frag.appendChild(chip);
+      });
+      pWrap.replaceChildren(frag);
+    }
+  }
+
+  function oemRenderRegions() {
+    const bar = document.getElementById('oem-region-pills');
+    if (!bar) return;
+    bar.replaceChildren();
+    const list = (oem.catalog && Array.isArray(oem.catalog.regions)) ? oem.catalog.regions : [];
+    list.forEach(r => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mi-region-pill' + (r.region === oem.selectedRegion ? ' active' : '');
+      b.textContent = r.regionLabel || r.region;
+      b.onclick = function() { window.ttOemSelectRegion(r.region); };
+      bar.appendChild(b);
+    });
+  }
+
+  function oemRenderOtgDrives() {
+    const sel = document.getElementById('oem-otg-drive');
+    if (!sel) return;
+    const list = (oem.detected && Array.isArray(oem.detected.removableDrives)) ? oem.detected.removableDrives : [];
+    sel.replaceChildren();
+    if (!list.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = '-- Chưa thấy USB OTG / Thẻ nhớ cắm PC --';
+      sel.appendChild(o);
+      oem.selectedDrive = '';
+      return;
+    }
+    let foundPrev = false;
+    list.forEach(dr => {
+      const o = document.createElement('option');
+      o.value = dr.root;
+      o.textContent = `${dr.label} (Trống ${dr.freeText})`;
+      if (dr.root === oem.selectedDrive) foundPrev = true;
+      sel.appendChild(o);
+    });
+    if (!foundPrev) oem.selectedDrive = list[0].root;
+    sel.value = oem.selectedDrive;
+  }
+
+  function oemRenderSteps() {
+    const meta = oemMeta();
+    const s1Title = document.getElementById('oem-s1-title');
+    const s2Title = document.getElementById('oem-s2-title');
+    if (s1Title) s1Title.textContent = meta.s1Title;
+    if (s2Title) s2Title.textContent = meta.s2Title;
+
+    const s1 = document.getElementById('oem-step-1');
+    const s2 = document.getElementById('oem-step-2');
+    const s3 = document.getElementById('oem-step-3');
+    const waitBox = document.getElementById('oem-detect-waiting');
+    const detBox = document.getElementById('oem-detect-ready');
+    const edlCard = document.getElementById('oem-edl-card');
+    const stratBar = document.getElementById('oem-strategy-bar');
+
+    if (oem.detected) {
+      const d = oem.detected;
+      const isEdl = d.connType === 'edl9008' || d.connType === 'mtk_brom' || d.connType === 'huawei_com1';
+      if (s1) { s1.classList.remove('is-active', 'is-locked'); s1.classList.add('is-done'); }
+      if (waitBox) waitBox.style.display = 'none';
+      if (detBox) detBox.style.display = '';
+      samSetBadge('oem-s1-badge', isEdl ? 'Chế độ cứu boot' : 'Đã nhận diện ✓', isEdl ? 'is-wait' : 'is-ok');
+
+      const nameEl = document.getElementById('oem-det-name');
+      const pillsEl = document.getElementById('oem-det-pills');
+      if (nameEl) {
+        nameEl.textContent = d.model && d.commercialName && !String(d.commercialName).includes(d.model)
+          ? `${d.commercialName} (${d.model})`
+          : (d.commercialName || d.model || meta.name);
+      }
+      if (pillsEl) {
+        const items = [{ txt: (d.port || 'USB') + ' · ' + (d.mode || 'Connected'), cls: (d.inFastboot || d.inSideload || d.adbReady) ? 'is-ok' : '' }];
+        if (d.model) items.push({ txt: 'Mã máy: ' + d.model });
+        if (d.codename && d.codename !== d.model) items.push({ txt: 'Board: ' + d.codename });
+        if (d.regionHint) items.push({ txt: 'Vùng: ' + d.regionHint });
+        if (d.bootloaderUnlocked === true) items.push({ txt: 'Bootloader: Đã Unlock ✓', cls: 'is-ok' });
+        else if (d.bootloaderUnlocked === false) items.push({ txt: 'Bootloader: Đang Khóa', cls: 'is-lock' });
+        else if (d.inSideload) items.push({ txt: 'ADB Sideload (Hỗ trợ BL khóa)', cls: 'is-ok' });
+        if (d.slot) items.push({ txt: 'Slot: ' + d.slot });
+        if (d.currentBuild) items.push({ txt: 'ROM: ' + d.currentBuild });
+        if (d.bat && d.bat !== '-') items.push({ txt: 'Pin: ' + d.bat });
+
+        const frag = document.createDocumentFragment();
+        items.forEach(it => {
+          const sp = document.createElement('span');
+          sp.className = 'sam-info-pill' + (it.cls ? (' ' + it.cls) : '');
+          sp.textContent = it.txt;
+          frag.appendChild(sp);
+        });
+        pillsEl.replaceChildren(frag);
+      }
+
+      const bFb = document.getElementById('oem-act-fastboot');
+      const bRec = document.getElementById('oem-act-recovery');
+      const bReb = document.getElementById('oem-act-reboot');
+      if (bFb) bFb.style.display = (d.connType === 'adb') ? '' : 'none';
+      if (bRec) bRec.style.display = (d.connType === 'adb' || d.connType === 'fastboot') ? '' : 'none';
+      if (bReb) bReb.style.display = (!isEdl && d.connType !== 'sideload') ? '' : 'none';
+
+      const stNow = oemResolveStrategy(oem.brand, d);
+      if (stratBar) {
+        stratBar.style.display = '';
+        stratBar.className = 'mi-strategy-bar ' + (stNow.mode === 'fastboot' ? 'is-fastboot' : (stNow.isEdl ? 'is-edl' : 'is-sideload'));
+        stratBar.replaceChildren();
+        const strongEl = document.createElement('strong');
+        strongEl.textContent = stNow.badge;
+        const txtEl = document.createElement('span');
+        txtEl.textContent = stNow.detail;
+        stratBar.appendChild(strongEl);
+        stratBar.appendChild(txtEl);
+      }
+      if (edlCard) {
+        if (isEdl && d.edlAuthWarning) {
+          edlCard.style.display = '';
+          edlCard.textContent = d.edlAuthWarning;
+        } else {
+          edlCard.style.display = 'none';
+        }
+      }
+    } else {
+      if (s1) { s1.classList.add('is-active'); s1.classList.remove('is-done', 'is-locked'); }
+      if (waitBox) waitBox.style.display = '';
+      if (detBox) detBox.style.display = 'none';
+      if (edlCard) edlCard.style.display = 'none';
+      if (stratBar) stratBar.style.display = 'none';
+      samSetBadge('oem-s1-badge', 'Đang chờ cắm cáp', 'is-wait');
+    }
+
+    const strategy = oemResolveStrategy(oem.brand, oem.detected);
+    const fwEmpty = document.getElementById('oem-fw-empty');
+    const fwBox = document.getElementById('oem-fw-ready-box');
+    const canFw = !!(oem.detected && strategy.mode !== 'edl_blocked');
+    if (canFw) {
+      if (s2) {
+        s2.classList.remove('is-locked');
+        s2.classList.toggle('is-done', oem.dlDone);
+        s2.classList.toggle('is-active', !oem.dlDone);
+      }
+      if (fwEmpty) fwEmpty.style.display = 'none';
+      if (fwBox) fwBox.style.display = '';
+      oemRenderRegions();
+      const fw = oem.fw || {};
+      const bEl = document.getElementById('oem-fw-build');
+      const tEl = document.getElementById('oem-fw-tag');
+      const mEl = document.getElementById('oem-fw-meta');
+      const lEl = document.getElementById('oem-fw-ext-link');
+      if (bEl) bEl.textContent = fw.version || fw.fileName || (oem.brand === 'honor' ? 'Chọn UPDATE.APP / dload ZIP trên PC' : 'Chọn gói ROM (.zip/.ozip) trên PC');
+      if (tEl) {
+        tEl.textContent = (fw.inspect && fw.inspect.label)
+          ? fw.inspect.label
+          : (fw.link ? '✓ OTA chính hãng' : `Trang hỗ trợ ${meta.name}`);
+      }
+      if (mEl) {
+        if (fw.inspect && fw.inspect.summary) {
+          mEl.textContent = fw.inspect.summary;
+        } else if (fw.link) {
+          mEl.textContent = `${oem.detected.model || ''} · Vùng ${oem.selectedRegion} · ${fw.size || '-'}${fw.securityPatch ? (' · Patch ' + fw.securityPatch) : ''}`;
+        } else {
+          mEl.textContent = `Tải ROM ${meta.name} từ cổng chính hãng rồi bấm "Chọn file ROM trên PC...".`;
+        }
+      }
+      if (lEl) lEl.href = (oem.catalog && oem.catalog.portalUrl) ? oem.catalog.portalUrl : meta.portalDefault;
+      const btnDl = document.getElementById('oem-btn-download');
+      if (btnDl) {
+        btnDl.style.display = fw.link ? '' : 'none';
+        btnDl.disabled = !fw.link || !!oem.dlPollTimer || !!window.__ttOemRunning;
+      }
+      samSetBadge('oem-s2-badge', oem.dlDone ? 'Firmware sẵn sàng ✓' : (fw.link ? 'Có OTA chính hãng' : 'Chọn file ROM'), oem.dlDone ? 'is-ok' : 'is-run');
+    } else {
+      if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
+      if (fwEmpty) fwEmpty.style.display = '';
+      if (fwBox) fwBox.style.display = 'none';
+      samSetBadge('oem-s2-badge', 'Chờ bước 01', 'is-idle');
+    }
+
+    const showS3Work = !!(oem.detected || window.__ttOemRunning || oem.flashDone);
+    const s3Empty = document.getElementById('oem-s3-empty');
+    const s3Work = document.getElementById('oem-s3-work');
+    if (s3Empty) s3Empty.style.display = showS3Work ? 'none' : '';
+    if (s3Work) s3Work.style.display = showS3Work ? '' : 'none';
+    oemRenderMethodPicker(strategy);
+
+    const modeGrid = document.getElementById('oem-mode-grid');
+    if (modeGrid) modeGrid.style.display = strategy.mode === 'fastboot' ? '' : 'none';
+
+    const subBar = document.getElementById('oem-ota-submode');
+    const subPush = document.getElementById('oem-sub-push');
+    const subSide = document.getElementById('oem-sub-side');
+    if (subBar) {
+      const showSub = !strategy.isEdl && (strategy.mode === 'ota_push' || strategy.mode === 'sideload' || strategy.mode === 'dload_otg');
+      subBar.style.display = showSub ? '' : 'none';
+      if (showSub && subPush && subSide) {
+        if (oem.brand === 'honor') {
+          subPush.querySelector('strong').textContent = 'USB OTG dload (UPDATE.APP)';
+          subPush.onclick = function() { window.ttOemSetOtaSubmode('dload_otg'); };
+          subSide.querySelector('strong').textContent = 'ADB Sideload (Recovery)';
+          subSide.onclick = function() { window.ttOemSetOtaSubmode('sideload'); };
+          subPush.disabled = !!(oem.detected && oem.detected.inSideload);
+          subPush.classList.toggle('active', strategy.mode === 'dload_otg');
+          subSide.classList.toggle('active', strategy.mode === 'sideload');
+        } else {
+          subPush.querySelector('strong').textContent = 'Đẩy OTA vào máy (/sdcard/)';
+          subPush.onclick = function() { window.ttOemSetOtaSubmode('ota_push'); };
+          subSide.querySelector('strong').textContent = 'ADB Sideload (Recovery)';
+          subSide.onclick = function() { window.ttOemSetOtaSubmode('sideload'); };
+          const canPush = !!(oem.detected && oem.detected.adbReady);
+          subPush.disabled = !canPush;
+          subPush.classList.toggle('active', strategy.mode === 'ota_push');
+          subSide.classList.toggle('active', strategy.mode === 'sideload');
+        }
+      }
+    }
+
+    const otgRow = document.getElementById('oem-otg-row');
+    if (otgRow) {
+      otgRow.style.display = (oem.brand === 'honor' && strategy.mode === 'dload_otg') ? '' : 'none';
+      if (oem.brand === 'honor' && strategy.mode === 'dload_otg') oemRenderOtgDrives();
+    }
+
+    const noticeEl = document.getElementById('oem-method-notice');
+    if (noticeEl) {
+      let nTxt = '';
+      if (strategy.mode === 'dload_otg') {
+        nTxt = 'Chế độ Honor dload: Bridge chép chuẩn dload/UPDATE.APP ra USB OTG → tắt nguồn giữ 3 nút (Vol + + Vol - + Nguồn) để nạp.';
+      } else if (strategy.mode === 'ota_push') {
+        nTxt = 'Chép gói OTA (.zip/.ozip) thẳng vào /sdcard/ → mở Cài đặt > Cập nhật phần mềm > Cài đặt cục bộ trên máy (an toàn 100% khi khóa BL).';
+      } else if (strategy.mode === 'sideload') {
+        nTxt = 'Nạp OTA chính hãng qua Recovery ADB Sideload (chạy được cả khi Bootloader đang khóa).';
+      }
+      noticeEl.style.display = nTxt ? '' : 'none';
+      noticeEl.textContent = nTxt;
+    }
+
+    const isAuthFile = !!(oem.fw && oem.fw.inspect && oem.fw.inspect.requiresAuth);
+    const btnStart = document.getElementById('oem-btn-start');
+    const btnAbort = document.getElementById('oem-btn-abort');
+    if (s3) {
+      s3.classList.toggle('is-locked', !(oem.dlDone || window.__ttOemRunning || oem.flashDone) || strategy.mode === 'edl_blocked');
+      s3.classList.toggle('is-active', showS3Work && oem.dlDone && !oem.flashDone && strategy.mode !== 'edl_blocked');
+      s3.classList.toggle('is-done', oem.flashDone);
+    }
+    if (btnStart) {
+      btnStart.disabled = strategy.mode === 'edl_blocked' || isAuthFile || !oem.dlDone || !!window.__ttOemRunning;
+      btnStart.textContent = oem.flashDone ? '↻ Thực hiện lại' : '▶ Bắt đầu';
+    }
+    if (btnAbort) btnAbort.style.display = window.__ttOemRunning ? '' : 'none';
+    if (oem.flashDone) {
+      samSetBadge('oem-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
+    } else if (!window.__ttOemRunning) {
+      if (!showS3Work) samSetBadge('oem-s3-badge', 'Chờ xác nhận BL', 'is-idle');
+      else if (strategy.mode === 'edl_blocked' || isAuthFile) samSetBadge('oem-s3-badge', 'Cần Auth hãng', 'is-err');
+      else samSetBadge('oem-s3-badge', oem.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ chọn ROM', oem.dlDone ? 'is-run' : 'is-idle');
+    }
+    oemRenderPipeline();
+  }
+
+  window.ttOemCloseResultModal = function(opts) {
+    const o = opts || {};
+    const modal = document.getElementById('oem-result-modal');
+    if (modal) {
+      if (typeof ttCloseDialog === 'function') ttCloseDialog(modal);
+      else modal.classList.remove('open');
+    }
+    if (!o.skipDismiss) {
+      if (oem.lastJobSig) {
+        try { sessionStorage.setItem('tt_oem_dismissed_job', oem.lastJobSig); } catch (_) {}
+      }
+      if (state.bridgeStatus === 'online' && !window.__ttOemRunning) {
+        fetch(state.bridgeUrl + '/api/oem/flash-clear', { method: 'POST' }).catch(() => {});
+      }
+      if (!oem.detected && !window.__ttOemRunning && (oem.flashDone || oem.stageIdx >= 0)) {
+        oem.flashDone = false;
+        oem.lastRunMeta = null;
+        oem.startTime = 0;
+        oemResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
+        oemRenderSteps();
+      }
+    }
+  };
+
+  function oemShowResultModal(kind, info) {
+    const modal = document.getElementById('oem-result-modal');
+    const card = document.getElementById('oem-res-card');
+    const bodyEl = document.getElementById('oem-res-modal-body');
+    const footEl = document.getElementById('oem-res-modal-footer');
+    if (!modal || !bodyEl || !footEl) return;
+
+    const meta = info || {};
+    const isPass = kind === 'pass';
+    const isWarn = kind === 'warn';
+    const toneClass = isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err');
+    if (card) {
+      card.classList.remove('is-pass', 'is-err', 'is-warn');
+      card.classList.add(toneClass);
+    }
+    bodyEl.replaceChildren();
+    const hero = document.createElement('div');
+    hero.className = 'sam-res-hero ' + toneClass;
+
+    const icon = document.createElement('div');
+    icon.className = 'sam-res-badge-ico';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = isPass ? '✓' : (isWarn ? '■' : '!');
+
+    const heading = document.createElement('div');
+    heading.className = 'sam-res-heading';
+    heading.id = 'oem-res-heading';
+    heading.textContent = isPass ? `Hoàn tất Up ROM ${oemMeta().name}` : (isWarn ? 'Đã dừng tiến trình' : `Up ROM ${oemMeta().name} chưa hoàn tất`);
+    hero.appendChild(icon);
+    hero.appendChild(heading);
+
+    if (meta.subText) {
+      const sub = document.createElement('div');
+      sub.className = 'sam-res-sub';
+      sub.textContent = meta.subText;
+      hero.appendChild(sub);
+    }
+    if (meta.noteText) {
+      const note = document.createElement('div');
+      note.className = 'sam-res-note';
+      note.textContent = meta.noteText;
+      hero.appendChild(note);
+    }
+    bodyEl.appendChild(hero);
+
+    footEl.replaceChildren();
+    if (isPass) {
+      const againBtn = document.createElement('button');
+      againBtn.type = 'button';
+      againBtn.className = 'btn btn-ghost';
+      againBtn.textContent = 'Làm máy khác';
+      againBtn.onclick = function() {
+        window.ttOemCloseResultModal();
+        if (typeof window.ttOemResetDevice === 'function') window.ttOemResetDevice();
+      };
+      footEl.appendChild(againBtn);
+    }
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = isPass ? 'btn btn-green' : 'btn btn-blue';
+    okBtn.textContent = 'Đóng';
+    okBtn.onclick = window.ttOemCloseResultModal;
+    footEl.appendChild(okBtn);
+
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(modal);
+    else modal.classList.add('open');
+  }
+
+  function oemApplyLocalDiskFile(lf, prefix) {
+    if (!lf || !lf.path) return;
+    if (!oem.fw) oem.fw = {};
+    clearInterval(oem.fwWatchTimer); oem.fwWatchTimer = 0;
+    oem.fw.localPath = lf.path;
+    oem.fw.fileName = lf.name || oem.fw.fileName;
+    if (lf.size) oem.fw.size = fmtBytes(lf.size);
+    if (lf.inspect) oem.fw.inspect = lf.inspect;
+    oem.dlDone = true;
+
+    const dlWrap = document.getElementById('oem-dl-progress-wrap');
+    const dlFill = document.getElementById('oem-dl-fill');
+    const dlPct = document.getElementById('oem-dl-pct');
+    const dlSpd = document.getElementById('oem-dl-spd');
+    const dlFile = document.getElementById('oem-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFill) dlFill.style.transform = 'scaleX(1)';
+    if (dlPct) dlPct.textContent = '100%';
+    if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
+    if (dlFile) dlFile.textContent = (oem.fw.fileName || '') + ' (' + lf.path + ')';
+
+    if (lf.inspect && lf.inspect.requiresAuth) {
+      oemLog(`CẢNH BÁO: ${lf.inspect.label} — ${lf.inspect.summary}`, 'warn');
+      if (typeof toast === 'function') toast('File .ofp/.ops là Factory ROM cho cổng 9008/BROM cần Auth hãng!', 'warning');
+    } else {
+      if (!window.__ttOemRunning && !oem.flashDone) {
+        const stg = document.getElementById('oem-flash-stage');
+        if (stg) stg.textContent = 'Gói ROM trên PC đã sẵn sàng — Bấm "Bắt đầu"!';
+      }
+      oemLog(`${prefix || 'Đã chọn ROM'}: ${lf.path}`, 'ok');
+    }
+    oemRenderSteps();
+  }
+
+  function oemApplyDetectedDevice(d) {
+    oem.detected = d;
+    oem.catalog = null;
+    oem.selectedMethod = '';
+    oem.otaSubmode = (oem.brand === 'honor') ? 'dload_otg' : (d.adbReady ? 'ota_push' : 'sideload');
+    oem.fw = null;
+    oem.dlDone = false;
+    oem.flashDone = false;
+    oem.disconnectStreak = 0;
+    window.ttOemCloseResultModal({ skipDismiss: true });
+    clearInterval(oem.fwWatchTimer); oem.fwWatchTimer = 0;
+    clearInterval(oem.dlPollTimer); oem.dlPollTimer = 0;
+    const cancelBtn = document.getElementById('oem-btn-cancel-dl');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const dlWrap = document.getElementById('oem-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    oemResetFlashHud('Chọn hoặc tải ROM ở Bước 02 để bật nút Bắt đầu');
+    oemRenderSteps();
+
+    if (d.connType === 'edl9008' || d.connType === 'mtk_brom' || d.connType === 'huawei_com1') {
+      oemLog(d.edlAuthWarning || `Đã phát hiện ${d.commercialName || d.port}.`, 'warn');
+      return;
+    }
+
+    oem.selectedRegion = d.regionHint || 'GLO';
+    const strat = oemResolveStrategy(oem.brand, d);
+    oemLog(`Nhận diện ${d.commercialName || d.model || oemMeta().name} · ${d.mode} → ${strat.badge}.`, 'ok');
+
+    if (state.bridgeStatus === 'online') {
+      const q = `brand=${encodeURIComponent(oem.brand)}&model=${encodeURIComponent(d.model || d.codename || '')}&region=${encodeURIComponent(oem.selectedRegion)}`;
+      fetch(`${state.bridgeUrl}/api/oem/fw-check?${q}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(cat => {
+          if (!cat || !oem.detected) return;
+          oem.catalog = cat;
+          if (cat.selectedRegion) oem.selectedRegion = cat.selectedRegion;
+          const regs = Array.isArray(cat.regions) ? cat.regions : [];
+          const picked = regs.find(r => r.region === oem.selectedRegion) || regs[0] || {};
+          oem.fw = Object.assign({ method: 'OTA' }, picked);
+          if (cat.localFile && cat.localFile.path) {
+            oemApplyLocalDiskFile(cat.localFile, 'Tìm thấy sẵn ROM trên PC');
+          } else {
+            oemRenderSteps();
+          }
+        }).catch(() => {});
+      if (typeof oemSyncFlashStatusFromBridge === 'function') oemSyncFlashStatusFromBridge();
+    }
+  }
+
+  function oemHandleDeviceUnplugged() {
+    if (window.__ttOemRunning || oem.dlPollTimer || oem.pickingSave) return;
+    const hadDevice = !!oem.detected;
+    const wasFlashDone = !!oem.flashDone;
+    if (oem.lastJobSig) {
+      try { sessionStorage.setItem('tt_oem_dismissed_job', oem.lastJobSig); } catch (_) {}
+    }
+    if ((wasFlashDone || oem.lastJobSig) && state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/oem/flash-clear', { method: 'POST' }).catch(() => {});
+    }
+    oem.detected = null;
+    oem.catalog = null;
+    oem.selectedMethod = '';
+    oem.fw = null;
+    oem.dlDone = false;
+    oem.flashDone = false;
+    oem.lastRunMeta = null;
+    oem.disconnectStreak = 0;
+    oem.startTime = 0;
+    clearInterval(oem.fwWatchTimer); oem.fwWatchTimer = 0;
+    const cancelDlBtn = document.getElementById('oem-btn-cancel-dl');
+    if (cancelDlBtn) cancelDlBtn.style.display = 'none';
+    const dlWrap = document.getElementById('oem-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    oemResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
+    oemRenderSteps();
+    if (hadDevice) {
+      oemLog('Đã rút cáp USB — thiết bị đã ngắt kết nối.', 'warn');
+      if (!wasFlashDone && typeof toast === 'function') {
+        toast('Đã rút cáp USB — chuyển về chế độ chờ cắm máy.', 'info');
+      }
+    }
+  }
+
+  async function oemVerifyLocalFwExists() {
+    if (!oem.fw || !oem.fw.localPath || !oem.dlDone || window.__ttOemRunning || oem.dlPollTimer || oem.verifyingFw) return;
+    if (state.bridgeStatus !== 'online') return;
+    const expectedPath = oem.fw.localPath;
+    oem.verifyingFw = true;
+    try {
+      const q = `brand=${encodeURIComponent(oem.brand)}&exactPath=${encodeURIComponent(expectedPath)}`;
+      const res = await fetch(`${state.bridgeUrl}/api/oem/local-fw?${q}`);
+      if (!res.ok) return;
+      const lf = await res.json();
+      if (!oem.fw || oem.fw.localPath !== expectedPath || !oem.dlDone) return;
+      if (lf && lf.exactExists === false) {
+        oem.fw.localPath = '';
+        oem.dlDone = false;
+        const dlWrap = document.getElementById('oem-dl-progress-wrap');
+        if (dlWrap) dlWrap.style.display = 'none';
+        oemResetFlashHud('File ROM cũ đã bị xóa — vui lòng chọn lại ROM.');
+        oemRenderSteps();
+      }
+    } catch (_) {
+    } finally {
+      oem.verifyingFw = false;
+    }
+  }
+
+  function oemStartDeviceWatcher() {
+    clearInterval(oem.pollTimer); oem.pollTimer = 0;
+    if (state.bridgeStatus !== 'online') return;
+    oem.pollTimer = setInterval(() => {
+      const pg = document.getElementById('page-flash');
+      const voem = document.getElementById('fl-view-oem');
+      if (!pg || !pg.classList.contains('active') || !voem || voem.style.display === 'none' || state.bridgeStatus !== 'online') {
+        clearInterval(oem.pollTimer); oem.pollTimer = 0;
+        return;
+      }
+      if (window.__ttOemRunning || oem.dlPollTimer || oem.pickingSave) return;
+      if (!oem.scanning) window.ttOemScanDevice(false);
+      void oemVerifyLocalFwExists();
+    }, 2000);
+  }
+
+  window.ttOemInitView = function(brandId) {
+    if (brandId && OEM_BRAND_META[brandId] && oem.brand !== brandId) {
+      oem.brand = brandId;
+      oem.detected = null;
+      oem.catalog = null;
+      oem.fw = null;
+      oem.dlDone = false;
+      oem.flashDone = false;
+      oem.selectedMethod = '';
+      oem.otaSubmode = brandId === 'honor' ? 'dload_otg' : 'ota_push';
+      oemResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
+    }
+    const meta = oemMeta();
+    const logoEl = document.getElementById('oem-brand-logo');
+    if (logoEl) {
+      logoEl.style.setProperty('--fl-acc', meta.accent);
+      logoEl.innerHTML = buildLogoSvg(oem.brand, true);
+    }
+    renderBridgeBadges();
+    window.ttOemSetDataMode(oem.dataMode || 'keep');
+    oemRenderSteps();
+    if (state.bridgeStatus === 'online') {
+      oemSyncFlashStatusFromBridge();
+      void oemVerifyLocalFwExists();
+      window.ttOemScanDevice(false);
+      oemStartDeviceWatcher();
+    }
+  };
+
+  window.ttOemStopPoll = function() {
+    clearInterval(oem.pollTimer); oem.pollTimer = 0;
+    clearInterval(oem.fwWatchTimer); oem.fwWatchTimer = 0;
+    clearInterval(oem.dlPollTimer); oem.dlPollTimer = 0;
+    if (!window.__ttOemRunning) { clearInterval(oem.flashPollTimer); oem.flashPollTimer = 0; }
+  };
+
+  window.ttOemOpenGuide = function() {
+    window.ttFlashOpenGuideModal(oem.brand);
+  };
+
+  window.ttOemSwitchManual = function() {
+    if (window.__ttOemRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM, vui lòng đợi xong hoặc bấm Dừng.', 'warning');
+      return;
+    }
+    window.ttOemStopPoll();
+    const brand = getBrand();
+    state.modeId = brand.modes[0].id;
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderWsBrandHeader();
+    renderDeviceInline();
+    renderModelSelect();
+    renderTicketSelect();
+    renderKeyGuide();
+    renderModes();
+    renderSlots();
+    renderOptions();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', `Chế độ thủ công ${brand.name}`, 'is-idle', 'SẴN SÀNG');
+    showStepView('workspace', 'fl-enter-fwd');
+  };
+
+  window.ttOemScanDevice = async function(verbose) {
+    if (state.bridgeStatus !== 'online') {
+      if (verbose) {
+        oemLog(`Chưa bật Bridge PC. Hãy mở Chay-TT-Bridge.bat để nhận diện máy ${oemMeta().name}.`, 'warn');
+        if (typeof toast === 'function') toast('Bridge PC chưa chạy — bấm "Tải App PC" hoặc mở Chay-TT-Bridge.bat!', 'warning');
+      }
+      return;
+    }
+    if (oem.scanning && !verbose) return;
+    if (verbose) void oemVerifyLocalFwExists();
+    oem.scanning = true;
+    try {
+      const res = await fetch(`${state.bridgeUrl}/api/oem/detect?brand=${encodeURIComponent(oem.brand)}`);
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.connected) {
+          oem.disconnectStreak = 0;
+          const nextSig = [d.connType, d.model, d.serial, d.bootloaderUnlocked].join('|');
+          const prevSig = oem.detected ? [oem.detected.connType, oem.detected.model, oem.detected.serial, oem.detected.bootloaderUnlocked].join('|') : '';
+          if (!oem.detected || nextSig !== prevSig) {
+            oemApplyDetectedDevice(d);
+            if (typeof toast === 'function') toast(`Đã nhận diện ${d.commercialName || d.model || oemMeta().name}!`, (d.connType === 'edl9008' || d.connType === 'mtk_brom' || d.connType === 'huawei_com1') ? 'warning' : 'success');
+          } else if (oem.brand === 'honor' && Array.isArray(d.removableDrives)) {
+            oem.detected.removableDrives = d.removableDrives;
+            oemRenderOtgDrives();
+          }
+          return;
+        }
+        if (oem.detected && !window.__ttOemRunning && !oem.dlPollTimer && !oem.pickingSave) {
+          oem.disconnectStreak = (oem.disconnectStreak || 0) + 1;
+          if (verbose || oem.disconnectStreak >= 2) {
+            oemHandleDeviceUnplugged();
+            return;
+          }
+        }
+      }
+    } catch (_) {
+    } finally {
+      oem.scanning = false;
+    }
+    if (verbose && !oem.detected) oemLog(`Chưa phát hiện máy ${oemMeta().name} qua USB.`, 'warn');
+  };
+
+  window.ttOemResetDevice = function() {
+    if (window.__ttOemRunning) return;
+    oemHandleDeviceUnplugged();
+    oemLog('Đã đặt lại Bước 01 — đang chờ cắm máy khác.', 'info');
+  };
+
+  window.ttOemSelectMethod = function(choice) {
+    if (!oem.detected || window.__ttOemRunning || oem.dlPollTimer) return;
+    const prev = oemResolveStrategy(oem.brand, oem.detected);
+    if (choice === 'fastboot' && !prev.allowedFastboot) {
+      if (typeof toast === 'function') toast('Bootloader chưa xác nhận Unlock — không cho phép nạp Fastboot!', 'warning');
+      return;
+    }
+    oem.selectedMethod = choice === 'fastboot' ? 'fastboot' : 'secondary';
+    oemRenderSteps();
+  };
+
+  window.ttOemSetOtaSubmode = function(sub) {
+    if (window.__ttOemRunning) return;
+    oem.selectedMethod = 'secondary';
+    oem.otaSubmode = sub;
+    oemRenderSteps();
+  };
+
+  window.ttOemSetDataMode = function(mode) {
+    if (window.__ttOemRunning) return;
+    oem.dataMode = mode === 'wipe' ? 'wipe' : 'keep';
+    const bKeep = document.getElementById('oem-mode-keep');
+    const bWipe = document.getElementById('oem-mode-wipe');
+    if (bKeep) bKeep.classList.toggle('active', oem.dataMode === 'keep');
+    if (bWipe) bWipe.classList.toggle('active', oem.dataMode === 'wipe');
+  };
+
+  window.ttOemSelectDrive = function(val) {
+    oem.selectedDrive = val || '';
+  };
+
+  window.ttOemSelectRegion = function(code) {
+    if (!oem.catalog || window.__ttOemRunning) return;
+    oem.selectedRegion = code;
+    const regs = Array.isArray(oem.catalog.regions) ? oem.catalog.regions : [];
+    const picked = regs.find(r => r.region === code) || {};
+    oem.fw = Object.assign({ method: 'OTA' }, picked);
+    oem.dlDone = false;
+    const dlWrap = document.getElementById('oem-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    oemRenderSteps();
+  };
+
+  window.ttOemAction = async function(action) {
+    if (state.bridgeStatus !== 'online' || window.__ttOemRunning) return;
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/oem/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: oem.brand, action })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d && d.ok) {
+        oemLog(`Đã gửi lệnh ${action} sang thiết bị.`, 'ok');
+        if (typeof toast === 'function') toast('Đã gửi lệnh sang thiết bị!', 'success');
+      } else {
+        if (typeof toast === 'function') toast((d && d.error) || 'Không thực hiện được lệnh.', 'warning');
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi gửi lệnh: ' + e.message, 'error');
+    }
+  };
+
+  window.ttOemPickLocalFile = async function() {
+    if (!oem.detected || window.__ttOemRunning) return;
+    if (state.bridgeStatus === 'online') {
+      try {
+        const res = await fetch(state.bridgeUrl + '/api/oem/pick-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ brand: oem.brand })
+        });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.ok && d.path) {
+            oemApplyLocalDiskFile(d, 'Đã chọn gói ROM trên PC');
+            return;
+          }
+          if (d && d.cancelled) return;
+        }
+      } catch (_) {}
+    }
+    const inp = document.getElementById('oem-local-file-input');
+    if (inp) { inp.value = ''; inp.click(); }
+  };
+
+  window.ttOemUseLocalFiles = function(fileList) {
+    if (!fileList || !fileList.length) return;
+    oemLog(`Đã chọn ${fileList[0].name} — bật Bridge PC để nạp trực tiếp đường dẫn ổ đĩa.`, 'warn');
+  };
+
+  window.ttOemDownloadFw = async function() {
+    if (!oem.fw || !oem.fw.link || window.__ttOemRunning || oem.dlPollTimer) return;
+    if (state.bridgeStatus !== 'online') {
+      window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const suggestedName = `${(oem.detected && oem.detected.model) || oem.brand}_${oem.fw.otaVersion || oem.fw.version || 'ota'}.zip`;
+    oem.pickingSave = true;
+    try {
+      const pRes = await fetch(state.bridgeUrl + '/api/oem/pick-save-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ suggestedName })
+      });
+      oem.pickingSave = false;
+      const pData = pRes.ok ? await pRes.json().catch(() => ({})) : {};
+      if (pData && pData.cancelled) return;
+      if (!pData || !pData.ok || !pData.savePath) {
+        if (typeof toast === 'function') toast('Không mở được hộp thoại chọn thư mục lưu.', 'warning');
+        return;
+      }
+      const r = await fetch(state.bridgeUrl + '/api/oem/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: oem.fw.link, fileName: suggestedName, savePath: pData.savePath })
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || !out.ok) throw new Error((out && out.error) || 'Không bắt đầu được tải.');
+
+      const dlWrap = document.getElementById('oem-dl-progress-wrap');
+      const dlFill = document.getElementById('oem-dl-fill');
+      const dlPct = document.getElementById('oem-dl-pct');
+      const dlSpd = document.getElementById('oem-dl-spd');
+      const dlFile = document.getElementById('oem-dl-file');
+      const cancelBtn = document.getElementById('oem-btn-cancel-dl');
+      if (dlWrap) dlWrap.style.display = '';
+      if (dlFill) dlFill.style.transform = 'scaleX(0)';
+      if (dlPct) dlPct.textContent = '0%';
+      if (dlSpd) dlSpd.textContent = '0 MB/s';
+      if (dlFile) dlFile.textContent = 'Đang kết nối máy chủ OTA...';
+      if (cancelBtn) cancelBtn.style.display = '';
+      clearInterval(oem.dlPollTimer);
+      oem.dlPollTimer = setInterval(async () => {
+        try {
+          const sr = await fetch(state.bridgeUrl + '/api/oem/download-status');
+          if (!sr.ok) return;
+          const st = await sr.json();
+          const pExact = typeof st.pctExact === 'number' ? st.pctExact : (st.pct || 0);
+          if (dlFill) dlFill.style.transform = `scaleX(${(Math.max(0, Math.min(100, pExact)) / 100).toFixed(4)})`;
+          if (dlPct) dlPct.textContent = pExact >= 100 ? '100%' : pExact.toFixed(1) + '%';
+          if (dlSpd) dlSpd.textContent = st.speed || '0 MB/s';
+          if (dlFile) dlFile.textContent = `${st.stage || 'Đang tải...'} · ${fmtBytes(st.downloadedBytes || 0)} / ${fmtBytes(st.totalBytes || 0)}`;
+          if (st.done) {
+            clearInterval(oem.dlPollTimer); oem.dlPollTimer = 0;
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (st.ok && st.targetPath) {
+              oemApplyLocalDiskFile({ path: st.targetPath, name: st.fileName, size: st.totalBytes }, 'Đã tải xong ROM OTA');
+              if (typeof toast === 'function') toast('Tải xong ROM — sẵn sàng nạp!', 'success');
+            } else if (!st.aborted) {
+              if (typeof toast === 'function') toast('Lỗi tải ROM: ' + (st.error || ''), 'error');
+            } else {
+              if (dlWrap) dlWrap.style.display = 'none';
+              oemRenderSteps();
+            }
+          }
+        } catch (_) {}
+      }, 320);
+      oemRenderSteps();
+    } catch (e) {
+      oem.pickingSave = false;
+      if (typeof toast === 'function') toast('Lỗi tải ROM: ' + e.message, 'error');
+    }
+  };
+
+  window.ttOemAbortDownload = async function() {
+    clearInterval(oem.dlPollTimer); oem.dlPollTimer = 0;
+    if (state.bridgeStatus === 'online') {
+      await fetch(state.bridgeUrl + '/api/oem/download-abort', { method: 'POST' }).catch(() => {});
+    }
+    const dlWrap = document.getElementById('oem-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    oemRenderSteps();
+  };
+
+  function oemApplyFlashStatus(st, opts) {
+    if (!st) return;
+    const fHud = document.getElementById('oem-flash-hud');
+    const fFill = document.getElementById('oem-flash-fill');
+    const fPct = document.getElementById('oem-flash-pct');
+    const fSpd = document.getElementById('oem-flash-spd');
+    const fStg = document.getElementById('oem-flash-stage');
+    const fDet = document.getElementById('oem-flash-detail');
+    const fTime = document.getElementById('oem-flash-time');
+    const seen = typeof opts.seenLogs === 'number' ? opts.seenLogs : 0;
+
+    if (Array.isArray(st.logs) && st.logs.length > seen) {
+      for (let i = seen; i < st.logs.length; i++) {
+        oemLog(st.logs[i], st.error ? 'err' : (String(st.logs[i]).startsWith('PASS!') ? 'ok' : 'info'));
+      }
+      opts.seenLogs = st.logs.length;
+    }
+    if (typeof st.stageIdx === 'number' && st.stageIdx >= 0) oem.stageIdx = st.stageIdx;
+    if (typeof st.partIdx === 'number' && st.partIdx >= 0) oem.partIdx = st.partIdx;
+
+    const pExact = typeof st.pctExact === 'number' ? st.pctExact : (st.pct || 0);
+    if (fFill) fFill.style.transform = `scaleX(${(Math.max(0, Math.min(100, pExact)) / 100).toFixed(4)})`;
+    if (fPct) fPct.textContent = pExact >= 100 ? '100%' : pExact.toFixed(1) + '%';
+    if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
+    if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
+    if (fDet) fDet.textContent = st.detail || '';
+    if (fTime && st.startedAtMs && st.finishedAtMs) {
+      const s = Math.max(0, Math.floor((st.finishedAtMs - st.startedAtMs) / 1000));
+      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    if (st.done) {
+      clearInterval(oem.flashPollTimer); oem.flashPollTimer = 0;
+      clearInterval(oem.elapsedTimer); oem.elapsedTimer = 0;
+      window.__ttOemRunning = false;
+      if (fHud) fHud.classList.remove('is-running');
+      if (oem.wakeSentinel) { try { oem.wakeSentinel.release(); } catch (_) {} oem.wakeSentinel = null; }
+      oem.lastJobSig = samJobSignature(st);
+      const mdl = (oem.lastRunMeta && oem.lastRunMeta.model) || (oem.detected && oem.detected.model) || oemMeta().name;
+      const elapsedTxt = (fTime && fTime.textContent) ? fTime.textContent : '';
+      const subParts = [mdl, elapsedTxt ? ('Thời gian ' + elapsedTxt) : ''].filter(Boolean);
+
+      if (st.pass) {
+        oem.flashDone = true;
+        if (fHud) fHud.classList.add('is-pass');
+        oemRenderSteps();
+        oemShowResultModal('pass', { subText: subParts.join(' · '), noteText: st.detail || st.stageMsg || 'Hoàn tất thành công!' });
+        if (opts.notifyOnDone && typeof toast === 'function') toast(`Hoàn tất Up ROM ${mdl}!`, 'success');
+      } else {
+        const errTxt = String(st.error || 'Tiến trình Up ROM chưa hoàn tất.');
+        const isAbort = /dung theo yeu cau/i.test(errTxt);
+        oemShowResultModal(isAbort ? 'warn' : 'err', {
+          subText: subParts.join(' · '),
+          noteText: isAbort ? 'Đã dừng theo yêu cầu.' : errTxt
+        });
+        samSetBadge('oem-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
+        oemRenderSteps();
+        const logDet = document.getElementById('oem-log-details');
+        if (logDet) logDet.open = true;
+      }
+    } else {
+      oemRenderPipeline();
+    }
+  }
+
+  function oemAttachFlashPoller(ctx) {
+    clearInterval(oem.flashPollTimer);
+    const fTime = document.getElementById('oem-flash-time');
+    clearInterval(oem.elapsedTimer);
+    oem.elapsedTimer = setInterval(() => {
+      if (!fTime || !oem.startTime) return;
+      const s = Math.max(0, Math.floor((Date.now() - oem.startTime) / 1000));
+      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+    oem.flashPollTimer = setInterval(async () => {
+      if (!window.__ttOemRunning) return;
+      try {
+        const r = await fetch(state.bridgeUrl + '/api/oem/flash-status');
+        if (r.ok) oemApplyFlashStatus(await r.json(), ctx);
+      } catch (_) {}
+    }, 280);
+  }
+
+  async function oemSyncFlashStatusFromBridge() {
+    if (state.bridgeStatus !== 'online' || window.__ttOemRunning) return;
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/oem/flash-status');
+      if (!r.ok) return;
+      const st = await r.json();
+      if (!st) return;
+      if (st.running) {
+        window.__ttOemRunning = true;
+        oem.flashDone = false;
+        oem.startTime = st.startedAtMs || Date.now();
+        window.ttOemCloseResultModal({ skipDismiss: true });
+        const fHud = document.getElementById('oem-flash-hud');
+        if (fHud) fHud.classList.add('is-running');
+        samSetBadge('oem-s3-badge', 'Đang chạy tự động...', 'is-run');
+        oemRenderSteps();
+        const ctx = { seenLogs: 0, notifyOnDone: true };
+        oemApplyFlashStatus(st, ctx);
+        oemAttachFlashPoller(ctx);
+      } else if (st.done && (st.pass || st.error)) {
+        const sig = samJobSignature(st);
+        let dismissed = '';
+        try { dismissed = sessionStorage.getItem('tt_oem_dismissed_job') || ''; } catch (_) {}
+        if (sig && sig === dismissed) return;
+        const rm = document.getElementById('oem-result-modal');
+        if (oem.lastJobSig === sig && rm && rm.classList.contains('open')) return;
+        oemApplyFlashStatus(st, { seenLogs: 0, notifyOnDone: false });
+      }
+    } catch (_) {}
+  }
+
+  window.ttOemStartAutoFlash = async function() {
+    if (!oem.fw || !oem.dlDone || !oem.fw.localPath || window.__ttOemRunning) return;
+    if (state.bridgeStatus !== 'online') {
+      window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const strategy = oemResolveStrategy(oem.brand, oem.detected);
+    if (strategy.mode === 'edl_blocked') {
+      if (typeof toast === 'function') toast(strategy.detail, 'warning');
+      return;
+    }
+    if (strategy.mode === 'fastboot' && oem.dataMode === 'wipe') {
+      const ok = await window.ttConfirm({
+        title: 'Xác nhận Xóa sạch máy',
+        message: 'Chế độ Xóa sạch máy qua Fastboot sẽ xóa toàn bộ dữ liệu khách hàng 100%.',
+        confirmText: 'Xác nhận nạp',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    }
+
+    const mdl = (oem.detected && (oem.detected.model || oem.detected.commercialName)) || oemMeta().name;
+    oem.lastRunMeta = { model: mdl };
+    oem.flashDone = false;
+    oem.stageIdx = 0;
+    oem.partIdx = 0;
+    window.ttOemCloseResultModal({ skipDismiss: true });
+    window.__ttOemRunning = true;
+    oem.startTime = Date.now();
+    try {
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        oem.wakeSentinel = await navigator.wakeLock.request('screen');
+      }
+    } catch (_) {}
+
+    const fHud = document.getElementById('oem-flash-hud');
+    if (fHud) { fHud.classList.remove('is-pass'); fHud.classList.add('is-running'); }
+    samSetBadge('oem-s3-badge', 'Đang chạy tự động...', 'is-run');
+    oemRenderSteps();
+
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/oem/flash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: oem.brand,
+          localPath: oem.fw.localPath,
+          flashKind: strategy.mode,
+          dataMode: oem.dataMode,
+          targetDrive: oem.selectedDrive || ''
+        })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error((out && out.error) || ('HTTP ' + res.status));
+      oemAttachFlashPoller({ seenLogs: 0, notifyOnDone: true });
+    } catch (err) {
+      clearInterval(oem.elapsedTimer); oem.elapsedTimer = 0;
+      window.__ttOemRunning = false;
+      if (fHud) fHud.classList.remove('is-running');
+      if (oem.wakeSentinel) { try { oem.wakeSentinel.release(); } catch (_) {} oem.wakeSentinel = null; }
+      const errMsg = String(err && err.message ? err.message : err);
+      oemShowResultModal('err', { subText: mdl, noteText: errMsg });
+      samSetBadge('oem-s3-badge', 'LỖI', 'is-err');
+      oemRenderSteps();
+      oemLog('Lỗi Bridge PC: ' + errMsg, 'err');
+    }
+  };
+
+  window.ttOemAbort = function() {
+    if (!window.__ttOemRunning) return;
+    clearInterval(oem.flashPollTimer); oem.flashPollTimer = 0;
+    clearInterval(oem.elapsedTimer); oem.elapsedTimer = 0;
+    if (state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/oem/abort', { method: 'POST' }).catch(() => {});
+    }
+    window.__ttOemRunning = false;
+    if (oem.wakeSentinel) { try { oem.wakeSentinel.release(); } catch (_) {} oem.wakeSentinel = null; }
+    samSetBadge('oem-s3-badge', 'ĐÃ DỪNG', 'is-err');
+    const fHud = document.getElementById('oem-flash-hud');
+    if (fHud) fHud.classList.remove('is-running');
+    oemShowResultModal('warn', { subText: (oem.lastRunMeta && oem.lastRunMeta.model) ? oem.lastRunMeta.model : oemMeta().name, noteText: 'Đã dừng theo yêu cầu.' });
+    oemRenderSteps();
+    oemLog('ĐÃ DỪNG tiến trình Up ROM.', 'warn');
+  };
+
+  window.ttOemCopyLog = function() {
+    const box = document.getElementById('oem-console');
+    if (!box) return;
+    const text = Array.from(box.querySelectorAll('.fl-log-line')).map(el => el.textContent).join('\n');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        if (typeof toast === 'function') toast('Đã copy nhật ký!', 'success');
+      }).catch(() => {});
+    }
+  };
+  window.ttOemClearLog = function() {
+    const box = document.getElementById('oem-console');
+    if (box) box.replaceChildren();
+    oemLog('Đã làm sạch nhật ký.', 'info');
   };
 })();
 </script>

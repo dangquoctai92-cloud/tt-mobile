@@ -1,5 +1,5 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.3.1 - SAMSUNG FUS/ODIN + XIAOMI SMART BOOTLOADER ROUTING)
-================================================================================
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.4.0 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
+================================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
 1. Giai nen toan bo thu muc nay ra Desktop hoac o D:\ (vi du D:\TT-Mobile-Bridge\).
@@ -8,7 +8,10 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
-TINH NANG TU DONG HOA HOAN TOAN:
-- Samsung: Bam "Tai Firmware" -> chon noi luu tren PC -> Bridge PC v2.3.1 tu ket noi may chu Samsung FUS (cong nghe ma nguon mo MIT tu zacharee/SamloaderKotlin, tep auth_param.dat kem theo) de tai truc tiep & giai ma thanh file .zip chuan ngay tren may, KHONG CAN mo trang SamFW ngoai; loi nap Samsung Odin/Loke tich hop san (.zip, .tar.md5, .lz4 va file >4GB).
-- Xiaomi / Redmi / POCO: Tu nhan dien Fastboot, Mi Assistant Recovery Sideload, ADB va 9008/MTK BROM; tu dong chon luong Fastboot (.tgz) khi da Unlock Bootloader hoac Mi Assistant Recovery (.zip) khi Bootloader dang khoa, tu dua may tu ADB/Fastboot sang dung che do khi bam Bat dau.
+TINH NANG TU DONG HOA HOAN TOAN (v2.4.0):
+- Samsung: Tai firmware truc tiep tu may chu Samsung FUS (zacharee/SamloaderKotlin + auth_param.dat) va nap qua loi Odin/Loke tich hop san (.zip, .tar.md5, .lz4 >4GB).
+- Xiaomi / Redmi / POCO: Tu nhan dien Fastboot, Mi Assistant Recovery Sideload, ADB va 9008/MTK BROM; chi mo Fastboot (.tgz) khi da Unlock Bootloader va dung Mi Assistant (.zip) khi khoa Bootloader.
+- OPPO / Realme: Nhan dien ADB/Fastboot/Sideload & 9008/BROM; tra cuu & tai OTA theo ma may (CPH/RMX); ho tro Day OTA (/sdcard/), ADB Sideload (cho may khoa BL) va Fastboot (neu da Unlock BL); canh bao trung thuc khi goi .ofp/.ops hoac cong 9008 can OPlus Auth.
+- Vivo: Nhan dien model PD, ADB/Fastboot/Sideload & 9008/BROM; chon phan luong theo trang thai Bootloader (OTA Push / Sideload khi khoa BL, Fastboot khi mo BL); canh bao Auth cho 9008/BROM.
+- Honor: Nhan dien ADB, Fastboot (get-product-model / get-bootinfo / lock-state) va USB COM 1.0; kiem tra header UPDATE.APP (55 AA 5A A5) va tu tao thu muc USB OTG dload/ de chay Force Upgrade (Vol + + Vol - + Nguon) hoac ADB Sideload.
 - Google ADB/Fastboot duoc luu co dinh tai %LOCALAPPDATA%\TT-Mobile-Bridge\tools\ nen chi can cai 1 lan duy nhat.

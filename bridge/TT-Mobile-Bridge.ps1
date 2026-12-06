@@ -2610,6 +2610,424 @@ namespace TTMobileBridge
         }
     }
 
+    public class OplusOtaCatalog
+    {
+        private readonly object _lock = new object();
+        private readonly Dictionary<string, List<Dictionary<string, object>>> _cache = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, DateTime> _cacheTime = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        public List<Dictionary<string, object>> FindLatest(string modelRaw)
+        {
+            string model = (modelRaw ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(model)) return new List<Dictionary<string, object>>();
+
+            lock (_lock)
+            {
+                DateTime ts;
+                List<Dictionary<string, object>> cached;
+                if (_cache.TryGetValue(model, out cached) && _cacheTime.TryGetValue(model, out ts))
+                {
+                    if ((DateTime.UtcNow - ts).TotalMinutes < 10) return cached;
+                }
+            }
+
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            try
+            {
+                string url = "https://roms.danielspringer.at/api/ota.php?model=" + Uri.EscapeDataString(model) + "&latest=1";
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "TT-Mobile-Bridge/2.4.0";
+                req.Timeout = 8000;
+                req.ReadWriteTimeout = 8000;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                {
+                    string json = sr.ReadToEnd();
+                    JavaScriptSerializer ser = new JavaScriptSerializer();
+                    ser.MaxJsonLength = 8 * 1024 * 1024;
+                    Dictionary<string, object> obj = ser.Deserialize<Dictionary<string, object>>(json);
+                    if (obj != null && obj.ContainsKey("releases"))
+                    {
+                        object[] rels = obj["releases"] as object[];
+                        if (rels == null && obj["releases"] is System.Collections.ArrayList)
+                        {
+                            rels = ((System.Collections.ArrayList)obj["releases"]).ToArray();
+                        }
+                        if (rels != null)
+                        {
+                            Dictionary<string, bool> seenReg = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                            for (int i = 0; i < rels.Length; i++)
+                            {
+                                Dictionary<string, object> r = rels[i] as Dictionary<string, object>;
+                                if (r == null) continue;
+                                string reg = Convert.ToString(r.ContainsKey("region") ? r["region"] : "GLO").Trim().ToUpperInvariant();
+                                if (string.IsNullOrEmpty(reg)) reg = "GLO";
+                                if (seenReg.ContainsKey(reg)) continue;
+                                seenReg[reg] = true;
+
+                                string link = Convert.ToString(r.ContainsKey("source_url") ? r["source_url"] : "").Trim();
+                                if (string.IsNullOrEmpty(link)) continue;
+
+                                long sz = 0;
+                                if (r.ContainsKey("size") && r["size"] != null) long.TryParse(Convert.ToString(r["size"]), out sz);
+
+                                Dictionary<string, object> item = new Dictionary<string, object>();
+                                item["region"] = reg;
+                                item["regionLabel"] = MapRegionLabel(reg);
+                                item["device"] = Convert.ToString(r.ContainsKey("device") ? r["device"] : model);
+                                item["model"] = Convert.ToString(r.ContainsKey("model") ? r["model"] : model);
+                                item["version"] = Convert.ToString(r.ContainsKey("version") ? r["version"] : "");
+                                item["otaVersion"] = Convert.ToString(r.ContainsKey("ota_version") ? r["ota_version"] : "");
+                                item["securityPatch"] = Convert.ToString(r.ContainsKey("security_patch") ? r["security_patch"] : "");
+                                item["md5"] = Convert.ToString(r.ContainsKey("md5") ? r["md5"] : "");
+                                item["sizeBytes"] = sz;
+                                item["size"] = sz > 0 ? FirmwareZipExtractor.FormatSize(sz) : "-";
+                                item["link"] = link;
+                                item["method"] = "OTA ZIP";
+                                list.Add(item);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            lock (_lock)
+            {
+                _cache[model] = list;
+                _cacheTime[model] = DateTime.UtcNow;
+            }
+            return list;
+        }
+
+        private static string MapRegionLabel(string code)
+        {
+            if (code == "VN" || code == "VIETNAM") return "Vietnam (VN)";
+            if (code == "GLO" || code == "GLOBAL") return "Global (Quoc te)";
+            if (code == "EU" || code == "EEA") return "Europe (EU)";
+            if (code == "IN" || code == "INDIA") return "India (IN)";
+            if (code == "CN" || code == "CHINA") return "China (Noi dia)";
+            if (code == "ID") return "Indonesia (ID)";
+            return code;
+        }
+    }
+
+    public class HonorUpdateAppInspector
+    {
+        private static int ReadExact(Stream st, byte[] buf, int offset, int count)
+        {
+            int tot = 0;
+            while (tot < count)
+            {
+                int n = st.Read(buf, offset + tot, count - tot);
+                if (n <= 0) break;
+                tot += n;
+            }
+            return tot;
+        }
+
+        private static bool SkipBytes(Stream st, long count)
+        {
+            if (count <= 0) return true;
+            if (st.CanSeek)
+            {
+                st.Seek(count, SeekOrigin.Current);
+                return true;
+            }
+            byte[] tmp = new byte[65536];
+            long rem = count;
+            while (rem > 0)
+            {
+                int toRead = rem > tmp.Length ? tmp.Length : (int)rem;
+                int nr = st.Read(tmp, 0, toRead);
+                if (nr <= 0) return false;
+                rem -= nr;
+            }
+            return true;
+        }
+
+        public static Dictionary<string, object> InspectStream(Stream st, long maxScanBytes)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["valid"] = false;
+            res["entryCount"] = 0;
+            res["partitions"] = new string[0];
+            res["totalBytes"] = 0L;
+            res["error"] = "";
+
+            List<string> parts = new List<string>();
+            byte[] hdr = new byte[92];
+            long scanned = 0;
+            int count = 0;
+
+            try
+            {
+                // Skip optional leading zero padding up to 512 bytes if present
+                int firstRead = ReadExact(st, hdr, 0, 92);
+                if (firstRead < 92)
+                {
+                    res["error"] = "File qua nho, khong du header UPDATE.APP.";
+                    return res;
+                }
+                while (true)
+                {
+                    if (hdr[0] != 0x55 || hdr[1] != 0xAA || hdr[2] != 0x5A || hdr[3] != 0xA5)
+                    {
+                        if (count == 0) res["error"] = "Khong thay chu ky UPDATE.APP (55 AA 5A A5).";
+                        break;
+                    }
+                    uint headerLen = BitConverter.ToUInt32(hdr, 4);
+                    uint dataLen = BitConverter.ToUInt32(hdr, 24);
+                    if (headerLen < 92 || headerLen > 1048576)
+                    {
+                        if (count == 0) res["error"] = "Header UPDATE.APP khong hop le.";
+                        break;
+                    }
+
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 60; i < 76; i++)
+                    {
+                        if (hdr[i] == 0) break;
+                        if (hdr[i] >= 32 && hdr[i] <= 126) sb.Append((char)hdr[i]);
+                    }
+                    string partName = sb.ToString().Trim();
+                    if (!string.IsNullOrEmpty(partName)) parts.Add(partName);
+                    count++;
+
+                    long extraHeader = (long)headerLen - 92L;
+                    long totalModule = (long)headerLen + (long)dataLen;
+                    long pad = (4L - (totalModule % 4L)) % 4L;
+                    long toSkip = extraHeader + (long)dataLen + pad;
+                    scanned += 92L + toSkip;
+
+                    if (maxScanBytes > 0 && scanned > maxScanBytes) break;
+                    if (!SkipBytes(st, toSkip)) break;
+
+                    int nr = ReadExact(st, hdr, 0, 92);
+                    if (nr < 92) break;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (count == 0) res["error"] = ex.Message;
+            }
+
+            if (count > 0)
+            {
+                res["valid"] = true;
+                res["entryCount"] = count;
+                res["partitions"] = parts.ToArray();
+                res["totalBytes"] = scanned;
+            }
+            return res;
+        }
+
+        public static Dictionary<string, object> InspectFile(string filePath)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["valid"] = false;
+            res["entryCount"] = 0;
+            res["partitions"] = new string[0];
+            res["innerEntry"] = "";
+            res["companionZips"] = new string[0];
+            res["error"] = "";
+
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            {
+                res["error"] = "Khong tim thay file.";
+                return res;
+            }
+
+            try
+            {
+                if (filePath.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        Dictionary<string, object> sRes = InspectStream(fs, 0);
+                        sRes["innerEntry"] = Path.GetFileName(filePath);
+                        sRes["companionZips"] = new string[0];
+                        return sRes;
+                    }
+                }
+                if (filePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (ZipArchive za = ZipFile.OpenRead(filePath))
+                    {
+                        ZipArchiveEntry appEntry = null;
+                        List<string> subZips = new List<string>();
+                        for (int i = 0; i < za.Entries.Count; i++)
+                        {
+                            ZipArchiveEntry e = za.Entries[i];
+                            if (string.IsNullOrEmpty(e.Name)) continue;
+                            string norm = e.FullName.Replace('\\', '/');
+                            if (e.Name.Equals("UPDATE.APP", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (appEntry == null || norm.ToLowerInvariant().Contains("dload/update.app")) appEntry = e;
+                            }
+                            else if (e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && norm.ToLowerInvariant().Contains("dload"))
+                            {
+                                subZips.Add(norm);
+                            }
+                        }
+                        if (appEntry == null)
+                        {
+                            res["error"] = "Trong file .zip khong co UPDATE.APP.";
+                            return res;
+                        }
+                        using (Stream es = appEntry.Open())
+                        {
+                            // For compressed ZIP streams, inspect magic + initial partitions within 24MB budget for speed
+                            Dictionary<string, object> sRes = InspectStream(es, 24L * 1024L * 1024L);
+                            sRes["innerEntry"] = appEntry.FullName;
+                            sRes["companionZips"] = subZips.ToArray();
+                            sRes["totalBytes"] = appEntry.Length;
+                            return sRes;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                res["error"] = ex.Message;
+            }
+            return res;
+        }
+    }
+
+    public class OemPackageInspector
+    {
+        public static Dictionary<string, object> Inspect(string brand, string filePath)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            res["kind"] = "unknown";
+            res["label"] = "Goi ROM";
+            res["summary"] = "";
+            res["requiresAuth"] = false;
+            res["updateAppValid"] = false;
+            res["partitions"] = new string[0];
+            res["innerUpdateApp"] = "";
+
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            {
+                res["summary"] = "File khong ton tai tren PC.";
+                return res;
+            }
+
+            string low = filePath.ToLowerInvariant();
+            string br = (brand ?? "").Trim().ToLowerInvariant();
+            FileInfo fi = new FileInfo(filePath);
+            res["ok"] = true;
+            res["size"] = fi.Length;
+            res["sizeText"] = FirmwareZipExtractor.FormatSize(fi.Length);
+
+            if (low.EndsWith(".ofp") || low.EndsWith(".ops"))
+            {
+                res["kind"] = "auth_factory";
+                res["requiresAuth"] = true;
+                res["label"] = "Factory ROM (.ofp/.ops · Can Auth)";
+                res["summary"] = "Goi ROM ma hoa cho che do 9008 / MTK BROM — can tai khoan Auth hoac Tool chuyen dung.";
+                return res;
+            }
+            if (low.EndsWith(".ozip"))
+            {
+                res["kind"] = "ota_sideload";
+                res["label"] = "OTA Recovery (.ozip)";
+                res["summary"] = "Goi cap nhat ColorOS / RealmeUI — nap qua Recovery ADB Sideload hoac chep bo nho may.";
+                return res;
+            }
+            if (low.EndsWith(".bat"))
+            {
+                res["kind"] = "fastboot_script";
+                res["label"] = "Fastboot Script (.bat)";
+                res["summary"] = "Kich ban nap qua Fastboot USB (yeu cau Bootloader da Unlock).";
+                return res;
+            }
+            if (low.EndsWith(".app"))
+            {
+                Dictionary<string, object> uRes = HonorUpdateAppInspector.InspectFile(filePath);
+                bool valid = uRes.ContainsKey("valid") && Convert.ToBoolean(uRes["valid"]);
+                res["kind"] = "honor_dload";
+                res["updateAppValid"] = valid;
+                res["partitions"] = uRes["partitions"];
+                res["innerUpdateApp"] = Convert.ToString(uRes["innerEntry"] ?? "");
+                res["label"] = valid ? "Honor UPDATE.APP (Chuan 55 AA 5A A5)" : "Honor UPDATE.APP";
+                res["summary"] = valid
+                    ? string.Format("Da xac thuc {0} phan vung trong UPDATE.APP — san sang chep vao USB OTG (dload).", uRes["entryCount"])
+                    : ("Loi UPDATE.APP: " + Convert.ToString(uRes["error"] ?? ""));
+                return res;
+            }
+            if (low.EndsWith(".zip"))
+            {
+                if (br == "honor")
+                {
+                    Dictionary<string, object> uRes = HonorUpdateAppInspector.InspectFile(filePath);
+                    if (uRes.ContainsKey("valid") && Convert.ToBoolean(uRes["valid"]))
+                    {
+                        res["kind"] = "honor_dload";
+                        res["updateAppValid"] = true;
+                        res["partitions"] = uRes["partitions"];
+                        res["innerUpdateApp"] = Convert.ToString(uRes["innerEntry"] ?? "");
+                        res["label"] = "Honor dload ZIP (chua UPDATE.APP)";
+                        res["summary"] = string.Format("Chua {0} ({1}) — tu dong giai nen dload/ ra USB OTG.", res["innerUpdateApp"], res["sizeText"]);
+                        return res;
+                    }
+                }
+                try
+                {
+                    using (ZipArchive za = ZipFile.OpenRead(filePath))
+                    {
+                        bool hasBat = false, hasAndroidInfo = false, hasImgs = false, hasOta = false;
+                        for (int i = 0; i < za.Entries.Count; i++)
+                        {
+                            string n = za.Entries[i].FullName.ToLowerInvariant();
+                            if (n.EndsWith(".bat") && n.Contains("flash")) hasBat = true;
+                            else if (n.EndsWith("android-info.txt")) hasAndroidInfo = true;
+                            else if (n.EndsWith("payload.bin") || n.Contains("meta-inf/com/google/android/update-binary")) hasOta = true;
+                            else if (n.EndsWith(".img")) hasImgs = true;
+                        }
+                        if (hasBat)
+                        {
+                            res["kind"] = "fastboot_script";
+                            res["label"] = "Fastboot ROM ZIP (.bat)";
+                            res["summary"] = "Goi Fastboot co kich ban .bat (can Unlock Bootloader).";
+                            return res;
+                        }
+                        if (hasAndroidInfo)
+                        {
+                            res["kind"] = "fastboot_update";
+                            res["label"] = "Fastboot Update ZIP (android-info)";
+                            res["summary"] = "Goi Fastboot update chuan (can Unlock Bootloader).";
+                            return res;
+                        }
+                        if (hasOta)
+                        {
+                            res["kind"] = "ota_sideload";
+                            res["label"] = "Official OTA Package (.zip)";
+                            res["summary"] = "Goi OTA chinh hang (ho tro Recovery Sideload / Local Update ngay ca khi khoa BL).";
+                            return res;
+                        }
+                        if (hasImgs)
+                        {
+                            res["kind"] = "fastboot_images";
+                            res["label"] = "Fastboot Images ZIP (.img)";
+                            res["summary"] = "Goi chua cac phan vung .img nap qua Fastboot (can Unlock Bootloader).";
+                            return res;
+                        }
+                    }
+                }
+                catch { }
+                res["kind"] = "ota_sideload";
+                res["label"] = "OTA ZIP (" + res["sizeText"] + ")";
+                res["summary"] = "Goi ROM .zip — san sang nap qua Recovery / OTA Push.";
+            }
+            return res;
+        }
+    }
+
     public class BridgeServer
     {
         private readonly int _port;
@@ -2636,6 +3054,11 @@ namespace TTMobileBridge
         private readonly object _miDlLock = new object();
         private DownloadJobState _miDl = new DownloadJobState();
         private XiaomiFirmwareCatalog _miCatalog = null;
+        private readonly OplusOtaCatalog _oplusCatalog = new OplusOtaCatalog();
+        private readonly object _oemFlashLock = new object();
+        private FlashJobState _oemFlash = new FlashJobState();
+        private readonly object _oemDlLock = new object();
+        private DownloadJobState _oemDl = new DownloadJobState();
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
@@ -3479,6 +3902,67 @@ namespace TTMobileBridge
                 bool cnf = body.ContainsKey("confirm") && (body["confirm"] is bool) && (bool)body["confirm"];
                 return RunXiaomiAction(GetStr(body, "action"), cnf);
             }
+            if (path == "/api/oem/detect")
+            {
+                string brand = query.ContainsKey("brand") ? query["brand"] : "oppo";
+                return DetectOemDevice(brand);
+            }
+            if (path == "/api/oem/fw-check")
+            {
+                string brand = query.ContainsKey("brand") ? query["brand"] : "oppo";
+                string model = query.ContainsKey("model") ? query["model"] : "";
+                string region = query.ContainsKey("region") ? query["region"] : "";
+                string exactPath = query.ContainsKey("exactPath") ? query["exactPath"] : "";
+                return CheckOemFw(brand, model, region, exactPath);
+            }
+            if (path == "/api/oem/local-fw")
+            {
+                string brand = query.ContainsKey("brand") ? query["brand"] : "oppo";
+                string model = query.ContainsKey("model") ? query["model"] : "";
+                string ver = query.ContainsKey("version") ? query["version"] : "";
+                string exactPath = query.ContainsKey("exactPath") ? query["exactPath"] : "";
+                return CheckOemLocalFw(brand, model, ver, exactPath);
+            }
+            if (path == "/api/oem/pick-file" && method == "POST")
+            {
+                return PickOemFirmwareFile(GetStr(body, "brand"));
+            }
+            if (path == "/api/oem/pick-save-path" && method == "POST")
+            {
+                return PickSaveLocation(GetStr(body, "suggestedName"));
+            }
+            if (path == "/api/oem/download" && method == "POST")
+            {
+                return StartOemDownload(body);
+            }
+            if (path == "/api/oem/download-status")
+            {
+                return GetOemDownloadStatus();
+            }
+            if (path == "/api/oem/download-abort" && method == "POST")
+            {
+                return AbortOemDownload();
+            }
+            if (path == "/api/oem/flash" && method == "POST")
+            {
+                return StartOemFlash(body);
+            }
+            if (path == "/api/oem/flash-status")
+            {
+                return GetOemFlashStatus();
+            }
+            if (path == "/api/oem/abort" && method == "POST")
+            {
+                return AbortOemFlash();
+            }
+            if (path == "/api/oem/flash-clear" && method == "POST")
+            {
+                return ClearOemFlashState();
+            }
+            if (path == "/api/oem/action" && method == "POST")
+            {
+                return RunOemAction(GetStr(body, "brand"), GetStr(body, "action"));
+            }
             if (path == "/api/tools/setup-adb" && method == "POST")
             {
                 return StartSetupAdb();
@@ -3607,6 +4091,7 @@ namespace TTMobileBridge
             d["qualcomm9008"] = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
             d["mtk"] = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
             d["androidUsb"] = HasDriverStoreMatch(new[] { "android_winusb", "winusb", "miusb", "xiaomi" });
+            d["huaweiCom"] = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" });
             return d;
         }
 
@@ -3621,6 +4106,8 @@ namespace TTMobileBridge
             tools["odinEngine"] = "Odin/Loke v3/v4 (Native C#)";
             tools["xiaomiBuiltin"] = true;
             tools["xiaomiEngine"] = "Fastboot + Mi Assistant (Native C#)";
+            tools["oemBuiltin"] = true;
+            tools["oemEngine"] = "Multi-OEM Auto-Pilot (OPPO/Vivo/Realme/Honor)";
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
             tools["fusDirect"] = true;
@@ -3630,7 +4117,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.3.1";
+            res["version"] = "2.4.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -7021,6 +7508,1276 @@ namespace TTMobileBridge
                 if (!_miFlash.running)
                 {
                     _miFlash = new FlashJobState();
+                    cleared = true;
+                }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["cleared"] = cleared;
+            return res;
+        }
+
+        // ==================== MULTI-OEM ENGINE (OPPO / VIVO / REALME / HONOR v2.4.0) ====================
+
+        public static Dictionary<string, object> ResolveOemStrategy(string brandRaw, string connTypeRaw, object unlockedObj)
+        {
+            string brand = (brandRaw ?? "").Trim().ToLowerInvariant();
+            string ct = (connTypeRaw ?? "").Trim().ToLowerInvariant();
+            bool? unlocked = null;
+            if (unlockedObj is bool) unlocked = (bool)unlockedObj;
+
+            Dictionary<string, object> s = new Dictionary<string, object>();
+            s["allowedFastboot"] = false;
+            s["allowedSideload"] = false;
+            s["allowedDload"] = false;
+            s["isEdl"] = false;
+
+            if (ct == "edl9008" || ct == "mtk_brom" || ct == "huawei_com1")
+            {
+                s["mode"] = "edl_blocked";
+                s["isEdl"] = true;
+                string authKind = brand == "honor" ? "Honor/Huawei Auth Server" : (brand == "vivo" ? "Vivo Auth / Tool" : "OPlus Auth Server");
+                s["label"] = "Cong cuu boot (Can " + authKind + ")";
+                s["warning"] = "Thiet bi dang o che do cuu boot muc thap — can " + authKind + " hoac box dich vu.";
+                return s;
+            }
+
+            if (ct == "sideload")
+            {
+                s["mode"] = "sideload";
+                s["allowedSideload"] = true;
+                s["allowedDload"] = (brand == "honor");
+                s["label"] = "ADB Sideload (Ho tro BL khoa)";
+                s["warning"] = "";
+                return s;
+            }
+
+            if (unlocked.HasValue && unlocked.Value)
+            {
+                s["mode"] = "fastboot";
+                s["allowedFastboot"] = true;
+                s["allowedSideload"] = true;
+                s["allowedDload"] = (brand == "honor");
+                s["label"] = "Bootloader da Unlock -> Fastboot + OTA";
+                s["warning"] = "";
+                return s;
+            }
+
+            s["allowedFastboot"] = false;
+            s["allowedSideload"] = true;
+            s["allowedDload"] = (brand == "honor");
+            if (brand == "honor")
+            {
+                s["mode"] = "dload_otg";
+                s["label"] = (unlocked.HasValue && !unlocked.Value)
+                    ? "Bootloader dang Khoa -> Chuan bi USB OTG dload (UPDATE.APP) hoac Sideload"
+                    : "Chua mo BL -> Chuan bi USB OTG dload (UPDATE.APP) hoac Sideload";
+            }
+            else
+            {
+                s["mode"] = "sideload";
+                s["label"] = (unlocked.HasValue && !unlocked.Value)
+                    ? "Bootloader dang Khoa -> Chi cho phep OTA Push / ADB Sideload"
+                    : "Chua xac nhan Unlock BL -> Chi cho phep OTA Push / ADB Sideload";
+            }
+            s["warning"] = "";
+            return s;
+        }
+
+        private List<Dictionary<string, object>> EnumerateRemovableDrives()
+        {
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            try
+            {
+                DriveInfo[] drives = DriveInfo.GetDrives();
+                for (int i = 0; i < drives.Length; i++)
+                {
+                    DriveInfo di = drives[i];
+                    if (di.DriveType != DriveType.Removable || !di.IsReady) continue;
+                    Dictionary<string, object> item = new Dictionary<string, object>();
+                    string root = di.RootDirectory.FullName;
+                    item["root"] = root;
+                    item["label"] = string.IsNullOrEmpty(di.VolumeLabel) ? root : (root + " (" + di.VolumeLabel + ")");
+                    item["freeBytes"] = di.AvailableFreeSpace;
+                    item["freeText"] = FirmwareZipExtractor.FormatSize(di.AvailableFreeSpace);
+                    list.Add(item);
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        private static string GetOemPortalUrl(string brand, string model)
+        {
+            string b = (brand ?? "").Trim().ToLowerInvariant();
+            if (b == "oppo") return "https://support.oppo.com/vn/software-update/";
+            if (b == "realme") return "https://www.realme.com/vn/support/software-update";
+            if (b == "vivo") return "https://www.vivo.com/vn/support/upgradePackage";
+            if (b == "honor") return "https://www.honor.com/vn/support/";
+            return "https://www.google.com/search?q=" + Uri.EscapeDataString(b + " " + (model ?? "") + " firmware");
+        }
+
+        private Dictionary<string, object> DetectOemDevice(string brandRaw)
+        {
+            string brand = (brandRaw ?? "oppo").Trim().ToLowerInvariant();
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["connected"] = false;
+            res["brand"] = brand;
+            res["connType"] = "";
+            res["inFastboot"] = false;
+            res["inSideload"] = false;
+            res["adbReady"] = false;
+            res["removableDrives"] = (brand == "honor") ? EnumerateRemovableDrives().ToArray() : new object[0];
+
+            ToolPaths tp = LocateTools();
+
+            // 1. Check Fastboot
+            if (!string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 2500);
+                Match fm = Regex.Match(fbDev ?? "", @"^(\S+)\s+fastboot\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (fm.Success)
+                {
+                    string fbSerial = fm.Groups[1].Value.Trim();
+                    string infoTxt = RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar product", 2500) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar unlocked", 2500) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar current-slot", 2000) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem device-info", 2000);
+                    if (brand == "honor")
+                    {
+                        infoTxt += "\n" + RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem get-product-model", 2000) +
+                                   "\n" + RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem get-build-number", 2000) +
+                                   "\n" + RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem get-bootinfo", 2000) +
+                                   "\n" + RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem lock-state info", 2000) +
+                                   "\n" + RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar vendorcountry", 2000);
+                    }
+
+                    string prod = "";
+                    Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mp.Success) prod = mp.Groups[1].Value.Trim();
+                    Match mpm = Regex.Match(infoTxt, @"(?:model:|get-product-model:)\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                    string modelName = mpm.Success ? mpm.Groups[1].Value.Replace("(bootloader)", "").Trim() : prod;
+                    Match mbn = Regex.Match(infoTxt, @"(?:build number:|get-build-number:)\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                    string buildVer = mbn.Success ? mbn.Groups[1].Value.Replace("(bootloader)", "").Trim() : "";
+                    Match mvc = Regex.Match(infoTxt, @"vendorcountry:\s*(\S+)", RegexOptions.IgnoreCase);
+                    string regionHint = mvc.Success ? mvc.Groups[1].Value.Trim().ToUpperInvariant() : "";
+
+                    bool? blUnlocked = null;
+                    Match mu = Regex.Match(infoTxt, @"unlocked:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mu.Success)
+                    {
+                        string uv = mu.Groups[1].Value.Trim().ToLowerInvariant();
+                        if (uv == "yes" || uv == "true" || uv == "1") blUnlocked = true;
+                        else if (uv == "no" || uv == "false" || uv == "0") blUnlocked = false;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*true|FB LockState:\s*UNLOCKED|USER LockState:\s*UNLOCKED|unlocked", RegexOptions.IgnoreCase)
+                             && !Regex.IsMatch(infoTxt, @"Device unlocked:\s*false|LOCKED", RegexOptions.IgnoreCase))
+                    {
+                        blUnlocked = true;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*false|FB LockState:\s*LOCKED|USER LockState:\s*LOCKED|\bLOCKED\b", RegexOptions.IgnoreCase))
+                    {
+                        blUnlocked = false;
+                    }
+
+                    string slot = "";
+                    Match ms = Regex.Match(infoTxt, @"current-slot:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (ms.Success) slot = ms.Groups[1].Value.Trim();
+
+                    Dictionary<string, object> st = ResolveOemStrategy(brand, "fastboot", blUnlocked);
+                    res["connected"] = true;
+                    res["connType"] = "fastboot";
+                    res["inFastboot"] = true;
+                    res["serial"] = fbSerial;
+                    res["model"] = string.IsNullOrEmpty(modelName) ? prod : modelName;
+                    res["codename"] = prod;
+                    res["commercialName"] = string.IsNullOrEmpty(modelName) ? (brand.ToUpperInvariant() + " Fastboot") : modelName;
+                    res["currentBuild"] = buildVer;
+                    res["regionHint"] = regionHint;
+                    res["bootloaderUnlocked"] = blUnlocked;
+                    res["slot"] = slot;
+                    res["port"] = "Fastboot (" + fbSerial + ")";
+                    res["mode"] = "Fastboot USB";
+                    res["strategy"] = st;
+                    return res;
+                }
+            }
+
+            // 2 & 3. Check ADB Sideload or normal Android ADB
+            if (!string.IsNullOrEmpty(tp.adbPath))
+            {
+                string devList = RunCmd(tp.adbPath, "devices -l", 3000);
+                string sideloadSerial = "";
+                string adbSerial = "";
+                string[] dlLines = (devList ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < dlLines.Length; i++)
+                {
+                    string ln = dlLines[i].Trim();
+                    if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                    Match mSide = Regex.Match(ln, @"^(\S+)\s+sideload\b", RegexOptions.IgnoreCase);
+                    if (mSide.Success && string.IsNullOrEmpty(sideloadSerial)) { sideloadSerial = mSide.Groups[1].Value.Trim(); continue; }
+                    Match mDev = Regex.Match(ln, @"^(\S+)\s+device\b", RegexOptions.IgnoreCase);
+                    if (mDev.Success && string.IsNullOrEmpty(adbSerial)) { adbSerial = mDev.Groups[1].Value.Trim(); }
+                }
+
+                if (!string.IsNullOrEmpty(sideloadSerial))
+                {
+                    Dictionary<string, object> st = ResolveOemStrategy(brand, "sideload", null);
+                    res["connected"] = true;
+                    res["connType"] = "sideload";
+                    res["inSideload"] = true;
+                    res["serial"] = sideloadSerial;
+                    res["model"] = brand.ToUpperInvariant() + " Sideload";
+                    res["commercialName"] = brand.ToUpperInvariant() + " Recovery (ADB Sideload)";
+                    res["bootloaderUnlocked"] = null;
+                    res["port"] = "Recovery Sideload (" + sideloadSerial + ")";
+                    res["mode"] = "ADB Sideload";
+                    res["strategy"] = st;
+                    return res;
+                }
+
+                if (!string.IsNullOrEmpty(adbSerial))
+                {
+                    string sp = "-s " + adbSerial + " ";
+                    string adbBrand = RunCmd(tp.adbPath, sp + "shell getprop ro.product.brand", 2500).Trim();
+                    string adbMfr = RunCmd(tp.adbPath, sp + "shell getprop ro.product.manufacturer", 2500).Trim();
+                    string model = RunCmd(tp.adbPath, sp + "shell getprop ro.product.model", 2500).Trim();
+                    string device = RunCmd(tp.adbPath, sp + "shell getprop ro.product.device", 2500).Trim();
+                    string market = RunCmd(tp.adbPath, sp + "shell getprop ro.oppo.market.name", 2000).Trim();
+                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vendor.oplus.market.name", 2000).Trim();
+                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.market.name", 2000).Trim();
+                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.config.marketing_name", 2000).Trim();
+
+                    string buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.version.ota", 2000).Trim();
+                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.product.version", 2000).Trim();
+                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.display.id", 2000).Trim();
+
+                    string rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.oplus.regionmark", 2000).Trim();
+                    if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.country.code", 2000).Trim();
+                    if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.hw.country", 2000).Trim();
+
+                    string flashLocked = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.flash.locked", 2000).Trim();
+                    string vbState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.verifiedbootstate", 2000).Trim().ToLowerInvariant();
+
+                    bool? blUnlocked = null;
+                    if (flashLocked == "0" || vbState == "orange") blUnlocked = true;
+                    else if (flashLocked == "1" || vbState == "green") blUnlocked = false;
+
+                    string batOut = RunCmd(tp.adbPath, sp + "shell dumpsys battery", 2500);
+                    Match mb = Regex.Match(batOut ?? "", @"level:\s*(\d+)", RegexOptions.IgnoreCase);
+                    string bat = mb.Success ? (mb.Groups[1].Value + "%") : "-";
+
+                    Dictionary<string, object> st = ResolveOemStrategy(brand, "adb", blUnlocked);
+                    res["connected"] = true;
+                    res["connType"] = "adb";
+                    res["adbReady"] = true;
+                    res["serial"] = adbSerial;
+                    res["detectedBrand"] = !string.IsNullOrEmpty(adbBrand) ? adbBrand : adbMfr;
+                    res["model"] = string.IsNullOrEmpty(model) ? device : model;
+                    res["codename"] = device;
+                    res["commercialName"] = string.IsNullOrEmpty(market) ? (string.IsNullOrEmpty(model) ? brand.ToUpperInvariant() : model) : market;
+                    res["currentBuild"] = buildId;
+                    res["regionHint"] = rgn.ToUpperInvariant();
+                    res["bootloaderUnlocked"] = blUnlocked;
+                    res["bat"] = bat;
+                    res["port"] = "ADB (" + adbSerial + ")";
+                    res["mode"] = "Android ADB";
+                    res["strategy"] = st;
+                    return res;
+                }
+            }
+
+            // 4. Check Emergency PnP Ports: Qualcomm 9008 / MTK BROM / Honor-Huawei USB COM 1.0
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT Name, DeviceID FROM Win32_PnPEntity WHERE Name LIKE '%9008%' OR DeviceID LIKE '%PID_9008%' OR Name LIKE '%MediaTek%' OR DeviceID LIKE '%VID_0E8D%' OR DeviceID LIKE '%VID_12D1&PID_3609%' OR Name LIKE '%USB COM 1.0%'"))
+                {
+                    foreach (ManagementObject mo in s.Get())
+                    {
+                        string name = Convert.ToString(mo["Name"] ?? "");
+                        string devId = Convert.ToString(mo["DeviceID"] ?? "").ToUpperInvariant();
+                        Match cm = Regex.Match(name, @"\(COM(\d+)\)");
+                        string com = cm.Success ? ("COM" + cm.Groups[1].Value) : "USB";
+
+                        if (devId.Contains("PID_3609") || name.IndexOf("USB COM 1.0", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            Dictionary<string, object> st = ResolveOemStrategy(brand, "huawei_com1", null);
+                            res["connected"] = true;
+                            res["connType"] = "huawei_com1";
+                            res["commercialName"] = "Honor / Huawei USB COM 1.0";
+                            res["port"] = com + " (USB COM 1.0)";
+                            res["mode"] = "Testpoint COM 1.0";
+                            res["edlAuthWarning"] = Convert.ToString(st["warning"]);
+                            res["strategy"] = st;
+                            return res;
+                        }
+                        if (devId.Contains("PID_9008") || name.IndexOf("9008", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            Dictionary<string, object> st = ResolveOemStrategy(brand, "edl9008", null);
+                            res["connected"] = true;
+                            res["connType"] = "edl9008";
+                            res["commercialName"] = brand.ToUpperInvariant() + " Qualcomm EDL 9008";
+                            res["port"] = com + " (QDLoader 9008)";
+                            res["mode"] = "Qualcomm EDL 9008";
+                            res["edlAuthWarning"] = Convert.ToString(st["warning"]);
+                            res["strategy"] = st;
+                            return res;
+                        }
+                        if (devId.Contains("VID_0E8D") && (devId.Contains("PID_0003") || devId.Contains("PID_2000") || name.IndexOf("PreLoader", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("USB Port", StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            Dictionary<string, object> st = ResolveOemStrategy(brand, "mtk_brom", null);
+                            res["connected"] = true;
+                            res["connType"] = "mtk_brom";
+                            res["commercialName"] = brand.ToUpperInvariant() + " MediaTek BROM / Preloader";
+                            res["port"] = com + " (MTK BROM)";
+                            res["mode"] = "MediaTek BROM";
+                            res["edlAuthWarning"] = Convert.ToString(st["warning"]);
+                            res["strategy"] = st;
+                            return res;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return res;
+        }
+
+        private Dictionary<string, object> CheckOemLocalFw(string brandRaw, string modelRaw, string versionRaw, string exactPath)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["downloading"] = false;
+            res["downloadingName"] = "";
+            if (!string.IsNullOrEmpty(exactPath))
+            {
+                bool exists = File.Exists(exactPath);
+                res["exactExists"] = exists;
+                if (exists)
+                {
+                    FileInfo fi = new FileInfo(exactPath);
+                    Dictionary<string, object> lf = new Dictionary<string, object>();
+                    lf["path"] = fi.FullName;
+                    lf["name"] = fi.Name;
+                    lf["size"] = fi.Length;
+                    lf["inspect"] = OemPackageInspector.Inspect(brandRaw, fi.FullName);
+                    res["localFile"] = lf;
+                }
+                return res;
+            }
+
+            string brand = (brandRaw ?? "").Trim().ToLowerInvariant();
+            string mUp = (modelRaw ?? "").Trim().ToUpperInvariant();
+            string vUp = (versionRaw ?? "").Trim().ToUpperInvariant();
+            string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string[] dirs = new[] { Path.Combine(_fwDir, brand), _fwDir, _downloadsDir, _customSaveDir, desk };
+
+            FileInfo best = null;
+            for (int di = 0; di < dirs.Length; di++)
+            {
+                string dir = dirs[di];
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                try
+                {
+                    string[] files = Directory.GetFiles(dir, "*.*", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string fp = files[i];
+                        string fn = Path.GetFileName(fp);
+                        string up = fn.ToUpperInvariant();
+                        if (!string.IsNullOrEmpty(mUp) && !up.Contains(mUp) && (string.IsNullOrEmpty(vUp) || !up.Contains(vUp))) continue;
+                        if (up.EndsWith(".CRDOWNLOAD") || up.EndsWith(".PART") || up.EndsWith(".TMP"))
+                        {
+                            res["downloading"] = true;
+                            res["downloadingName"] = fn;
+                            continue;
+                        }
+                        if (!(up.EndsWith(".ZIP") || up.EndsWith(".OZIP") || up.EndsWith(".OFP") || up.EndsWith(".OPS") || up.EndsWith(".APP"))) continue;
+                        FileInfo fi = new FileInfo(fp);
+                        if (fi.Length > 100L * 1024L * 1024L)
+                        {
+                            if (best == null || fi.LastWriteTimeUtc > best.LastWriteTimeUtc) best = fi;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (best != null)
+            {
+                Dictionary<string, object> lf = new Dictionary<string, object>();
+                lf["path"] = best.FullName;
+                lf["name"] = best.Name;
+                lf["size"] = best.Length;
+                lf["inspect"] = OemPackageInspector.Inspect(brand, best.FullName);
+                res["localFile"] = lf;
+            }
+            return res;
+        }
+
+        private Dictionary<string, object> CheckOemFw(string brandRaw, string modelRaw, string regionRaw, string exactPath)
+        {
+            string brand = (brandRaw ?? "oppo").Trim().ToLowerInvariant();
+            string model = (modelRaw ?? "").Trim().ToUpperInvariant();
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["brand"] = brand;
+            res["model"] = model;
+            res["portalUrl"] = GetOemPortalUrl(brand, model);
+            res["removableDrives"] = (brand == "honor") ? EnumerateRemovableDrives().ToArray() : new object[0];
+            res["regions"] = new object[0];
+            res["selectedRegion"] = string.IsNullOrEmpty(regionRaw) ? "GLO" : regionRaw.Trim().ToUpperInvariant();
+
+            if ((brand == "oppo" || brand == "realme") && !string.IsNullOrEmpty(model))
+            {
+                List<Dictionary<string, object>> releases = _oplusCatalog.FindLatest(model);
+                res["regions"] = releases.ToArray();
+                if (releases.Count > 0)
+                {
+                    bool foundSel = false;
+                    for (int i = 0; i < releases.Count; i++)
+                    {
+                        if (string.Equals(Convert.ToString(releases[i]["region"]), Convert.ToString(res["selectedRegion"]), StringComparison.OrdinalIgnoreCase))
+                        {
+                            foundSel = true;
+                            break;
+                        }
+                    }
+                    if (!foundSel) res["selectedRegion"] = Convert.ToString(releases[0]["region"]);
+                }
+            }
+
+            Dictionary<string, object> loc = CheckOemLocalFw(brand, model, "", exactPath);
+            if (loc.ContainsKey("localFile")) res["localFile"] = loc["localFile"];
+            if (loc.ContainsKey("downloading")) res["downloading"] = loc["downloading"];
+            if (loc.ContainsKey("downloadingName")) res["downloadingName"] = loc["downloadingName"];
+            return res;
+        }
+
+        private Dictionary<string, object> PickOemFirmwareFile(string brand)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            res["cancelled"] = false;
+
+            string selectedPath = "";
+            Exception uiErr = null;
+            ManualResetEvent done = new ManualResetEvent(false);
+
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    using (Form owner = CreateForegroundDialogOwner())
+                    using (OpenFileDialog dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = "Chon goi ROM (" + (brand ?? "OEM").ToUpperInvariant() + ")";
+                        dlg.Filter = "Firmware (.zip;.ozip;.app;.bat;.ofp;.ops)|*.zip;*.ozip;*.app;*.bat;*.ofp;*.ops|Tat ca file (*.*)|*.*";
+                        dlg.InitialDirectory = (!string.IsNullOrEmpty(_customSaveDir) && Directory.Exists(_customSaveDir))
+                            ? _customSaveDir
+                            : (Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir);
+                        dlg.Multiselect = false;
+                        if (dlg.ShowDialog(owner) == DialogResult.OK) selectedPath = dlg.FileName;
+                    }
+                }
+                catch (Exception ex) { uiErr = ex; }
+                finally { done.Set(); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            done.WaitOne(120000);
+
+            if (uiErr != null) { res["error"] = uiErr.Message; return res; }
+            if (string.IsNullOrEmpty(selectedPath)) { res["cancelled"] = true; return res; }
+            FileInfo fi = new FileInfo(selectedPath);
+            res["ok"] = true;
+            res["path"] = fi.FullName;
+            res["name"] = fi.Name;
+            res["size"] = fi.Length;
+            res["inspect"] = OemPackageInspector.Inspect(brand, fi.FullName);
+            return res;
+        }
+
+        private Dictionary<string, object> StartOemDownload(Dictionary<string, object> body)
+        {
+            string url = GetStr(body, "url");
+            string fileName = GetStr(body, "fileName");
+            string savePath = GetStr(body, "savePath");
+            string saveDir = GetStr(body, "saveDir");
+            if (string.IsNullOrEmpty(url))
+            {
+                Dictionary<string, object> err = new Dictionary<string, object>();
+                err["ok"] = false;
+                err["error"] = "Thieu URL tai ROM.";
+                return err;
+            }
+            lock (_oemDlLock)
+            {
+                if (_oemDl.running)
+                {
+                    Dictionary<string, object> busy = new Dictionary<string, object>();
+                    busy["ok"] = true;
+                    busy["alreadyRunning"] = true;
+                    return busy;
+                }
+                string cleanName = string.IsNullOrEmpty(fileName) ? Path.GetFileName(new Uri(url).AbsolutePath) : fileName;
+                if (string.IsNullOrEmpty(cleanName) || !cleanName.Contains(".")) cleanName = "ota_package.zip";
+                string target = !string.IsNullOrEmpty(savePath) ? savePath : Path.Combine(string.IsNullOrEmpty(saveDir) ? _downloadsDir : saveDir, cleanName);
+                _oemDl = new DownloadJobState();
+                _oemDl.running = true;
+                _oemDl.stage = "Dang ket noi may chu OTA...";
+                _oemDl.fileName = Path.GetFileName(target);
+                _oemDl.targetPath = target;
+                _oemDl.fallbackUrl = url;
+                _oemDl.updatedAtMs = NowUnixMs();
+            }
+            string finalTarget;
+            lock (_oemDlLock) finalTarget = _oemDl.targetPath;
+            Task.Run(delegate { ExecuteOemDownload(url, finalTarget); });
+            Dictionary<string, object> ok = new Dictionary<string, object>();
+            ok["ok"] = true;
+            ok["targetPath"] = finalTarget;
+            return ok;
+        }
+
+        private void ExecuteOemDownload(string url, string targetPath)
+        {
+            string partPath = targetPath + ".part";
+            try
+            {
+                string dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "Dalvik/2.1.0 (Linux; U; Android 14)";
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 30000;
+                lock (_oemDlLock) _oemDl.activeReq = req;
+
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream netIn = resp.GetResponseStream())
+                using (FileStream fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+                {
+                    long total = resp.ContentLength;
+                    lock (_oemDlLock)
+                    {
+                        _oemDl.totalBytes = total;
+                        _oemDl.stage = "Dang tai Firmware OTA...";
+                    }
+                    byte[] buf = new byte[262144];
+                    long doneBytes = 0;
+                    long winBytes = 0;
+                    DateTime winStart = DateTime.UtcNow;
+                    DateTime lastUi = DateTime.MinValue;
+                    string lastSpd = "0 MB/s";
+
+                    while (true)
+                    {
+                        lock (_oemDlLock) { if (_oemDl.aborted) throw new OperationCanceledException(); }
+                        int nr = netIn.Read(buf, 0, buf.Length);
+                        if (nr <= 0) break;
+                        fs.Write(buf, 0, nr);
+                        doneBytes += nr;
+                        winBytes += nr;
+                        DateTime now = DateTime.UtcNow;
+                        double ws = (now - winStart).TotalSeconds;
+                        if (ws >= 0.45)
+                        {
+                            lastSpd = FirmwareZipExtractor.FormatSize((long)(winBytes / ws)) + "/s";
+                            winStart = now;
+                            winBytes = 0;
+                        }
+                        if ((now - lastUi).TotalMilliseconds >= 80)
+                        {
+                            lastUi = now;
+                            double p = total > 0 ? Math.Min(99.9, (doneBytes * 100.0) / total) : 0;
+                            lock (_oemDlLock)
+                            {
+                                _oemDl.downloadedBytes = doneBytes;
+                                _oemDl.pctExact = Math.Round(p, 1);
+                                _oemDl.pct = (int)Math.Round(p);
+                                _oemDl.speed = lastSpd;
+                                _oemDl.updatedAtMs = NowUnixMs();
+                            }
+                        }
+                    }
+                }
+                lock (_oemDlLock) { if (_oemDl.aborted) throw new OperationCanceledException(); }
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+                File.Move(partPath, targetPath);
+
+                FileInfo finalFi = new FileInfo(targetPath);
+                lock (_oemDlLock)
+                {
+                    _oemDl.running = false;
+                    _oemDl.done = true;
+                    _oemDl.ok = true;
+                    _oemDl.pct = 100;
+                    _oemDl.pctExact = 100;
+                    _oemDl.downloadedBytes = finalFi.Length;
+                    _oemDl.totalBytes = finalFi.Length;
+                    _oemDl.speed = "0 MB/s";
+                    _oemDl.stage = "Da tai xong Firmware!";
+                    _oemDl.updatedAtMs = NowUnixMs();
+                    _oemDl.activeReq = null;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                lock (_oemDlLock)
+                {
+                    _oemDl.running = false; _oemDl.done = true; _oemDl.ok = false; _oemDl.aborted = true;
+                    _oemDl.stage = "Da huy tai Firmware."; _oemDl.activeReq = null; _oemDl.updatedAtMs = NowUnixMs();
+                }
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                lock (_oemDlLock)
+                {
+                    _oemDl.running = false; _oemDl.done = true; _oemDl.ok = false;
+                    _oemDl.error = ex.Message; _oemDl.stage = "Loi tai: " + ex.Message;
+                    _oemDl.activeReq = null; _oemDl.updatedAtMs = NowUnixMs();
+                }
+            }
+        }
+
+        private Dictionary<string, object> GetOemDownloadStatus()
+        {
+            lock (_oemDlLock)
+            {
+                Dictionary<string, object> r = new Dictionary<string, object>();
+                r["running"] = _oemDl.running;
+                r["done"] = _oemDl.done;
+                r["ok"] = _oemDl.ok;
+                r["aborted"] = _oemDl.aborted;
+                r["pct"] = _oemDl.pct;
+                r["pctExact"] = _oemDl.pctExact;
+                r["speed"] = _oemDl.speed;
+                r["stage"] = _oemDl.stage;
+                r["fileName"] = _oemDl.fileName;
+                r["targetPath"] = _oemDl.targetPath;
+                r["downloadedBytes"] = _oemDl.downloadedBytes;
+                r["totalBytes"] = _oemDl.totalBytes;
+                r["error"] = _oemDl.error;
+                r["updatedAtMs"] = _oemDl.updatedAtMs;
+                return r;
+            }
+        }
+
+        private Dictionary<string, object> AbortOemDownload()
+        {
+            lock (_oemDlLock)
+            {
+                _oemDl.aborted = true;
+                if (_oemDl.activeReq != null) { try { _oemDl.activeReq.Abort(); } catch { } }
+            }
+            Dictionary<string, object> r = new Dictionary<string, object>();
+            r["ok"] = true;
+            return r;
+        }
+
+        private Dictionary<string, object> RunOemAction(string brand, string action)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            ToolPaths tp = LocateTools();
+            Dictionary<string, object> cur = DetectOemDevice(brand);
+            if (!Convert.ToBoolean(cur["connected"]))
+            {
+                res["ok"] = false; res["error"] = "Chua phat hien thiet bi qua USB."; return res;
+            }
+            string ser = Convert.ToString(cur["serial"] ?? "");
+            string connType = Convert.ToString(cur["connType"] ?? "");
+
+            if (action == "reboot-fastboot")
+            {
+                if (connType == "fastboot") { res["ok"] = true; return res; }
+                if (string.IsNullOrEmpty(tp.adbPath)) { res["ok"] = false; res["error"] = "Chua co ADB."; return res; }
+                RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot bootloader", 4000);
+                res["ok"] = true; return res;
+            }
+            if (action == "reboot-recovery")
+            {
+                if (connType == "fastboot" && !string.IsNullOrEmpty(tp.fastbootPath))
+                {
+                    RunCmdCombined(tp.fastbootPath, "-s " + ser + " reboot recovery", 4000);
+                    res["ok"] = true; return res;
+                }
+                if (string.IsNullOrEmpty(tp.adbPath)) { res["ok"] = false; res["error"] = "Chua co ADB."; return res; }
+                RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot recovery", 4000);
+                res["ok"] = true; return res;
+            }
+            if (action == "reboot-system")
+            {
+                if (connType == "fastboot" && !string.IsNullOrEmpty(tp.fastbootPath)) RunCmdCombined(tp.fastbootPath, "-s " + ser + " reboot", 4000);
+                else if (!string.IsNullOrEmpty(tp.adbPath)) RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot", 4000);
+                res["ok"] = true; return res;
+            }
+            res["ok"] = false;
+            res["error"] = "Lenh khong ho tro: " + action;
+            return res;
+        }
+
+        private void AddOemFlashLog(string msg)
+        {
+            lock (_oemFlashLock)
+            {
+                _oemFlash.logs.Add(msg);
+                if (_oemFlash.logs.Count > 250) _oemFlash.logs.RemoveAt(0);
+            }
+            LogLine("[OEM] " + msg);
+        }
+
+        private void SetOemFlashProgress(int stage, int part, double pctExact, string spd, string msg, string detail, long bytesDone, long bytesTotal)
+        {
+            if (pctExact < 0) pctExact = 0;
+            if (pctExact > 100) pctExact = 100;
+            lock (_oemFlashLock)
+            {
+                _oemFlash.stageIdx = stage;
+                _oemFlash.partIdx = part;
+                _oemFlash.pctExact = Math.Round(pctExact, 1);
+                _oemFlash.pct = (int)Math.Round(pctExact);
+                _oemFlash.speed = spd;
+                _oemFlash.stageMsg = msg;
+                _oemFlash.detail = detail ?? "";
+                _oemFlash.bytesDone = bytesDone;
+                _oemFlash.bytesTotal = bytesTotal;
+                _oemFlash.updatedAtMs = NowUnixMs();
+            }
+        }
+
+        private void FailOemFlash(string err)
+        {
+            lock (_oemFlashLock)
+            {
+                _oemFlash.running = false;
+                _oemFlash.done = true;
+                _oemFlash.pass = false;
+                _oemFlash.error = err;
+                _oemFlash.stageMsg = err;
+                _oemFlash.finishedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+            }
+            AddOemFlashLog("LOI: " + err);
+        }
+
+        private bool IsOemAborted()
+        {
+            lock (_oemFlashLock) return _oemFlash.aborted;
+        }
+
+        private Dictionary<string, object> StartOemFlash(Dictionary<string, object> body)
+        {
+            string brand = GetStr(body, "brand").Trim().ToLowerInvariant();
+            string localPath = GetStr(body, "localPath");
+            string flashKind = GetStr(body, "flashKind").Trim().ToLowerInvariant();
+            string dataMode = GetStr(body, "dataMode").Trim().ToLowerInvariant();
+            string targetDrive = GetStr(body, "targetDrive").Trim();
+            if (string.IsNullOrEmpty(dataMode)) dataMode = "keep";
+
+            if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
+            {
+                Dictionary<string, object> err = new Dictionary<string, object>();
+                err["ok"] = false; err["error"] = "Chua chon file ROM hop le tren PC."; return err;
+            }
+            if (localPath.EndsWith(".ofp", StringComparison.OrdinalIgnoreCase) || localPath.EndsWith(".ops", StringComparison.OrdinalIgnoreCase))
+            {
+                Dictionary<string, object> err = new Dictionary<string, object>();
+                err["ok"] = false; err["error"] = "Goi .ofp/.ops la Factory Auth ROM cho cong 9008/BROM — khong the nap mien phi qua ADB/Fastboot."; return err;
+            }
+
+            lock (_oemFlashLock)
+            {
+                if (_oemFlash.running)
+                {
+                    Dictionary<string, object> busy = new Dictionary<string, object>();
+                    busy["ok"] = true; busy["alreadyRunning"] = true; return busy;
+                }
+                _oemFlash = new FlashJobState();
+                _oemFlash.running = true;
+                _oemFlash.stageMsg = "Dang khoi tao quy trinh " + brand.ToUpperInvariant() + "...";
+                _oemFlash.startedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.startedAtMs;
+            }
+
+            Task.Run(delegate {
+                try
+                {
+                    if (flashKind == "dload_otg") ExecuteHonorDloadPipeline(localPath, targetDrive);
+                    else if (flashKind == "fastboot") ExecuteOemFastbootPipeline(brand, dataMode, localPath);
+                    else if (flashKind == "ota_push") ExecuteOemAdbOtaPushPipeline(brand, localPath);
+                    else ExecuteOemSideloadPipeline(brand, localPath);
+                }
+                catch (OperationCanceledException)
+                {
+                    FailOemFlash("Da dung theo yeu cau nguoi dung.");
+                }
+                catch (Exception ex)
+                {
+                    FailOemFlash(ex.Message);
+                }
+            });
+
+            Dictionary<string, object> ok = new Dictionary<string, object>();
+            ok["ok"] = true;
+            return ok;
+        }
+
+        private void CopyStreamWithOemProgress(Stream input, Stream output, long knownTotal, ref long copiedSoFar, string label)
+        {
+            byte[] buf = new byte[262144];
+            long winBytes = 0;
+            DateTime winStart = DateTime.UtcNow;
+            DateTime lastUi = DateTime.MinValue;
+            string lastSpd = "0 MB/s";
+            while (true)
+            {
+                if (IsOemAborted()) throw new OperationCanceledException();
+                int nr = input.Read(buf, 0, buf.Length);
+                if (nr <= 0) break;
+                output.Write(buf, 0, nr);
+                copiedSoFar += nr;
+                winBytes += nr;
+                DateTime now = DateTime.UtcNow;
+                double ws = (now - winStart).TotalSeconds;
+                if (ws >= 0.4)
+                {
+                    lastSpd = FirmwareZipExtractor.FormatSize((long)(winBytes / ws)) + "/s";
+                    winStart = now; winBytes = 0;
+                }
+                if ((now - lastUi).TotalMilliseconds >= 100)
+                {
+                    lastUi = now;
+                    double pct = knownTotal > 0 ? Math.Min(96.0, 10.0 + (copiedSoFar * 86.0 / knownTotal)) : 50.0;
+                    SetOemFlashProgress(1, 2, pct, lastSpd, "Dang chep " + label + "...", FirmwareZipExtractor.FormatSize(copiedSoFar) + " / " + FirmwareZipExtractor.FormatSize(knownTotal), copiedSoFar, knownTotal);
+                }
+            }
+        }
+
+        private void ExecuteHonorDloadPipeline(string localPath, string targetDriveRaw)
+        {
+            SetOemFlashProgress(0, 0, 4, "0 MB/s", "Dang kiem tra chu ky Honor UPDATE.APP (55 AA 5A A5)...", Path.GetFileName(localPath), 0, 0);
+            Dictionary<string, object> uRes = HonorUpdateAppInspector.InspectFile(localPath);
+            if (!uRes.ContainsKey("valid") || !Convert.ToBoolean(uRes["valid"]))
+            {
+                throw new InvalidOperationException("File Honor khong hop le: " + Convert.ToString(uRes["error"] ?? "Khong tim thay UPDATE.APP."));
+            }
+
+            string driveRoot = targetDriveRaw;
+            if (string.IsNullOrEmpty(driveRoot) || !Directory.Exists(driveRoot))
+            {
+                List<Dictionary<string, object>> rem = EnumerateRemovableDrives();
+                if (rem.Count == 0) throw new InvalidOperationException("Chua thay USB OTG / The nho cam tren PC de chuan bi thu muc dload/.");
+                driveRoot = Convert.ToString(rem[0]["root"]);
+            }
+
+            string dloadDir = Path.Combine(driveRoot, "dload");
+            if (!Directory.Exists(dloadDir)) Directory.CreateDirectory(dloadDir);
+            AddOemFlashLog("Da xac thuc UPDATE.APP -> Dang chuan bi thu muc " + dloadDir + "...");
+
+            long copied = 0;
+            if (localPath.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            {
+                long tot = new FileInfo(localPath).Length;
+                string dst = Path.Combine(dloadDir, "UPDATE.APP");
+                using (FileStream fin = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 262144))
+                using (FileStream fout = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+                {
+                    CopyStreamWithOemProgress(fin, fout, tot, ref copied, "UPDATE.APP");
+                }
+            }
+            else
+            {
+                using (ZipArchive za = ZipFile.OpenRead(localPath))
+                {
+                    List<ZipArchiveEntry> toExtract = new List<ZipArchiveEntry>();
+                    long tot = 0;
+                    for (int i = 0; i < za.Entries.Count; i++)
+                    {
+                        ZipArchiveEntry e = za.Entries[i];
+                        if (string.IsNullOrEmpty(e.Name)) continue;
+                        string lowN = e.Name.ToLowerInvariant();
+                        if (lowN == "update.app" || lowN.EndsWith(".app") || (lowN.StartsWith("update_sd_") && lowN.EndsWith(".zip")))
+                        {
+                            toExtract.Add(e);
+                            tot += e.Length;
+                        }
+                    }
+                    if (toExtract.Count == 0) throw new InvalidOperationException("Khong tim thay UPDATE.APP trong file .zip.");
+                    for (int i = 0; i < toExtract.Count; i++)
+                    {
+                        ZipArchiveEntry e = toExtract[i];
+                        string outName = e.Name.Equals("UPDATE.APP", StringComparison.OrdinalIgnoreCase) ? "UPDATE.APP" : e.Name;
+                        string dst = Path.Combine(dloadDir, outName);
+                        using (Stream zin = e.Open())
+                        using (FileStream fout = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+                        {
+                            CopyStreamWithOemProgress(zin, fout, tot, ref copied, outName);
+                        }
+                    }
+                }
+            }
+
+            SetOemFlashProgress(2, 3, 98, "0 MB/s", "Dang dong bo du lieu USB OTG...", dloadDir, copied, copied);
+            Thread.Sleep(300);
+
+            lock (_oemFlashLock)
+            {
+                _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
+                _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
+                _oemFlash.speed = "0 MB/s";
+                _oemFlash.stageMsg = "Da tao USB OTG dload thanh cong (" + dloadDir + ")!";
+                _oemFlash.detail = "Cam USB OTG vao may Honor -> Tat nguon -> Giu Vol + + Vol - + Nguon de may tu nap.";
+                _oemFlash.finishedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+            }
+            AddOemFlashLog("PASS! Da chep chuan dload/UPDATE.APP ra " + dloadDir);
+        }
+
+        private void ExecuteOemSideloadPipeline(string brand, string localPath)
+        {
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.adbPath)) throw new InvalidOperationException("Chua co adb.exe trong Bridge PC. Bam 'Cai ADB' truoc.");
+            SetOemFlashProgress(0, 0, 4, "0 MB/s", "Dang kiem tra ket noi ADB / Sideload...", Path.GetFileName(localPath), 0, 0);
+
+            Dictionary<string, object> cur = DetectOemDevice(brand);
+            if (!Convert.ToBoolean(cur["connected"])) throw new InvalidOperationException("Chua thay thiet bi ket noi USB.");
+
+            if (!Convert.ToBoolean(cur["inSideload"]))
+            {
+                if (!Convert.ToBoolean(cur["adbReady"]))
+                {
+                    throw new InvalidOperationException("Vui long dua may vao Recovery -> Apply update from ADB (Sideload) roi bam Bat dau.");
+                }
+                string ser = Convert.ToString(cur["serial"] ?? "");
+                AddOemFlashLog("May dang o Android ADB — tu dong chuyen sang Recovery...");
+                RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot recovery", 4000);
+                for (int w = 0; w < 60; w++)
+                {
+                    if (IsOemAborted()) throw new OperationCanceledException();
+                    SetOemFlashProgress(0, 1, 8, "0 MB/s", "Dang cho may vao Recovery ADB Sideload... (" + (w + 1) + "/60s)", "Tren Recovery chon Apply update from ADB", 0, 0);
+                    Thread.Sleep(1000);
+                    cur = DetectOemDevice(brand);
+                    if (Convert.ToBoolean(cur["inSideload"])) break;
+                }
+            }
+            if (!Convert.ToBoolean(cur["inSideload"]))
+            {
+                throw new InvalidOperationException("Chua thay cong ADB Sideload. Tren dien thoai hay chon Recovery -> Install/Apply update from ADB.");
+            }
+
+            string sideSer = Convert.ToString(cur["serial"] ?? "");
+            AddOemFlashLog("Bat dau adb sideload " + Path.GetFileName(localPath) + "...");
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = tp.adbPath;
+            psi.Arguments = (string.IsNullOrEmpty(sideSer) ? "" : ("-s " + sideSer + " ")) + "sideload \"" + localPath + "\"";
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+
+            StringBuilder outBuf = new StringBuilder();
+            int exitCode = -1;
+            using (Process p = Process.Start(psi))
+            {
+                lock (_oemFlashLock) _oemFlash.activeProc = p;
+                DataReceivedEventHandler onLine = delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (string.IsNullOrWhiteSpace(e.Data)) return;
+                    outBuf.AppendLine(e.Data);
+                    Match mp = Regex.Match(e.Data, @"\(~(\d+)%\)");
+                    if (mp.Success)
+                    {
+                        int pc;
+                        if (int.TryParse(mp.Groups[1].Value, out pc))
+                        {
+                            double pNow = 10.0 + (Math.Min(100, pc) * 0.86);
+                            SetOemFlashProgress(1, 2, pNow, "ADB USB", "Dang nap qua ADB Sideload (" + pc + "%)...", e.Data.Trim(), pc, 100);
+                        }
+                    }
+                };
+                p.OutputDataReceived += onLine;
+                p.ErrorDataReceived += onLine;
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                while (!p.WaitForExit(300))
+                {
+                    if (IsOemAborted()) { try { p.Kill(); } catch { } throw new OperationCanceledException(); }
+                }
+                p.WaitForExit();
+                exitCode = p.ExitCode;
+                lock (_oemFlashLock) _oemFlash.activeProc = null;
+            }
+            string combined = outBuf.ToString();
+            if (exitCode != 0 && combined.IndexOf("Total xfer", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                throw new InvalidOperationException("ADB Sideload that bai: " + combined.Trim());
+            }
+
+            lock (_oemFlashLock)
+            {
+                _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
+                _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
+                _oemFlash.speed = "0 MB/s";
+                _oemFlash.stageMsg = "Hoan tat ADB Sideload (PASS!)";
+                _oemFlash.detail = "Thiet bi dang cai dat goi ROM / khoi dong lai.";
+                _oemFlash.finishedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+            }
+            AddOemFlashLog("PASS! ADB Sideload hoan tat.");
+        }
+
+        private void ExecuteOemAdbOtaPushPipeline(string brand, string localPath)
+        {
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.adbPath)) throw new InvalidOperationException("Chua co adb.exe trong Bridge PC.");
+            Dictionary<string, object> cur = DetectOemDevice(brand);
+            if (!Convert.ToBoolean(cur["adbReady"])) throw new InvalidOperationException("Che do Day OTA yeu cau may dang bat Android + Go loi USB (ADB).");
+
+            string adbSer = Convert.ToString(cur["serial"] ?? "");
+            string dstName = Path.GetFileName(localPath);
+            string remotePath = "/sdcard/" + dstName;
+            long fSize = new FileInfo(localPath).Length;
+            AddOemFlashLog("Dang day " + dstName + " (" + FirmwareZipExtractor.FormatSize(fSize) + ") vao " + remotePath + "...");
+
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = tp.adbPath;
+            psi.Arguments = "-s " + adbSer + " push \"" + localPath + "\" \"" + remotePath + "\"";
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+
+            StringBuilder outBuf = new StringBuilder();
+            int exitCode = -1;
+            using (Process p = Process.Start(psi))
+            {
+                lock (_oemFlashLock) _oemFlash.activeProc = p;
+                DataReceivedEventHandler onLine = delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (string.IsNullOrWhiteSpace(e.Data)) return;
+                    outBuf.AppendLine(e.Data);
+                    Match mp = Regex.Match(e.Data, @"\[\s*(\d+)%\]");
+                    if (mp.Success)
+                    {
+                        int pc;
+                        if (int.TryParse(mp.Groups[1].Value, out pc))
+                        {
+                            SetOemFlashProgress(1, 2, 5.0 + pc * 0.90, "ADB Push", "Dang chep ROM vao bo nho may (" + pc + "%)...", remotePath, pc, 100);
+                        }
+                    }
+                };
+                p.OutputDataReceived += onLine;
+                p.ErrorDataReceived += onLine;
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                while (!p.WaitForExit(300))
+                {
+                    if (IsOemAborted()) { try { p.Kill(); } catch { } throw new OperationCanceledException(); }
+                }
+                p.WaitForExit();
+                exitCode = p.ExitCode;
+                lock (_oemFlashLock) _oemFlash.activeProc = null;
+            }
+            if (exitCode != 0) throw new InvalidOperationException("ADB Push that bai: " + outBuf.ToString().Trim());
+
+            lock (_oemFlashLock)
+            {
+                _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
+                _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
+                _oemFlash.speed = "0 MB/s";
+                _oemFlash.stageMsg = "Da chep ROM vao /sdcard/ thanh cong (PASS!)";
+                _oemFlash.detail = "Tren may: Cai dat -> Cap nhat phan mem -> Cap nhat cuc bo -> chon " + dstName;
+                _oemFlash.finishedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+            }
+            AddOemFlashLog("PASS! Da chep xong " + remotePath);
+        }
+
+        private void ExecuteOemFastbootPipeline(string brand, string dataMode, string localPath)
+        {
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.fastbootPath)) throw new InvalidOperationException("Chua co fastboot.exe trong Bridge PC.");
+            SetOemFlashProgress(0, 0, 3, "0 MB/s", "Dang kiem tra trang thai Unlock Bootloader & Fastboot...", Path.GetFileName(localPath), 0, 0);
+
+            Dictionary<string, object> cur = DetectOemDevice(brand);
+            if (Convert.ToBoolean(cur["connected"]) && !Convert.ToBoolean(cur["inFastboot"]) && cur.ContainsKey("adbReady") && Convert.ToBoolean(cur["adbReady"]))
+            {
+                if (cur["bootloaderUnlocked"] != null && !Convert.ToBoolean(cur["bootloaderUnlocked"]))
+                {
+                    throw new InvalidOperationException("Bootloader dang KHOA! Khong the nap Fastboot.");
+                }
+                string adbSer = Convert.ToString(cur["serial"] ?? "");
+                AddOemFlashLog("May dang o ADB — tu dong khoi dong sang Fastboot...");
+                RunCmd(tp.adbPath, (string.IsNullOrEmpty(adbSer) ? "" : ("-s " + adbSer + " ")) + "reboot bootloader", 4000);
+                for (int w = 0; w < 30; w++)
+                {
+                    if (IsOemAborted()) throw new OperationCanceledException();
+                    SetOemFlashProgress(0, 0, 5, "0 MB/s", "Dang cho cong Fastboot USB (" + (w + 1) + "/30s)...", "", 0, 0);
+                    Thread.Sleep(1000);
+                    cur = DetectOemDevice(brand);
+                    if (Convert.ToBoolean(cur["inFastboot"])) break;
+                }
+            }
+            if (!Convert.ToBoolean(cur["connected"]) || !Convert.ToBoolean(cur["inFastboot"]))
+            {
+                throw new InvalidOperationException("Chua thay may o che do Fastboot USB.");
+            }
+            if (cur["bootloaderUnlocked"] == null || !Convert.ToBoolean(cur["bootloaderUnlocked"]))
+            {
+                throw new InvalidOperationException("Bootloader dang KHOA hoac chua xac nhan mo khoa! Khong the nap Fastboot.");
+            }
+            string fbSer = Convert.ToString(cur["serial"] ?? "");
+
+            string workRoot = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+                ? (Path.GetDirectoryName(localPath) ?? "")
+                : Path.Combine(_workDir, "oem_" + brand + "_" + Path.GetFileNameWithoutExtension(localPath));
+
+            if (localPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                Dictionary<string, object> ins = OemPackageInspector.Inspect(brand, localPath);
+                string kind = Convert.ToString(ins["kind"] ?? "");
+                if (kind == "ota_sideload" || kind == "honor_dload")
+                {
+                    throw new InvalidOperationException("Goi ROM nay la " + Convert.ToString(ins["label"]) + " — hay chuyen sang che do Sideload / OTA Push / dload.");
+                }
+                if (kind == "fastboot_update")
+                {
+                    AddOemFlashLog("Chay fastboot update " + Path.GetFileName(localPath) + "...");
+                    SetOemFlashProgress(2, 3, 25, "Fastboot", "Dang nap goi Fastboot update...", Path.GetFileName(localPath), 0, 0);
+                    string uArgs = "-s " + fbSer + (dataMode == "wipe" ? " -w " : " ") + "update \"" + localPath + "\"";
+                    string uOut = RunCmdCombined(tp.fastbootPath, uArgs, 900000);
+                    if (uOut.IndexOf("FAILED", StringComparison.OrdinalIgnoreCase) >= 0) throw new InvalidOperationException("Fastboot update loi: " + uOut);
+                    AddOemFlashLog("PASS! Fastboot update hoan tat.");
+                    lock (_oemFlashLock)
+                    {
+                        _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
+                        _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
+                        _oemFlash.speed = "0 MB/s"; _oemFlash.stageMsg = "Hoan tat nap Fastboot (PASS!)";
+                        _oemFlash.finishedAtMs = NowUnixMs(); _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+                    }
+                    return;
+                }
+                if (Directory.Exists(workRoot)) { try { Directory.Delete(workRoot, true); } catch { } }
+                Directory.CreateDirectory(workRoot);
+                SetOemFlashProgress(1, 0, 12, "Fastboot", "Dang giai nen goi Fastboot .zip...", Path.GetFileName(localPath), 0, 0);
+                ZipFile.ExtractToDirectory(localPath, workRoot);
+            }
+
+            string batPath = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+                ? localPath
+                : XiaomiFastbootScriptParser.FindScriptPath(workRoot, dataMode);
+            if (!string.IsNullOrEmpty(batPath))
+            {
+                XiaomiFastbootPlan plan = XiaomiFastbootScriptParser.Parse(batPath, dataMode, false);
+                if (plan.Steps.Count == 0) throw new InvalidOperationException("Kich ban .bat khong co lenh fastboot hop le.");
+                for (int i = 0; i < plan.Steps.Count; i++)
+                {
+                    if (IsOemAborted()) throw new OperationCanceledException();
+                    XiaomiFastbootStep stp = plan.Steps[i];
+                    double p = 25.0 + ((double)i * 72.0 / plan.Steps.Count);
+                    SetOemFlashProgress(2, 3, p, "Fastboot", "Dang chay (" + (i + 1) + "/" + plan.Steps.Count + "): " + stp.DisplayLabel, Path.GetFileName(batPath), i, plan.Steps.Count);
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = tp.fastbootPath;
+                    psi.Arguments = "-s " + fbSer + " " + stp.RawArgs;
+                    psi.WorkingDirectory = plan.BatDir;
+                    psi.UseShellExecute = false;
+                    psi.RedirectStandardOutput = true;
+                    psi.RedirectStandardError = true;
+                    psi.CreateNoWindow = true;
+                    using (Process proc = Process.Start(psi))
+                    {
+                        lock (_oemFlashLock) _oemFlash.activeProc = proc;
+                        string errT = proc.StandardError.ReadToEnd();
+                        string outT = proc.StandardOutput.ReadToEnd();
+                        proc.WaitForExit();
+                        lock (_oemFlashLock) _oemFlash.activeProc = null;
+                        if (proc.ExitCode != 0 && !stp.IsReboot) throw new InvalidOperationException("Fastboot loi o " + stp.DisplayLabel + ": " + (errT + " " + outT).Trim());
+                    }
+                }
+            }
+            else
+            {
+                string[] imgs = Directory.GetFiles(workRoot, "*.img", SearchOption.AllDirectories);
+                if (imgs.Length == 0) throw new InvalidOperationException("Khong tim thay file .img hay kich ban .bat trong goi ROM.");
+                for (int i = 0; i < imgs.Length; i++)
+                {
+                    if (IsOemAborted()) throw new OperationCanceledException();
+                    string imgPath = imgs[i];
+                    string part = Path.GetFileNameWithoutExtension(imgPath).ToLowerInvariant();
+                    if (dataMode == "keep" && (part == "userdata" || part == "metadata")) continue;
+                    double p = 25.0 + ((double)i * 70.0 / imgs.Length);
+                    SetOemFlashProgress(2, 3, p, "Fastboot", "Dang nap " + part + " (" + (i + 1) + "/" + imgs.Length + ")...", Path.GetFileName(imgPath), i, imgs.Length);
+                    string rOut = RunCmdCombined(tp.fastbootPath, "-s " + fbSer + " flash " + part + " \"" + imgPath + "\"", 600000);
+                    if (rOut.IndexOf("FAILED", StringComparison.OrdinalIgnoreCase) >= 0) throw new InvalidOperationException("Fastboot flash " + part + " loi: " + rOut);
+                }
+                if (dataMode == "wipe") RunCmdCombined(tp.fastbootPath, "-s " + fbSer + " -w", 120000);
+                RunCmdCombined(tp.fastbootPath, "-s " + fbSer + " reboot", 15000);
+            }
+
+            lock (_oemFlashLock)
+            {
+                _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
+                _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
+                _oemFlash.speed = "0 MB/s";
+                _oemFlash.stageMsg = "Hoan tat nap Fastboot (PASS!)";
+                _oemFlash.detail = "Thiet bi dang tu khoi dong lai.";
+                _oemFlash.finishedAtMs = NowUnixMs();
+                _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
+            }
+            AddOemFlashLog("PASS! Da nap xong Fastboot.");
+        }
+
+        private Dictionary<string, object> GetOemFlashStatus()
+        {
+            lock (_oemFlashLock)
+            {
+                Dictionary<string, object> res = new Dictionary<string, object>();
+                res["running"] = _oemFlash.running;
+                res["done"] = _oemFlash.done;
+                res["pass"] = _oemFlash.pass;
+                res["aborted"] = _oemFlash.aborted;
+                res["stageIdx"] = _oemFlash.stageIdx;
+                res["partIdx"] = _oemFlash.partIdx;
+                res["pct"] = _oemFlash.pct;
+                res["pctExact"] = _oemFlash.pctExact;
+                res["speed"] = _oemFlash.speed;
+                res["stageMsg"] = _oemFlash.stageMsg;
+                res["detail"] = _oemFlash.detail;
+                res["error"] = _oemFlash.error;
+                res["bytesDone"] = _oemFlash.bytesDone;
+                res["bytesTotal"] = _oemFlash.bytesTotal;
+                res["startedAtMs"] = _oemFlash.startedAtMs;
+                res["finishedAtMs"] = _oemFlash.finishedAtMs;
+                res["updatedAtMs"] = _oemFlash.updatedAtMs;
+                res["logs"] = _oemFlash.logs.ToArray();
+                return res;
+            }
+        }
+
+        private Dictionary<string, object> AbortOemFlash()
+        {
+            lock (_oemFlashLock)
+            {
+                _oemFlash.aborted = true;
+                if (_oemFlash.activeProc != null) { try { _oemFlash.activeProc.Kill(); } catch { } }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            return res;
+        }
+
+        private Dictionary<string, object> ClearOemFlashState()
+        {
+            bool cleared = false;
+            lock (_oemFlashLock)
+            {
+                if (!_oemFlash.running)
+                {
+                    _oemFlash = new FlashJobState();
                     cleared = true;
                 }
             }
