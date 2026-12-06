@@ -4485,7 +4485,6 @@ input:focus, select:focus, textarea:focus,
                 </div>
               </div>
               <div class="sam-step3-right">
-                <select id="sam-ticket-select" class="sam-ticket-sel" onchange="ttSamOnTicketChange()" aria-label="Gắn phiếu sửa chữa"></select>
                 <span class="sam-step-badge is-idle" id="sam-s3-badge">Chờ Firmware</span>
               </div>
             </div>
@@ -4509,9 +4508,6 @@ input:focus, select:focus, textarea:focus,
               </button>
               <button type="button" class="btn btn-red" id="sam-btn-abort" onclick="ttSamAbort()" style="display:none">
                 Dừng khẩn cấp
-              </button>
-              <button type="button" class="btn btn-blue" id="sam-btn-save-ticket" onclick="ttSamSaveResultToTicket()" style="display:none">
-                Lưu kết quả vào phiếu
               </button>
             </div>
 
@@ -5251,10 +5247,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2155"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2205"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2155';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2205';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17134,16 +17130,6 @@ if ('serviceWorker' in navigator) {
   gap: 8px;
   flex-wrap: wrap;
 }
-.sam-ticket-sel {
-  background: #0e121b;
-  border: 1px solid rgba(255,255,255,.11);
-  border-radius: 9px;
-  color: var(--text2);
-  font-family: var(--font);
-  font-size: 12px;
-  padding: 5px 10px;
-  max-width: 240px;
-}
 .sam-pipeline {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -19849,7 +19835,6 @@ input:focus, select:focus, textarea:focus {
     flashPollTimer: 0,
     elapsedTimer: 0,
     startTime: 0,
-    ticketId: '',
     saveDir: '',
     pickingSave: false,
     isRealDevice: false,
@@ -19915,27 +19900,6 @@ input:focus, select:focus, textarea:focus {
       packageName: `${modelCode}_${csc}_${preset.build}.zip`,
       ready: false
     };
-  }
-
-  function samPopulateTickets() {
-    const sel = document.getElementById('sam-ticket-select');
-    if (!sel) return;
-    const frag = document.createDocumentFragment();
-    const eOpt = document.createElement('option');
-    eOpt.value = '';
-    eOpt.textContent = '-- Không gắn phiếu --';
-    frag.appendChild(eOpt);
-    const list = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
-      ? DB.tickets.filter(t => t && t.status !== '__DELETED__').slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 60)
-      : [];
-    list.forEach(t => {
-      const o = document.createElement('option');
-      o.value = String(t.id);
-      o.textContent = `#${t.id} · ${t.customer_name || 'Khách'} · ${t.model || ''}`;
-      frag.appendChild(o);
-    });
-    sel.replaceChildren(frag);
-    if (sam.ticketId) sel.value = sam.ticketId;
   }
 
   function samRenderPipeline() {
@@ -20047,7 +20011,6 @@ input:focus, select:focus, textarea:focus {
 
     const btnStart = document.getElementById('sam-btn-start');
     const btnAbort = document.getElementById('sam-btn-abort');
-    const btnSave = document.getElementById('sam-btn-save-ticket');
     const btnDl = document.getElementById('sam-btn-download');
     if (btnDl) btnDl.disabled = !sam.fw || !!sam.fwWatchTimer || !!window.__ttSamRunning;
     if (s3) {
@@ -20057,7 +20020,6 @@ input:focus, select:focus, textarea:focus {
     }
     if (btnStart) btnStart.disabled = !sam.dlDone || !!window.__ttSamRunning;
     if (btnAbort) btnAbort.style.display = window.__ttSamRunning ? '' : 'none';
-    if (btnSave) btnSave.style.display = sam.flashDone ? '' : 'none';
     if (!window.__ttSamRunning && !sam.flashDone) {
       samSetBadge('sam-s3-badge', sam.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', sam.dlDone ? 'is-run' : 'is-idle');
     }
@@ -20174,7 +20136,6 @@ input:focus, select:focus, textarea:focus {
       sam.inited = true;
       window.ttSamSetDataMode('keep');
     }
-    samPopulateTickets();
     samRenderSteps();
     if (state.bridgeStatus === 'online' && !sam.detected) {
       window.ttSamScanDevice(false);
@@ -20645,11 +20606,6 @@ input:focus, select:focus, textarea:focus {
     }
   };
 
-  window.ttSamOnTicketChange = function() {
-    const sel = document.getElementById('sam-ticket-select');
-    if (sel) sam.ticketId = sel.value;
-  };
-
   window.ttSamStartAutoFlash = async function() {
     if (!sam.fw || !sam.dlDone || window.__ttSamRunning) return;
     if (state.bridgeStatus !== 'online') {
@@ -20828,57 +20784,6 @@ input:focus, select:focus, textarea:focus {
     const box = document.getElementById('sam-console');
     if (box) box.replaceChildren();
     samLog('Đã làm sạch nhật ký.', 'info');
-  };
-
-  window.ttSamSaveResultToTicket = async function() {
-    if (!sam.ticketId) {
-      if (typeof toast === 'function') toast('Hãy chọn 1 phiếu sửa ở góc phải Bước 03 trước.', 'warning');
-      return;
-    }
-    const ticket = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
-      ? DB.tickets.find(t => String(t.id) === String(sam.ticketId))
-      : null;
-    if (!ticket) {
-      if (typeof toast === 'function') toast('Không tìm thấy phiếu đã chọn.', 'error');
-      return;
-    }
-    const d = sam.detected || { modelCode: 'Samsung' };
-    const summaryLine = `[Up ROM ${nowTime()}] ${d.modelCode} · FW ${sam.fw ? sam.fw.build : ''} · ${sam.dataMode === 'wipe' ? 'CSC (Xóa sạch)' : 'HOME_CSC (Giữ data)'} · PASS`;
-    const ok = typeof window.ttConfirm === 'function'
-      ? await window.ttConfirm({
-          title: `Lưu kết quả vào phiếu #${ticket.id}`,
-          message: `Thêm vào Ghi chú phiếu #${ticket.id} (${ticket.customer_name || ''}):\n\n"${summaryLine}"`,
-          confirmText: 'Lưu vào phiếu',
-          cancelText: 'Hủy',
-          variant: 'primary'
-        })
-      : false;
-    if (!ok) return;
-    try {
-      if (typeof ttAssertCompatWritable === 'function') ttAssertCompatWritable('Cập nhật ghi chú Up ROM Samsung');
-      const base = JSON.parse(JSON.stringify(ticket));
-      const edited = JSON.parse(JSON.stringify(ticket));
-      edited.notes = (edited.notes ? edited.notes.trim() + '\n' : '') + summaryLine;
-      const merged = typeof mergeLocalImages === 'function' ? mergeLocalImages(ticket) : ticket;
-      const imgSnap = { before_images: [], after_images: [], condition_images: [], repair_images: [] };
-      ['before_images', 'after_images', 'condition_images', 'repair_images'].forEach(attr => {
-        try { imgSnap[attr] = merged[attr] ? JSON.parse(merged[attr]) : []; } catch (_) { imgSnap[attr] = []; }
-      });
-      await TTCandidateData.commitTicket({
-        id: ticket.id, base, edited, imageStore: imgSnap,
-        imageBase: JSON.parse(JSON.stringify(imgSnap)),
-        actor: (AUTH && AUTH.currentUser && AUTH.currentUser.username) || 'system',
-        operationId: crypto.randomUUID()
-      });
-      if (typeof ttSyncViewFromCanonical === 'function') ttSyncViewFromCanonical();
-      if (typeof renderTable === 'function') renderTable(DB.tickets);
-      if (typeof ttScheduleOutboxSync === 'function') void ttScheduleOutboxSync();
-      samLog(`Đã lưu kết quả vào ghi chú phiếu #${ticket.id}.`, 'ok');
-      if (typeof toast === 'function') toast(`Đã lưu kết quả vào phiếu #${ticket.id}`, 'success');
-    } catch (err) {
-      samLog(`Lỗi lưu phiếu #${ticket.id}: ${err && err.message ? err.message : err}`, 'err');
-      if (typeof toast === 'function') toast('Không lưu được vào phiếu: ' + (err && err.message ? err.message : err), 'error');
-    }
   };
 })();
 </script>
