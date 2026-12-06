@@ -4517,20 +4517,6 @@ input:focus, select:focus, textarea:focus,
               <div class="sam-flash-detail" id="sam-flash-detail"></div>
               <div class="fl-part-list" id="sam-part-list" style="margin-top:10px"></div>
             </div>
-
-            <details class="sam-log-details" id="sam-log-details">
-              <summary class="sam-log-summary">
-                <span>Nhật ký kỹ thuật: <code id="sam-log-last">Sẵn sàng nhận diện máy Samsung.</code></span>
-                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
-              </summary>
-              <div class="sam-log-body">
-                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttSamCopyLog()">Copy Log</button>
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttSamClearLog()">Xóa Log</button>
-                </div>
-                <div class="fl-console" id="sam-console" style="height:150px" aria-live="polite"></div>
-              </div>
-            </details>
           </section>
         </div>
       </div>
@@ -4689,10 +4675,6 @@ input:focus, select:focus, textarea:focus,
               </div>
             </div>
 
-            <div class="sam-fw-empty" id="mi-s3-empty">
-              Chờ xác nhận trạng thái Bootloader ở Bước 01 để mở phương thức nạp phù hợp.
-            </div>
-
             <div id="mi-s3-work" style="display:none">
               <div class="mi-method-picker" id="mi-method-picker">
                 <button type="button" class="mi-method-btn" id="mi-meth-fastboot" onclick="ttMiSelectMethod('fastboot')">
@@ -4748,20 +4730,6 @@ input:focus, select:focus, textarea:focus,
                 <div class="fl-part-list" id="mi-part-list" style="margin-top:10px"></div>
               </div>
             </div>
-
-            <details class="sam-log-details" id="mi-log-details">
-              <summary class="sam-log-summary">
-                <span>Nhật ký kỹ thuật: <code id="mi-log-last">Sẵn sàng nhận diện máy Xiaomi.</code></span>
-                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
-              </summary>
-              <div class="sam-log-body">
-                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttMiCopyLog()">Copy Log</button>
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttMiClearLog()">Xóa Log</button>
-                </div>
-                <div class="fl-console" id="mi-console" style="height:150px" aria-live="polite"></div>
-              </div>
-            </details>
           </section>
         </div>
       </div>
@@ -4919,10 +4887,6 @@ input:focus, select:focus, textarea:focus,
               </div>
             </div>
 
-            <div class="sam-fw-empty" id="oem-s3-empty">
-              Chờ xác nhận trạng thái Bootloader ở Bước 01 để mở phương thức nạp phù hợp.
-            </div>
-
             <div id="oem-s3-work" style="display:none">
               <div class="mi-method-picker" id="oem-method-picker">
                 <button type="button" class="mi-method-btn" id="oem-meth-fastboot" onclick="ttOemSelectMethod('fastboot')">
@@ -4988,20 +4952,6 @@ input:focus, select:focus, textarea:focus,
                 <div class="fl-part-list" id="oem-part-list" style="margin-top:10px"></div>
               </div>
             </div>
-
-            <details class="sam-log-details" id="oem-log-details">
-              <summary class="sam-log-summary">
-                <span>Nhật ký kỹ thuật: <code id="oem-log-last">Sẵn sàng nhận diện thiết bị.</code></span>
-                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
-              </summary>
-              <div class="sam-log-body">
-                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttOemCopyLog()">Copy Log</button>
-                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttOemClearLog()">Xóa Log</button>
-                </div>
-                <div class="fl-console" id="oem-console" style="height:150px" aria-live="polite"></div>
-              </div>
-            </details>
           </section>
         </div>
       </div>
@@ -5754,10 +5704,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2410"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2420"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2410';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2420';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17889,6 +17839,7 @@ if ('serviceWorker' in navigator) {
   font-size: 12.5px;
   font-weight: 700;
 }
+.sam-step-card.is-head-only .sam-step-head { margin-bottom: 0; }
 .sam-choice-btn.is-danger.active {
   border-color: rgba(239,68,68,.75);
   background: rgba(239,68,68,.16);
@@ -20870,20 +20821,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   function samLog(text, lvl) {
-    const last = document.getElementById('sam-log-last');
-    if (last) last.textContent = text;
-    const box = document.getElementById('sam-console');
-    if (!box) return;
-    const row = document.createElement('div');
-    row.className = 'fl-log-line' + (lvl ? ' fl-log-' + lvl : '');
-    const ts = document.createElement('span');
-    ts.className = 'fl-log-ts';
-    ts.textContent = '[' + nowTime() + ']';
-    row.appendChild(ts);
-    row.appendChild(document.createTextNode(text));
-    box.appendChild(row);
-    while (box.children.length > 140) box.firstElementChild.remove();
-    box.scrollTop = box.scrollHeight;
+    if (lvl === 'err' || lvl === 'warn') console.debug('[SAM]', text);
   }
 
   function samNormalizeCode(raw) {
@@ -21166,20 +21104,6 @@ input:focus, select:focus, textarea:focus {
       btnOk.onclick = function() { window.ttSamCloseResultModal(); };
       footEl.appendChild(btnOk);
     } else {
-      const btnLog = document.createElement('button');
-      btnLog.type = 'button';
-      btnLog.className = 'btn btn-ghost';
-      btnLog.textContent = 'Xem nhật ký';
-      btnLog.onclick = function() {
-        window.ttSamCloseResultModal();
-        const logDet = document.getElementById('sam-log-details');
-        if (logDet) {
-          logDet.open = true;
-          logDet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      };
-      footEl.appendChild(btnLog);
-
       const btnClose = document.createElement('button');
       btnClose.type = 'button';
       btnClose.className = 'btn btn-blue';
@@ -22000,8 +21924,6 @@ input:focus, select:focus, textarea:focus {
         });
         samSetBadge('sam-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
         samRenderSteps();
-        const logDet = document.getElementById('sam-log-details');
-        if (logDet) logDet.open = true;
         if (opts.notifyOnDone && typeof toast === 'function') {
           toast(errTxt, isAbort ? 'info' : 'warning');
         }
@@ -22249,20 +22171,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   function miLog(text, lvl) {
-    const last = document.getElementById('mi-log-last');
-    if (last) last.textContent = text;
-    const box = document.getElementById('mi-console');
-    if (!box) return;
-    const row = document.createElement('div');
-    row.className = 'fl-log-line' + (lvl ? ' fl-log-' + lvl : '');
-    const ts = document.createElement('span');
-    ts.className = 'fl-log-ts';
-    ts.textContent = '[' + nowTime() + ']';
-    row.appendChild(ts);
-    row.appendChild(document.createTextNode(text));
-    box.appendChild(row);
-    while (box.children.length > 140) box.firstElementChild.remove();
-    box.scrollTop = box.scrollHeight;
+    if (lvl === 'err' || lvl === 'warn') console.debug('[MI]', text);
   }
 
   function miResetFlashHud(stageText) {
@@ -22625,10 +22534,9 @@ input:focus, select:focus, textarea:focus {
     }
 
     const showS3Work = !!(mi.detected || window.__ttMiRunning || mi.flashDone);
-    const s3Empty = document.getElementById('mi-s3-empty');
     const s3Work = document.getElementById('mi-s3-work');
-    if (s3Empty) s3Empty.style.display = showS3Work ? 'none' : '';
     if (s3Work) s3Work.style.display = showS3Work ? '' : 'none';
+    if (s3) s3.classList.toggle('is-head-only', !showS3Work);
     miRenderMethodPicker(strategy);
 
     const isFastbootStrategy = strategy.mode === 'fastboot';
@@ -22747,19 +22655,6 @@ input:focus, select:focus, textarea:focus {
       btnOk.onclick = function() { window.ttMiCloseResultModal(); };
       footEl.appendChild(btnOk);
     } else {
-      const btnLog = document.createElement('button');
-      btnLog.type = 'button';
-      btnLog.className = 'btn btn-ghost';
-      btnLog.textContent = 'Xem nhật ký';
-      btnLog.onclick = function() {
-        window.ttMiCloseResultModal();
-        const logDet = document.getElementById('mi-log-details');
-        if (logDet) {
-          logDet.open = true;
-          logDet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      };
-      footEl.appendChild(btnLog);
       const btnClose = document.createElement('button');
       btnClose.type = 'button';
       btnClose.className = 'btn btn-blue';
@@ -23370,8 +23265,6 @@ input:focus, select:focus, textarea:focus {
         });
         samSetBadge('mi-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
         miRenderSteps();
-        const logDet = document.getElementById('mi-log-details');
-        if (logDet) logDet.open = true;
       }
     } else {
       miRenderPipeline();
@@ -23616,18 +23509,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   function oemLog(msg, cls) {
-    const box = document.getElementById('oem-console');
-    const ts = new Date().toTimeString().slice(0, 8);
-    if (box) {
-      const el = document.createElement('div');
-      el.className = 'fl-log-line ' + (cls ? ('log-' + cls) : 'log-info');
-      el.textContent = `[${ts}] ${msg}`;
-      box.appendChild(el);
-      while (box.childElementCount > 140) box.removeChild(box.firstElementChild);
-      box.scrollTop = box.scrollHeight;
-    }
-    const last = document.getElementById('oem-log-last');
-    if (last) last.textContent = msg;
+    if (cls === 'err' || cls === 'warn') console.debug('[OEM]', msg);
   }
 
   function oemResetFlashHud(stageMsg) {
@@ -23977,10 +23859,9 @@ input:focus, select:focus, textarea:focus {
     }
 
     const showS3Work = !!(oem.detected || window.__ttOemRunning || oem.flashDone);
-    const s3Empty = document.getElementById('oem-s3-empty');
     const s3Work = document.getElementById('oem-s3-work');
-    if (s3Empty) s3Empty.style.display = showS3Work ? 'none' : '';
     if (s3Work) s3Work.style.display = showS3Work ? '' : 'none';
+    if (s3) s3.classList.toggle('is-head-only', !showS3Work);
     oemRenderMethodPicker(strategy);
 
     const modeGrid = document.getElementById('oem-mode-grid');
@@ -24651,8 +24532,6 @@ input:focus, select:focus, textarea:focus {
         });
         samSetBadge('oem-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
         oemRenderSteps();
-        const logDet = document.getElementById('oem-log-details');
-        if (logDet) logDet.open = true;
       }
     } else {
       oemRenderPipeline();
