@@ -1616,7 +1616,7 @@ namespace TTMobileBridge
         public static string FindExtractedRoot(string dir)
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return "";
-            if (File.Exists(Path.Combine(dir, "flash_all.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_storage.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_data_storage.bat")))
+            if (File.Exists(Path.Combine(dir, "flash_all.bat")) || File.Exists(Path.Combine(dir, "flash_all_lock.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_storage.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_data_storage.bat")))
             {
                 return dir;
             }
@@ -1625,7 +1625,7 @@ namespace TTMobileBridge
                 string[] subs = Directory.GetDirectories(dir);
                 for (int i = 0; i < subs.Length; i++)
                 {
-                    if (File.Exists(Path.Combine(subs[i], "flash_all.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_storage.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_data_storage.bat")))
+                    if (File.Exists(Path.Combine(subs[i], "flash_all.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_lock.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_storage.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_data_storage.bat")))
                     {
                         return subs[i];
                     }
@@ -3426,7 +3426,8 @@ namespace TTMobileBridge
                 string xc; query.TryGetValue("codename", out xc);
                 string xr; query.TryGetValue("region", out xr);
                 string xct; query.TryGetValue("connType", out xct);
-                return CheckXiaomiFw(xc, xr, xct);
+                string xu; query.TryGetValue("unlocked", out xu);
+                return CheckXiaomiFw(xc, xr, xct, xu);
             }
             if (path == "/api/xiaomi/local-fw")
             {
@@ -3629,7 +3630,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.3.0";
+            res["version"] = "2.3.1";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -5687,7 +5688,52 @@ namespace TTMobileBridge
             return res;
         }
 
-        // ==================== XIAOMI ENGINE & ENDPOINTS (v2.3.0) ====================
+        // ==================== XIAOMI ENGINE & ENDPOINTS (v2.3.1) ====================
+
+        public static void ResolveXiaomiStrategy(string connType, bool? blUnlocked, out string flashStrategy, out string recommendedMethod, out string reason)
+        {
+            string ct = (connType ?? "").Trim().ToLowerInvariant();
+            if (ct == "edl9008" || ct == "mtk_brom")
+            {
+                flashStrategy = "edl_blocked";
+                recommendedMethod = "None";
+                reason = "Thiet bi dang o cong 9008/BROM — can Xiaomi Auth Server.";
+                return;
+            }
+            if (ct == "sideload")
+            {
+                flashStrategy = "sideload";
+                recommendedMethod = "Recovery";
+                reason = "Dang o Mi Assistant Recovery — tu chon nap Recovery ROM (.zip) qua miotaV3.";
+                return;
+            }
+            if (blUnlocked.HasValue && !blUnlocked.Value)
+            {
+                flashStrategy = "sideload";
+                recommendedMethod = "Recovery";
+                reason = "Bootloader dang KHOA — tu dong chuyen sang nap Recovery ROM (.zip) qua Mi Assistant.";
+                return;
+            }
+            if (blUnlocked.HasValue && blUnlocked.Value)
+            {
+                flashStrategy = "fastboot";
+                recommendedMethod = "Fastboot";
+                reason = "Bootloader da UNLOCK — tu dong chon nap Fastboot ROM (.tgz).";
+                return;
+            }
+            flashStrategy = "sideload";
+            recommendedMethod = "Recovery";
+            reason = "Chua xac dinh trang thai Unlock BL — mac dinh an toan theo Mi Assistant (.zip).";
+        }
+
+        private void ApplyXiaomiStrategyFields(Dictionary<string, object> res, string connType, bool? blUnlocked)
+        {
+            string fs, rm, rs;
+            ResolveXiaomiStrategy(connType, blUnlocked, out fs, out rm, out rs);
+            res["flashStrategy"] = fs;
+            res["recommendedMethod"] = rm;
+            res["strategyReason"] = rs;
+        }
 
         private string InferXiaomiRegionFromString(string raw)
         {
@@ -5771,6 +5817,7 @@ namespace TTMobileBridge
                     res["regionHint"] = string.IsNullOrEmpty(rgn) ? "MI" : rgn;
                     res["port"] = "Fastboot (" + fbSerial + ")";
                     res["mode"] = "Fastboot USB";
+                    ApplyXiaomiStrategyFields(res, "fastboot", blUnlocked);
                     return res;
                 }
             }
@@ -5828,6 +5875,7 @@ namespace TTMobileBridge
                         res["bootloaderUnlocked"] = null;
                         res["port"] = "Mi Assistant (" + sideloadSerial + ")";
                         res["mode"] = "Recovery Sideload (Ho tro ca khoa BL)";
+                        ApplyXiaomiStrategyFields(res, "sideload", null);
                         return res;
                     }
                 }
@@ -5877,6 +5925,7 @@ namespace TTMobileBridge
                         res["regionHint"] = rgn;
                         res["port"] = "ADB (" + adbSerial + ")";
                         res["mode"] = "Android ADB";
+                        ApplyXiaomiStrategyFields(res, "adb", blUnlocked);
                         return res;
                     }
                 }
@@ -5903,6 +5952,7 @@ namespace TTMobileBridge
                             res["port"] = com + " (QDLoader 9008)";
                             res["mode"] = "Qualcomm EDL 9008";
                             res["edlAuthWarning"] = "Thiet bi dang o Qualcomm EDL 9008 — HyperOS/MIUI doi moi can Xiaomi Auth Server (tai khoan uy quyen hoac box dich vu), khong the nap mien phi qua USB thuong.";
+                            ApplyXiaomiStrategyFields(res, "edl9008", null);
                             return res;
                         }
                         if (devId.Contains("VID_0E8D") && (devId.Contains("PID_0003") || devId.Contains("PID_2000") || name.IndexOf("PreLoader", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("USB Port", StringComparison.OrdinalIgnoreCase) >= 0))
@@ -5914,6 +5964,7 @@ namespace TTMobileBridge
                             res["port"] = com + " (MTK BROM)";
                             res["mode"] = "MediaTek BROM";
                             res["edlAuthWarning"] = "Thiet bi dang o cong MTK BROM/Preloader — neu khong vao duoc Fastboot/Recovery, viec nap sau co the can Auth/MTK bypass chuyen dung.";
+                            ApplyXiaomiStrategyFields(res, "mtk_brom", null);
                             return res;
                         }
                     }
@@ -5924,7 +5975,7 @@ namespace TTMobileBridge
             return res;
         }
 
-        private Dictionary<string, object> CheckXiaomiFw(string codenameRaw, string regionRaw, string connType)
+        private Dictionary<string, object> CheckXiaomiFw(string codenameRaw, string regionRaw, string connType, string unlockedRaw)
         {
             Dictionary<string, object> res = new Dictionary<string, object>();
             string unused;
@@ -5982,17 +6033,16 @@ namespace TTMobileBridge
                 selRegion = keys.Count > 0 ? keys[0] : "MI";
             }
 
+            bool preferRecovery = string.Equals(connType, "sideload", StringComparison.OrdinalIgnoreCase) || string.Equals(unlockedRaw, "false", StringComparison.OrdinalIgnoreCase);
             res["commercialName"] = string.IsNullOrEmpty(commName) ? ("Xiaomi " + baseCode) : commName;
             res["regions"] = regionsOut.ToArray();
             res["selectedRegion"] = selRegion;
-            res["recommendedMethod"] = (string.Equals(connType, "sideload", StringComparison.OrdinalIgnoreCase)) ? "Recovery" : "Fastboot";
+            res["recommendedMethod"] = preferRecovery ? "Recovery" : "Fastboot";
 
             XiaomiFirmwareEntry recCheck = null;
             if (byRegion.ContainsKey(selRegion))
             {
-                recCheck = (Convert.ToString(res["recommendedMethod"]) == "Recovery")
-                    ? (byRegion[selRegion][1] ?? byRegion[selRegion][0])
-                    : (byRegion[selRegion][0] ?? byRegion[selRegion][1]);
+                recCheck = preferRecovery ? byRegion[selRegion][1] : byRegion[selRegion][0];
             }
             if (recCheck != null)
             {
@@ -6518,10 +6568,18 @@ namespace TTMobileBridge
                 err["error"] = "Chua chon file ROM Xiaomi hop le tren PC.";
                 return err;
             }
-            if (string.IsNullOrEmpty(flashKind))
+            if (string.IsNullOrEmpty(flashKind) || string.Equals(flashKind, "auto", StringComparison.OrdinalIgnoreCase))
             {
-                string low = localPath.ToLowerInvariant();
-                flashKind = (low.EndsWith(".zip") && !low.EndsWith(".tgz")) ? "sideload" : "fastboot";
+                Dictionary<string, object> curDev = DetectXiaomi();
+                if (curDev.ContainsKey("flashStrategy") && !string.IsNullOrEmpty(Convert.ToString(curDev["flashStrategy"])))
+                {
+                    flashKind = Convert.ToString(curDev["flashStrategy"]);
+                }
+                else
+                {
+                    string low = localPath.ToLowerInvariant();
+                    flashKind = (low.EndsWith(".zip") && !low.EndsWith(".tgz")) ? "sideload" : "fastboot";
+                }
             }
 
             lock (_miFlashLock)
@@ -6584,8 +6642,40 @@ namespace TTMobileBridge
 
         private void ExecuteXiaomiSideloadPipeline(string codename, string zipPath)
         {
+            if (!zipPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || zipPath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Che do Mi Assistant (khoa Bootloader) chi nap duoc file Recovery ROM (.zip), khong nap duoc goi Fastboot (.tgz/.bat).");
+            }
             SetMiFlashProgress(0, 0, 2, "0 MB/s", "Dang kiem tra thiet bi Mi Assistant...", Path.GetFileName(zipPath), 0, 0);
             Dictionary<string, object> cur = DetectXiaomi();
+            ToolPaths tpSide = LocateTools();
+            if (Convert.ToBoolean(cur["connected"]) && !Convert.ToBoolean(cur["inSideload"]))
+            {
+                string ct = cur.ContainsKey("connType") ? Convert.ToString(cur["connType"]) : "";
+                string rSer = cur.ContainsKey("serial") ? Convert.ToString(cur["serial"]) : "";
+                if (ct == "adb" && !string.IsNullOrEmpty(tpSide.adbPath))
+                {
+                    AddMiFlashLog("May dang o Android ADB — tu dong khoi dong vao Recovery de chay Mi Assistant...");
+                    RunCmd(tpSide.adbPath, (string.IsNullOrEmpty(rSer) ? "" : ("-s " + rSer + " ")) + "reboot recovery", 4000);
+                }
+                else if (ct == "fastboot" && !string.IsNullOrEmpty(tpSide.fastbootPath))
+                {
+                    AddMiFlashLog("May dang o Fastboot (Bootloader khoa) — tu dong khoi dong vao Recovery de chay Mi Assistant...");
+                    RunCmdCombined(tpSide.fastbootPath, (string.IsNullOrEmpty(rSer) ? "" : ("-s " + rSer + " ")) + "reboot recovery", 4000);
+                }
+                else
+                {
+                    throw new InvalidOperationException("Chua thay may Xiaomi o che do Recovery -> Connect with MIAssistant.");
+                }
+                for (int w = 0; w < 75; w++)
+                {
+                    if (IsMiAborted()) throw new OperationCanceledException();
+                    SetMiFlashProgress(0, 0, 3, "0 MB/s", "Da dua may vao Recovery — tren dien thoai chon 'Connect with MIAssistant' de tu dong bat dau nap...", "Dang cho ket noi Mi Assistant (" + (w + 1) + "/75)", 0, 0);
+                    Thread.Sleep(1200);
+                    cur = DetectXiaomi();
+                    if (Convert.ToBoolean(cur["connected"]) && Convert.ToBoolean(cur["inSideload"])) break;
+                }
+            }
             if (!Convert.ToBoolean(cur["connected"]) || !Convert.ToBoolean(cur["inSideload"]))
             {
                 throw new InvalidOperationException("Chua thay may Xiaomi o che do Recovery -> Connect with MIAssistant.");
@@ -6706,6 +6796,28 @@ namespace TTMobileBridge
             }
             SetMiFlashProgress(0, 0, 2, "0 MB/s", "Dang kiem tra Fastboot, Bootloader & Anti-Rollback...", Path.GetFileName(localPath), 0, 0);
             Dictionary<string, object> cur = DetectXiaomi();
+            if (Convert.ToBoolean(cur["connected"]) && !Convert.ToBoolean(cur["inFastboot"]) && cur.ContainsKey("adbReady") && Convert.ToBoolean(cur["adbReady"]))
+            {
+                if (cur["bootloaderUnlocked"] != null && !Convert.ToBoolean(cur["bootloaderUnlocked"]))
+                {
+                    throw new InvalidOperationException("Bootloader dang KHOA! Khong the nap ROM Fastboot (.tgz). Hay dung che do Mi Assistant Recovery (.zip).");
+                }
+                if (string.IsNullOrEmpty(tp.adbPath))
+                {
+                    throw new InvalidOperationException("Chua co adb.exe de tu dua may tu Android ADB sang Fastboot Mode.");
+                }
+                string adbSer = Convert.ToString(cur["serial"]);
+                AddMiFlashLog("May dang o Android ADB (Bootloader da Unlock) — tu dong dua sang Fastboot Mode...");
+                RunCmd(tp.adbPath, (string.IsNullOrEmpty(adbSer) ? "" : ("-s " + adbSer + " ")) + "reboot bootloader", 4000);
+                for (int w = 0; w < 30; w++)
+                {
+                    if (IsMiAborted()) throw new OperationCanceledException();
+                    SetMiFlashProgress(0, 0, 3, "0 MB/s", "Dang tu dong dua may sang Fastboot Mode...", "Cho cong Fastboot USB (" + (w + 1) + "/30s)", 0, 0);
+                    Thread.Sleep(1000);
+                    cur = DetectXiaomi();
+                    if (Convert.ToBoolean(cur["connected"]) && Convert.ToBoolean(cur["inFastboot"])) break;
+                }
+            }
             if (!Convert.ToBoolean(cur["connected"]) || !Convert.ToBoolean(cur["inFastboot"]))
             {
                 throw new InvalidOperationException("Chua thay thiet bi Xiaomi o che do FASTBOOT.");

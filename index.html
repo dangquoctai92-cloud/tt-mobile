@@ -4548,7 +4548,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.3.0 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.3.1 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4620,6 +4620,7 @@ input:focus, select:focus, textarea:focus,
                 </div>
               </div>
             </div>
+            <div class="mi-strategy-bar" id="mi-strategy-bar" style="display:none"></div>
             <div class="mi-edl-card" id="mi-edl-card" style="display:none"></div>
           </section>
 
@@ -5477,10 +5478,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2330"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2340"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2330';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2340';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17468,6 +17469,37 @@ if ('serviceWorker' in navigator) {
   background: rgba(255,105,0,.15);
   color: #fed7aa;
 }
+.mi-region-pill:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+.mi-strategy-bar {
+  margin-top: 10px;
+  padding: 9px 13px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mi-strategy-bar.is-fastboot {
+  color: #a7f3d0;
+  background: rgba(16,185,129,.11);
+  border: 1px solid rgba(16,185,129,.35);
+}
+.mi-strategy-bar.is-sideload {
+  color: #fde68a;
+  background: rgba(245,158,11,.10);
+  border: 1px solid rgba(245,158,11,.35);
+}
+.mi-strategy-bar.is-edl {
+  color: #fecaca;
+  background: rgba(239,68,68,.11);
+  border: 1px solid rgba(239,68,68,.38);
+}
 .mi-mode-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -19332,7 +19364,7 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.3.0)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.3.1)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
@@ -21737,11 +21769,57 @@ input:focus, select:focus, textarea:focus {
     if (fDet) fDet.textContent = '';
   }
 
+  function miResolveStrategy(d) {
+    if (!d) {
+      return { mode: 'fastboot', lockedRegion: false, badge: '', detail: '' };
+    }
+    const ct = String(d.connType || '').toLowerCase();
+    if (ct === 'edl9008' || ct === 'mtk_brom' || d.flashStrategy === 'edl_blocked') {
+      return {
+        mode: 'edl_blocked',
+        lockedRegion: false,
+        badge: 'CẦN AUTH SERVER',
+        detail: d.strategyReason || d.edlAuthWarning || 'Thiết bị ở cổng cứu boot cấp thấp — cần tài khoản Xiaomi Auth.'
+      };
+    }
+    if (ct === 'sideload' || d.flashStrategy === 'sideload' || d.bootloaderUnlocked === false) {
+      const viaHint = ct === 'sideload'
+        ? 'Đã sẵn sàng truyền gói Recovery ROM (.zip) & xác thực miotaV3.'
+        : 'Khi bấm Bắt đầu, hệ thống sẽ tự đưa máy về Recovery — anh chỉ cần chọn "Connect with MIAssistant" trên điện thoại.';
+      return {
+        mode: 'sideload',
+        lockedRegion: true,
+        badge: d.bootloaderUnlocked === false ? 'BL ĐANG KHÓA → MI ASSISTANT (.zip)' : 'MI ASSISTANT SIDELOAD (.zip)',
+        detail: `${d.bootloaderUnlocked === false ? 'Bootloader đang khóa nên chỉ nạp được Recovery ROM chính hãng (.zip) đúng vùng gốc.' : 'Đang ở Mi Assistant Sideload.'} ${viaHint}`
+      };
+    }
+    if (d.flashStrategy === 'fastboot' || d.bootloaderUnlocked === true) {
+      const adbHint = ct === 'adb' ? ' Khi bấm Bắt đầu, hệ thống tự chuyển máy sang Fastboot Mode.' : '';
+      return {
+        mode: 'fastboot',
+        lockedRegion: false,
+        badge: 'BL ĐÃ UNLOCK → FASTBOOT (.tgz)',
+        detail: 'Bootloader đã mở khóa — tự chọn nạp gói Fastboot (.tgz) với 3 tùy chọn giữ dữ liệu / xóa sạch / khóa BL.' + adbHint
+      };
+    }
+    return {
+      mode: 'sideload',
+      lockedRegion: false,
+      badge: 'MẶC ĐỊNH AN TOÀN → MI ASSISTANT (.zip)',
+      detail: 'Chưa xác định được trạng thái khóa Bootloader trên Android ADB — ưu tiên Mi Assistant Recovery (.zip) để đảm bảo an toàn.'
+    };
+  }
+
   function miRenderPipeline() {
+    const strategy = miResolveStrategy(mi.detected);
+    const isSide = strategy.mode === 'sideload';
+    const stages = isSide
+      ? ['Xác thực miotaV3', 'Truyền gói ROM', 'Cài đặt trên máy', 'Hoàn tất (PASS)']
+      : ['Kiểm tra & ARB', 'Giải nén .tgz', 'Nạp Fastboot', 'Hoàn tất (PASS)'];
     const wrap = document.getElementById('mi-pipeline');
     if (wrap) {
       const frag = document.createDocumentFragment();
-      MI_STAGES.forEach((lbl, idx) => {
+      stages.forEach((lbl, idx) => {
         const d = document.createElement('div');
         const st = mi.flashDone || idx < mi.stageIdx ? 'is-done' : (idx === mi.stageIdx ? 'is-active' : '');
         d.className = 'sam-pipe-node' + (st ? ' ' + st : '');
@@ -21752,7 +21830,6 @@ input:focus, select:focus, textarea:focus {
     }
     const pWrap = document.getElementById('mi-part-list');
     if (pWrap) {
-      const isSide = mi.detected && mi.detected.connType === 'sideload';
       const parts = isSide ? ['miotaV3', 'Truyền gói', 'Xác thực', 'Cài đặt', 'Hoàn tất'] : MI_PARTS;
       const frag = document.createDocumentFragment();
       parts.forEach((p, idx) => {
@@ -21770,12 +21847,19 @@ input:focus, select:focus, textarea:focus {
     const bar = document.getElementById('mi-region-pills');
     if (!bar) return;
     bar.replaceChildren();
+    const strategy = miResolveStrategy(mi.detected);
+    const nativeRegion = (mi.detected && mi.detected.regionHint) ? mi.detected.regionHint : mi.selectedRegion;
     const list = (mi.catalog && Array.isArray(mi.catalog.regions)) ? mi.catalog.regions : [];
     list.forEach(r => {
       const b = document.createElement('button');
       b.type = 'button';
+      const isNative = r.code === nativeRegion;
       b.className = 'mi-region-pill' + (r.code === mi.selectedRegion ? ' active' : '');
-      b.textContent = r.label || r.code;
+      b.textContent = (r.label || r.code) + (isNative ? ' (Gốc)' : '');
+      if (strategy.lockedRegion && !isNative) {
+        b.disabled = true;
+        b.title = 'Bootloader đang khóa chỉ nạp được ROM đúng vùng gốc (' + nativeRegion + ')';
+      }
       b.onclick = function() { window.ttMiSelectRegion(r.code); };
       bar.appendChild(b);
     });
@@ -21831,6 +21915,21 @@ input:focus, select:focus, textarea:focus {
       if (bFmt) bFmt.style.display = (d.connType === 'sideload') ? '' : 'none';
       if (bReb) bReb.style.display = (!isEdl) ? '' : 'none';
 
+      const edlCard = document.getElementById('mi-edl-card');
+      const stratBar = document.getElementById('mi-strategy-bar');
+      const strategy = miResolveStrategy(d);
+      if (stratBar) {
+        stratBar.style.display = '';
+        stratBar.className = 'mi-strategy-bar ' + (strategy.mode === 'fastboot' ? 'is-fastboot' : (strategy.mode === 'sideload' ? 'is-sideload' : 'is-edl'));
+        stratBar.replaceChildren();
+        const strongEl = document.createElement('strong');
+        strongEl.textContent = strategy.badge;
+        const txtEl = document.createElement('span');
+        txtEl.textContent = strategy.detail;
+        stratBar.appendChild(strongEl);
+        stratBar.appendChild(txtEl);
+      }
+
       if (edlCard) {
         if (isEdl && d.edlAuthWarning) {
           edlCard.style.display = '';
@@ -21844,12 +21943,15 @@ input:focus, select:focus, textarea:focus {
       if (waitBox) waitBox.style.display = '';
       if (detBox) detBox.style.display = 'none';
       if (edlCard) edlCard.style.display = 'none';
+      const stratBar = document.getElementById('mi-strategy-bar');
+      if (stratBar) stratBar.style.display = 'none';
       samSetBadge('mi-s1-badge', 'Đang chờ cắm cáp', 'is-wait');
     }
 
+    const strategy = miResolveStrategy(mi.detected);
     const fwEmpty = document.getElementById('mi-fw-empty');
     const fwBox = document.getElementById('mi-fw-ready-box');
-    const canFw = !!(mi.detected && mi.detected.codename && mi.fw);
+    const canFw = !!(mi.detected && mi.detected.codename && mi.fw && strategy.mode !== 'edl_blocked');
     if (canFw) {
       if (s2) {
         s2.classList.remove('is-locked');
@@ -21864,11 +21966,15 @@ input:focus, select:focus, textarea:focus {
       const mEl = document.getElementById('mi-fw-meta');
       const lEl = document.getElementById('mi-fw-ext-link');
       if (bEl) bEl.textContent = mi.fw.version || (mi.fw.localPath ? 'Gói ROM trên PC' : 'Chọn file ROM trên PC');
-      if (tEl) tEl.textContent = mi.fw.method === 'Recovery' ? 'Recovery Sideload (.zip)' : 'Fastboot ROM (.tgz)';
+      if (tEl) {
+        tEl.textContent = mi.fw.verifiedMiota
+          ? '✓ Đã duyệt miotaV3 · Recovery (.zip)'
+          : (strategy.mode === 'sideload' ? 'Recovery Sideload (.zip)' : 'Fastboot ROM (.tgz)');
+      }
       if (mEl) {
         mEl.textContent = mi.fw.link
           ? `${mi.detected.codename} · Vùng ${mi.selectedRegion} · Android ${mi.fw.android || '-'} · ${mi.fw.size || '-'}`
-          : `Chưa có bản ${mi.fw.method} chính thức trên catalog cho vùng ${mi.selectedRegion} — bấm "Chọn file..." nếu đã có sẵn trên PC.`;
+          : `Chưa có bản ${mi.fw.method || (strategy.mode === 'sideload' ? 'Recovery' : 'Fastboot')} trên catalog cho vùng ${mi.selectedRegion} — bấm "Chọn file..." nếu đã có sẵn trên PC.`;
       }
       if (lEl) lEl.href = `https://xmfirmwareupdater.com/hyperos/${encodeURIComponent(mi.detected.codename)}/`;
       const btnDl = document.getElementById('mi-btn-download');
@@ -21881,11 +21987,19 @@ input:focus, select:focus, textarea:focus {
       samSetBadge('mi-s2-badge', 'Chờ bước 01', 'is-idle');
     }
 
-    const isSideloadMode = !!(mi.detected && mi.detected.connType === 'sideload');
+    const isSideloadStrategy = strategy.mode === 'sideload';
     const modeGrid = document.getElementById('mi-mode-grid');
     const sideNotice = document.getElementById('mi-sideload-notice');
-    if (modeGrid) modeGrid.style.display = isSideloadMode ? 'none' : '';
-    if (sideNotice) sideNotice.style.display = isSideloadMode ? '' : 'none';
+    if (modeGrid) modeGrid.style.display = isSideloadStrategy ? 'none' : '';
+    if (sideNotice) {
+      sideNotice.style.display = isSideloadStrategy ? '' : 'none';
+      if (isSideloadStrategy) {
+        const atRecovery = mi.detected && mi.detected.connType === 'sideload';
+        sideNotice.textContent = atRecovery
+          ? 'Chế độ Mi Assistant Recovery Sideload: máy đang kết nối sẵn sàng — bấm Bắt đầu để xác thực miotaV3 và nạp Recovery ROM (.zip).'
+          : 'Bootloader đang khóa (hoặc chưa Unlock): hệ thống tự động chọn Mi Assistant Recovery Sideload (.zip). Khi bấm Bắt đầu, app sẽ đưa máy vào Recovery để anh chọn "Connect with MIAssistant" trên màn hình điện thoại.';
+      }
+    }
 
     const btnStart = document.getElementById('mi-btn-start');
     const btnAbort = document.getElementById('mi-btn-abort');
@@ -22010,15 +22124,28 @@ input:focus, select:focus, textarea:focus {
   }
 
   function miApplyLocalDiskFile(lf, prefix) {
-    if (!mi.fw) mi.fw = { method: 'Fastboot' };
     if (!lf || !lf.path) return;
+    const strategy = miResolveStrategy(mi.detected);
+    const low = lf.path.toLowerCase();
+    const isTgzOrBat = low.endsWith('.tgz') || low.endsWith('.tar.gz') || low.endsWith('.bat');
+    const isZip = low.endsWith('.zip') && !low.endsWith('.tgz');
+    if (strategy.mode === 'sideload' && isTgzOrBat) {
+      miLog(`Từ chối ${lf.name || lf.path}: Bootloader đang khóa chỉ nạp được Recovery ROM (.zip) qua Mi Assistant!`, 'warn');
+      if (typeof toast === 'function') toast('Bootloader đang khóa chỉ nạp được Recovery ROM (.zip) qua Mi Assistant — không dùng được gói Fastboot (.tgz/.bat)!', 'warning');
+      return;
+    }
+    if (strategy.mode === 'fastboot' && isZip) {
+      miLog(`Từ chối ${lf.name || lf.path}: Chế độ Fastboot (BL mở) cần gói Fastboot (.tgz hoặc flash_all*.bat), không dùng file Recovery (.zip)!`, 'warn');
+      if (typeof toast === 'function') toast('Chế độ Fastboot (BL mở) cần gói Fastboot (.tgz hoặc flash_all*.bat), không dùng Recovery .zip!', 'warning');
+      return;
+    }
+    if (!mi.fw) mi.fw = { method: strategy.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
     clearInterval(mi.fwWatchTimer); mi.fwWatchTimer = 0;
     mi.fw.localPath = lf.path;
     mi.fw.fileName = lf.name || mi.fw.fileName;
     if (lf.size) mi.fw.size = fmtBytes(lf.size);
     mi.dlDone = true;
-    const low = lf.path.toLowerCase();
-    mi.fw.flashKind = (low.endsWith('.zip') && !low.endsWith('.tgz')) ? 'sideload' : 'fastboot';
+    mi.fw.flashKind = strategy.mode === 'sideload' ? 'sideload' : 'fastboot';
 
     const dlWrap = document.getElementById('mi-dl-progress-wrap');
     const dlFill = document.getElementById('mi-dl-fill');
@@ -22043,8 +22170,9 @@ input:focus, select:focus, textarea:focus {
     const reg = cat.regions.find(r => r.code === regionCode) || cat.regions[0];
     if (!reg) return null;
     mi.selectedRegion = reg.code;
-    const isSide = mi.detected && (mi.detected.connType === 'sideload' || mi.detected.bootloaderUnlocked === false);
-    const chosen = isSide ? (reg.recovery || reg.fastboot) : (reg.fastboot || reg.recovery);
+    const strategy = miResolveStrategy(mi.detected);
+    const isSide = strategy.mode === 'sideload';
+    const chosen = isSide ? reg.recovery : reg.fastboot;
     if (!chosen) return { method: isSide ? 'Recovery' : 'Fastboot', version: '', link: '' };
     return Object.assign({}, chosen);
   }
@@ -22072,17 +22200,34 @@ input:focus, select:focus, textarea:focus {
     }
 
     mi.selectedRegion = d.regionHint || 'MI';
-    miLog(`Nhận diện ${d.commercialName || d.codename} (${d.codename}) · ${d.mode}.`, 'ok');
+    const strat = miResolveStrategy(d);
+    miLog(`Nhận diện ${d.commercialName || d.codename} (${d.codename}) · ${d.mode} → ${strat.badge}.`, 'ok');
 
     if (state.bridgeStatus === 'online') {
-      const q = `codename=${encodeURIComponent(d.codename)}&region=${encodeURIComponent(mi.selectedRegion)}&connType=${encodeURIComponent(d.connType || '')}`;
+      const unlockedParam = d.bootloaderUnlocked === true ? 'true' : (d.bootloaderUnlocked === false ? 'false' : '');
+      const q = `codename=${encodeURIComponent(d.codename)}&region=${encodeURIComponent(mi.selectedRegion)}&connType=${encodeURIComponent(d.connType || '')}&unlocked=${encodeURIComponent(unlockedParam)}`;
       fetch(`${state.bridgeUrl}/api/xiaomi/fw-check?${q}`)
         .then(r => r.ok ? r.json() : null)
         .then(cat => {
           if (!cat || !mi.detected || mi.detected.codename !== d.codename) return;
           mi.catalog = cat;
           if (cat.commercialName) mi.detected.commercialName = cat.commercialName;
-          mi.fw = miPickEntryFromCatalog(cat, cat.selectedRegion || mi.selectedRegion) || { method: cat.recommendedMethod || 'Fastboot' };
+          const sNow = miResolveStrategy(mi.detected);
+          let entry = miPickEntryFromCatalog(cat, cat.selectedRegion || mi.selectedRegion) || { method: sNow.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
+          if (sNow.mode === 'sideload' && Array.isArray(cat.miotaAllowed) && cat.miotaAllowed.length) {
+            const verified = cat.miotaAllowed.find(x => x && x.link && x.version);
+            if (verified) {
+              entry = Object.assign({}, entry, {
+                method: 'Recovery',
+                version: verified.version,
+                fileName: verified.fileName || entry.fileName,
+                md5: verified.md5 || entry.md5,
+                link: verified.link,
+                verifiedMiota: true
+              });
+            }
+          }
+          mi.fw = entry;
           if (cat.localFile && cat.localFile.path) {
             miApplyLocalDiskFile(cat.localFile, 'Đã có sẵn gói ROM khớp máy trên PC');
             if (typeof toast === 'function') toast(`Tìm thấy sẵn ROM ${cat.localFile.name} trên PC!`, 'success');
@@ -22096,8 +22241,14 @@ input:focus, select:focus, textarea:focus {
 
   window.ttMiSelectRegion = async function(code) {
     if (!mi.catalog || window.__ttMiRunning) return;
+    const strategy = miResolveStrategy(mi.detected);
+    const nativeRegion = (mi.detected && mi.detected.regionHint) ? mi.detected.regionHint : mi.selectedRegion;
+    if (strategy.lockedRegion && code !== nativeRegion) {
+      if (typeof toast === 'function') toast(`Bootloader đang khóa chỉ nạp được ROM đúng vùng gốc (${nativeRegion}), không chuyển vùng sang ${code}!`, 'warning');
+      return;
+    }
     mi.selectedRegion = code;
-    mi.fw = miPickEntryFromCatalog(mi.catalog, code) || { method: 'Fastboot' };
+    mi.fw = miPickEntryFromCatalog(mi.catalog, code) || { method: strategy.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
     mi.dlDone = false;
     const dlWrap = document.getElementById('mi-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
@@ -22578,8 +22729,13 @@ input:focus, select:focus, textarea:focus {
       window.ttFlashOpenBridgeModal();
       return;
     }
-    const isSideload = mi.detected && mi.detected.connType === 'sideload';
-    const flashKind = isSideload ? 'sideload' : (mi.fw.flashKind || 'fastboot');
+    const strategy = miResolveStrategy(mi.detected);
+    if (strategy.mode === 'edl_blocked') {
+      if (typeof toast === 'function') toast(strategy.detail, 'warning');
+      return;
+    }
+    const isSideload = strategy.mode === 'sideload';
+    const flashKind = strategy.mode;
     let confirmLock = false;
 
     if (!isSideload && mi.dataMode === 'wipe_lock') {
