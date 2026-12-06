@@ -4684,47 +4684,68 @@ input:focus, select:focus, textarea:focus,
                 </div>
               </div>
               <div class="sam-step3-right">
-                <span class="sam-step-badge is-idle" id="mi-s3-badge">Chờ Firmware</span>
+                <span class="sam-step-badge is-idle" id="mi-s3-badge">Chờ xác nhận BL</span>
               </div>
             </div>
 
-            <div class="sam-pipeline" id="mi-pipeline"></div>
-
-            <div class="sam-data-choice mi-mode-grid" id="mi-mode-grid">
-              <button type="button" class="sam-choice-btn is-keep active" id="mi-mode-keep" onclick="ttMiSetDataMode('keep')">
-                <strong>Giữ dữ liệu</strong>
-              </button>
-              <button type="button" class="sam-choice-btn is-wipe" id="mi-mode-wipe" onclick="ttMiSetDataMode('wipe')">
-                <strong>Xóa sạch (giữ BL mở)</strong>
-              </button>
-              <button type="button" class="sam-choice-btn is-danger" id="mi-mode-lock" onclick="ttMiSetDataMode('wipe_lock')">
-                <strong>Xóa sạch &amp; Khóa BL</strong>
-              </button>
+            <div class="sam-fw-empty" id="mi-s3-empty">
+              Chờ xác nhận trạng thái Bootloader ở Bước 01 để mở phương thức nạp phù hợp.
             </div>
 
-            <div class="mi-sideload-notice" id="mi-sideload-notice" style="display:none">
-              Chế độ Mi Assistant (.zip) — chạy được cả khi khóa Bootloader.
-            </div>
-
-            <div class="sam-run-row">
-              <button type="button" class="btn btn-green sam-btn-go" id="mi-btn-start" onclick="ttMiStartAutoFlash()" disabled>
-                ▶ Bắt đầu
-              </button>
-              <button type="button" class="btn btn-red" id="mi-btn-abort" onclick="ttMiAbort()" style="display:none">
-                Dừng khẩn cấp
-              </button>
-            </div>
-
-            <div class="sam-flash-hud" id="mi-flash-hud">
-              <div class="fl-progress-track" style="margin:0 0 8px">
-                <div class="fl-progress-fill" id="mi-flash-fill"></div>
+            <div id="mi-s3-work" style="display:none">
+              <div class="mi-method-picker" id="mi-method-picker">
+                <button type="button" class="mi-method-btn" id="mi-meth-fastboot" onclick="ttMiSelectMethod('fastboot')">
+                  <strong>Fastboot (.tgz)</strong>
+                  <span class="mi-meth-tag" id="mi-meth-fastboot-tag">Cần Unlock BL</span>
+                </button>
+                <button type="button" class="mi-method-btn" id="mi-meth-sideload" onclick="ttMiSelectMethod('sideload')">
+                  <strong>Mi Assistant (.zip)</strong>
+                  <span class="mi-meth-tag" id="mi-meth-sideload-tag">Hỗ trợ BL khóa</span>
+                </button>
+                <button type="button" class="mi-method-btn" id="mi-meth-edl" disabled>
+                  <strong>EDL 9008 / BROM</strong>
+                  <span class="mi-meth-tag" id="mi-meth-edl-tag">Cần Auth</span>
+                </button>
               </div>
-              <div class="fl-hud-metrics">
-                <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="mi-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span></span>
-                <span><strong id="mi-flash-pct">0%</strong> · <strong id="mi-flash-spd">0 MB/s</strong> · <strong id="mi-flash-time">00:00</strong></span>
+
+              <div class="sam-pipeline" id="mi-pipeline"></div>
+
+              <div class="sam-data-choice mi-mode-grid" id="mi-mode-grid">
+                <button type="button" class="sam-choice-btn is-keep active" id="mi-mode-keep" onclick="ttMiSetDataMode('keep')">
+                  <strong>Giữ dữ liệu</strong>
+                </button>
+                <button type="button" class="sam-choice-btn is-wipe" id="mi-mode-wipe" onclick="ttMiSetDataMode('wipe')">
+                  <strong>Xóa sạch (giữ BL mở)</strong>
+                </button>
+                <button type="button" class="sam-choice-btn is-danger" id="mi-mode-lock" onclick="ttMiSetDataMode('wipe_lock')">
+                  <strong>Xóa sạch &amp; Khóa BL</strong>
+                </button>
               </div>
-              <div class="sam-flash-detail" id="mi-flash-detail"></div>
-              <div class="fl-part-list" id="mi-part-list" style="margin-top:10px"></div>
+
+              <div class="mi-sideload-notice" id="mi-sideload-notice" style="display:none">
+                Chế độ Mi Assistant (.zip) — chạy được cả khi khóa Bootloader.
+              </div>
+
+              <div class="sam-run-row">
+                <button type="button" class="btn btn-green sam-btn-go" id="mi-btn-start" onclick="ttMiStartAutoFlash()" disabled>
+                  ▶ Bắt đầu
+                </button>
+                <button type="button" class="btn btn-red" id="mi-btn-abort" onclick="ttMiAbort()" style="display:none">
+                  Dừng khẩn cấp
+                </button>
+              </div>
+
+              <div class="sam-flash-hud" id="mi-flash-hud">
+                <div class="fl-progress-track" style="margin:0 0 8px">
+                  <div class="fl-progress-fill" id="mi-flash-fill"></div>
+                </div>
+                <div class="fl-hud-metrics">
+                  <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="mi-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span></span>
+                  <span><strong id="mi-flash-pct">0%</strong> · <strong id="mi-flash-spd">0 MB/s</strong> · <strong id="mi-flash-time">00:00</strong></span>
+                </div>
+                <div class="sam-flash-detail" id="mi-flash-detail"></div>
+                <div class="fl-part-list" id="mi-part-list" style="margin-top:10px"></div>
+              </div>
             </div>
 
             <details class="sam-log-details" id="mi-log-details">
@@ -5483,10 +5504,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2350"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2360"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2350';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2360';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17547,6 +17568,53 @@ if ('serviceWorker' in navigator) {
 .mi-mode-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.mi-method-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mi-method-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.03);
+  color: var(--text2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.mi-method-btn strong { font-size: 13px; font-weight: 800; color: var(--text); }
+.mi-method-btn:hover:not(:disabled) { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.20); }
+.mi-method-btn.active {
+  border-color: rgba(16,185,129,.58);
+  background: rgba(16,185,129,.13);
+}
+.mi-method-btn.active strong { color: #a7f3d0; }
+.mi-method-btn:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+.mi-method-btn.is-edl-active:disabled {
+  opacity: 1;
+  border-color: rgba(239,68,68,.55);
+  background: rgba(239,68,68,.12);
+}
+.mi-method-btn.is-edl-active strong { color: #fecaca; }
+.mi-meth-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text2);
+}
+.mi-method-btn.active .mi-meth-tag { color: #6ee7b7; }
+.mi-method-btn.is-edl-active .mi-meth-tag { color: #fca5a5; }
+@media (max-width: 720px) {
+  .mi-method-picker, .mi-mode-grid { grid-template-columns: 1fr; }
+}
 .sam-choice-btn.is-danger.active {
   border-color: rgba(239,68,68,.75);
   background: rgba(239,68,68,.16);
@@ -21767,6 +21835,7 @@ input:focus, select:focus, textarea:focus {
     detected: null,
     catalog: null,
     selectedRegion: 'MI',
+    selectedMethod: '',
     fw: null,
     dataMode: 'keep',
     dlDone: false,
@@ -21869,39 +21938,79 @@ input:focus, select:focus, textarea:focus {
 
   function miResolveStrategy(d) {
     if (!d) {
-      return { mode: 'fastboot', lockedRegion: false, badge: '', detail: '' };
+      return {
+        mode: 'pending',
+        lockedRegion: false,
+        allowedFastboot: false,
+        allowedSideload: false,
+        isEdl: false,
+        badge: 'Chờ xác nhận BL',
+        detail: ''
+      };
     }
     const ct = String(d.connType || '').toLowerCase();
     if (ct === 'edl9008' || ct === 'mtk_brom' || d.flashStrategy === 'edl_blocked') {
       return {
         mode: 'edl_blocked',
         lockedRegion: false,
+        allowedFastboot: false,
+        allowedSideload: false,
+        isEdl: true,
         badge: 'Cổng cứu boot (cần Xiaomi Auth)',
-        detail: ''
+        detail: d.edlAuthWarning || 'Chế độ EDL 9008 / BROM yêu cầu tài khoản Xiaomi Auth.'
       };
     }
-    if (ct === 'sideload' || d.flashStrategy === 'sideload' || d.bootloaderUnlocked === false) {
-      return {
-        mode: 'sideload',
-        lockedRegion: true,
-        badge: d.bootloaderUnlocked === false ? 'Bootloader đang Khóa · Tự chạy Mi Assistant (.zip)' : 'Mi Assistant (.zip)',
-        detail: ''
-      };
+    const isSideloadConn = ct === 'sideload' || d.flashStrategy === 'sideload';
+    const isUnlocked = d.bootloaderUnlocked === true;
+    const isLocked = d.bootloaderUnlocked === false;
+    const allowedFastboot = isUnlocked && !isSideloadConn;
+    const allowedSideload = true;
+    const mode = (allowedFastboot && mi.selectedMethod !== 'sideload') ? 'fastboot' : 'sideload';
+    const lockedRegion = isLocked || isSideloadConn;
+    let badge = 'Chưa xác nhận Unlock BL · Chỉ cho phép Mi Assistant (.zip)';
+    if (allowedFastboot) {
+      badge = mode === 'sideload'
+        ? 'Bootloader đã Unlock · Đang chọn Mi Assistant (.zip)'
+        : 'Bootloader đã Unlock · Cho phép Fastboot (.tgz) & Mi Assistant (.zip)';
+    } else if (isLocked) {
+      badge = 'Bootloader đang Khóa · Chỉ cho phép Mi Assistant (.zip)';
+    } else if (isSideloadConn) {
+      badge = 'Chế độ Mi Assistant (.zip) · Hỗ trợ BL khóa';
     }
-    if (d.flashStrategy === 'fastboot' || d.bootloaderUnlocked === true) {
-      return {
-        mode: 'fastboot',
-        lockedRegion: false,
-        badge: 'Bootloader đã Unlock · Tự chạy Fastboot (.tgz)',
-        detail: ''
-      };
+    return { mode, lockedRegion, allowedFastboot, allowedSideload, isEdl: false, badge, detail: '' };
+  }
+
+  function miRenderMethodPicker(strategy) {
+    const bFb = document.getElementById('mi-meth-fastboot');
+    const bSl = document.getElementById('mi-meth-sideload');
+    const bEdl = document.getElementById('mi-meth-edl');
+    const fbTag = document.getElementById('mi-meth-fastboot-tag');
+    const slTag = document.getElementById('mi-meth-sideload-tag');
+    const edlTag = document.getElementById('mi-meth-edl-tag');
+    const lockedByRun = !!window.__ttMiRunning || !!mi.dlPollTimer;
+    if (bFb) {
+      bFb.disabled = !strategy.allowedFastboot || lockedByRun;
+      bFb.classList.toggle('active', strategy.mode === 'fastboot');
     }
-    return {
-      mode: 'sideload',
-      lockedRegion: false,
-      badge: 'Mặc định an toàn · Mi Assistant (.zip)',
-      detail: ''
-    };
+    if (fbTag) {
+      fbTag.textContent = strategy.allowedFastboot
+        ? (strategy.mode === 'fastboot' ? 'Được phép · Đang chọn' : 'Được phép (BL mở)')
+        : 'Không cho phép (BL khóa/chưa mở)';
+    }
+    if (bSl) {
+      bSl.disabled = !strategy.allowedSideload || lockedByRun;
+      bSl.classList.toggle('active', strategy.mode === 'sideload');
+    }
+    if (slTag) {
+      slTag.textContent = strategy.allowedSideload
+        ? (strategy.mode === 'sideload' ? 'Được phép · Đang chọn' : 'Được phép')
+        : 'Không khả dụng';
+    }
+    if (bEdl) {
+      bEdl.disabled = true;
+      bEdl.classList.toggle('is-edl-active', !!strategy.isEdl);
+    }
+    if (edlTag) edlTag.textContent = strategy.isEdl ? 'Đang ở 9008 · Cần Auth' : 'Cần Auth';
   }
 
   function miRenderPipeline() {
@@ -22081,10 +22190,18 @@ input:focus, select:focus, textarea:focus {
       samSetBadge('mi-s2-badge', 'Chờ bước 01', 'is-idle');
     }
 
+    const showS3Work = !!(mi.detected || window.__ttMiRunning || mi.flashDone);
+    const s3Empty = document.getElementById('mi-s3-empty');
+    const s3Work = document.getElementById('mi-s3-work');
+    if (s3Empty) s3Empty.style.display = showS3Work ? 'none' : '';
+    if (s3Work) s3Work.style.display = showS3Work ? '' : 'none';
+    miRenderMethodPicker(strategy);
+
+    const isFastbootStrategy = strategy.mode === 'fastboot';
     const isSideloadStrategy = strategy.mode === 'sideload';
     const modeGrid = document.getElementById('mi-mode-grid');
     const sideNotice = document.getElementById('mi-sideload-notice');
-    if (modeGrid) modeGrid.style.display = isSideloadStrategy ? 'none' : '';
+    if (modeGrid) modeGrid.style.display = isFastbootStrategy ? '' : 'none';
     if (sideNotice) {
       sideNotice.style.display = isSideloadStrategy ? '' : 'none';
       if (isSideloadStrategy) {
@@ -22095,19 +22212,25 @@ input:focus, select:focus, textarea:focus {
     const btnStart = document.getElementById('mi-btn-start');
     const btnAbort = document.getElementById('mi-btn-abort');
     if (s3) {
-      s3.classList.toggle('is-locked', !(mi.dlDone || window.__ttMiRunning || mi.flashDone));
-      s3.classList.toggle('is-active', mi.dlDone && !mi.flashDone);
+      s3.classList.toggle('is-locked', !(mi.dlDone || window.__ttMiRunning || mi.flashDone) || strategy.mode === 'edl_blocked');
+      s3.classList.toggle('is-active', showS3Work && mi.dlDone && !mi.flashDone && strategy.mode !== 'edl_blocked');
       s3.classList.toggle('is-done', mi.flashDone);
     }
     if (btnStart) {
-      btnStart.disabled = !mi.dlDone || !!window.__ttMiRunning;
+      btnStart.disabled = strategy.mode === 'edl_blocked' || !mi.dlDone || !!window.__ttMiRunning;
       btnStart.textContent = mi.flashDone ? '↻ Nạp lại' : '▶ Bắt đầu';
     }
     if (btnAbort) btnAbort.style.display = window.__ttMiRunning ? '' : 'none';
     if (mi.flashDone) {
       samSetBadge('mi-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
     } else if (!window.__ttMiRunning) {
-      samSetBadge('mi-s3-badge', mi.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', mi.dlDone ? 'is-run' : 'is-idle');
+      if (!showS3Work) {
+        samSetBadge('mi-s3-badge', 'Chờ xác nhận BL', 'is-idle');
+      } else if (strategy.mode === 'edl_blocked') {
+        samSetBadge('mi-s3-badge', 'Cần Xiaomi Auth', 'is-err');
+      } else {
+        samSetBadge('mi-s3-badge', mi.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', mi.dlDone ? 'is-run' : 'is-idle');
+      }
     }
     miRenderPipeline();
   }
@@ -22271,6 +22394,7 @@ input:focus, select:focus, textarea:focus {
   function miApplyDetectedDevice(d) {
     mi.detected = d;
     mi.catalog = null;
+    mi.selectedMethod = '';
     mi.fw = null;
     mi.dlDone = false;
     mi.flashDone = false;
@@ -22330,6 +22454,59 @@ input:focus, select:focus, textarea:focus {
     }
   }
 
+  window.ttMiSelectMethod = async function(method) {
+    if (!mi.detected || window.__ttMiRunning || mi.dlPollTimer) return;
+    const target = method === 'sideload' ? 'sideload' : (method === 'fastboot' ? 'fastboot' : '');
+    if (!target) return;
+    const prev = miResolveStrategy(mi.detected);
+    if (target === 'fastboot' && !prev.allowedFastboot) {
+      if (typeof toast === 'function') toast('Bootloader chưa xác nhận Unlock — chỉ cho phép Mi Assistant (.zip)!', 'warning');
+      return;
+    }
+    if (target === 'sideload' && !prev.allowedSideload) return;
+    if (prev.mode === target) return;
+
+    mi.selectedMethod = target;
+    mi.dlDone = false;
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    const next = miResolveStrategy(mi.detected);
+    if (mi.catalog) {
+      let entry = miPickEntryFromCatalog(mi.catalog, mi.selectedRegion) || { method: next.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
+      if (next.mode === 'sideload' && Array.isArray(mi.catalog.miotaAllowed) && mi.catalog.miotaAllowed.length) {
+        const verified = mi.catalog.miotaAllowed.find(x => x && x.link && x.version);
+        if (verified) {
+          entry = Object.assign({}, entry, {
+            method: 'Recovery',
+            version: verified.version,
+            fileName: verified.fileName || entry.fileName,
+            md5: verified.md5 || entry.md5,
+            link: verified.link,
+            verifiedMiota: true
+          });
+        }
+      }
+      mi.fw = entry;
+    } else if (mi.fw) {
+      mi.fw = { method: next.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
+    }
+    miResetFlashHud('Hoàn tất tải ROM ở Bước 02 để bật nút Bắt đầu');
+    miRenderSteps();
+    miLog(`Đã chuyển phương thức nạp sang ${next.mode === 'sideload' ? 'Mi Assistant (.zip)' : 'Fastboot (.tgz)'}.`, 'info');
+    if (state.bridgeStatus === 'online' && mi.fw && mi.fw.version && mi.detected && mi.detected.codename) {
+      try {
+        const q = `codename=${encodeURIComponent(mi.detected.codename)}&version=${encodeURIComponent(mi.fw.version)}&method=${encodeURIComponent(mi.fw.method || '')}`;
+        const r = await fetch(`${state.bridgeUrl}/api/xiaomi/local-fw?${q}`);
+        if (r.ok) {
+          const lf = await r.json();
+          if (lf && lf.localFile && lf.localFile.path && miResolveStrategy(mi.detected).mode === target) {
+            miApplyLocalDiskFile(lf.localFile, 'Tìm thấy sẵn ROM phù hợp');
+          }
+        }
+      } catch (_) {}
+    }
+  };
+
   window.ttMiSelectRegion = async function(code) {
     if (!mi.catalog || window.__ttMiRunning) return;
     const strategy = miResolveStrategy(mi.detected);
@@ -22377,6 +22554,7 @@ input:focus, select:focus, textarea:focus {
     }
     mi.detected = null;
     mi.catalog = null;
+    mi.selectedMethod = '';
     mi.fw = null;
     mi.dlDone = false;
     mi.flashDone = false;
