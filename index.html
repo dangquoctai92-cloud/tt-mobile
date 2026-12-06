@@ -5259,10 +5259,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2240"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2250"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2240';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2250';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -16342,6 +16342,13 @@ if ('serviceWorker' in navigator) {
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
     }
   });
+  window.addEventListener('focus', () => {
+    const pg = document.getElementById('page-flash');
+    const vs = document.getElementById('fl-view-samsung');
+    if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
+      void samVerifyLocalFwExists();
+    }
+  });
 })();
 </script>
 <style id="tt-flash-css">
@@ -19944,6 +19951,7 @@ input:focus, select:focus, textarea:focus {
     lastRunMeta: null,
     disconnectStreak: 0,
     scanning: false,
+    verifyingFw: false,
     stageIdx: -1,
     partIdx: -1,
     wakeSentinel: null
@@ -20414,6 +20422,57 @@ input:focus, select:focus, textarea:focus {
     }
   }
 
+  function samClearMissingLocalFw(missingPath) {
+    if (!sam.fw || !sam.dlDone || window.__ttSamRunning || sam.dlPollTimer) return;
+    sam.fw.localPath = '';
+    sam.fw.ready = false;
+    sam.dlDone = false;
+    const cancelBtn = document.getElementById('sam-btn-cancel-dl');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const dlWrap = document.getElementById('sam-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    const dlFill = document.getElementById('sam-dl-fill');
+    if (dlFill) dlFill.style.transform = 'scaleX(0)';
+    const dlPct = document.getElementById('sam-dl-pct');
+    if (dlPct) dlPct.textContent = '0%';
+    const dlSpd = document.getElementById('sam-dl-spd');
+    if (dlSpd) dlSpd.textContent = '0 MB/s';
+    const dlFile = document.getElementById('sam-dl-file');
+    if (dlFile) dlFile.textContent = '—';
+    if (!sam.flashDone) {
+      const stg = document.getElementById('sam-flash-stage');
+      if (stg) stg.textContent = 'Hoàn tất tải Firmware ở Bước 02 để bật nút Bắt đầu';
+    }
+    samRenderSteps();
+    samLog(`File Firmware không còn tồn tại trên PC (${missingPath || ''}) — đã đặt lại Bước 02.`, 'warn');
+    if (typeof toast === 'function') toast('File Firmware trên PC đã bị xóa/di chuyển — cần tải hoặc chọn lại!', 'warning');
+  }
+
+  async function samVerifyLocalFwExists() {
+    if (state.bridgeStatus !== 'online' || !sam.fw || !sam.fw.localPath || !sam.dlDone || window.__ttSamRunning || sam.dlPollTimer || sam.verifyingFw) return;
+    const expectedPath = sam.fw.localPath;
+    sam.verifyingFw = true;
+    try {
+      const code = (sam.detected && sam.detected.modelCode) || (sam.lastRunMeta && sam.lastRunMeta.modelCode) || '';
+      const parentDir = expectedPath.replace(/[\\/][^\\/]+$/, '');
+      const q = `model=${encodeURIComponent(code)}&build=${encodeURIComponent(sam.fw.build || '')}&saveDir=${encodeURIComponent(parentDir)}&path=${encodeURIComponent(expectedPath)}`;
+      const res = await fetch(`${state.bridgeUrl}/api/samsung/local-fw?${q}`);
+      if (!res.ok) return;
+      const lf = await res.json();
+      if (!sam.fw || sam.fw.localPath !== expectedPath || !sam.dlDone) return;
+      let exists = false;
+      if (typeof lf.exactExists === 'boolean') {
+        exists = lf.exactExists;
+      } else {
+        exists = !!(lf && lf.localFile && lf.localFile.path && lf.localFile.path.toLowerCase() === expectedPath.toLowerCase());
+      }
+      if (!exists) samClearMissingLocalFw(expectedPath);
+    } catch (_) {
+    } finally {
+      sam.verifyingFw = false;
+    }
+  }
+
   function samStartDeviceWatcher() {
     clearInterval(sam.pollTimer);
     sam.pollTimer = 0;
@@ -20426,8 +20485,9 @@ input:focus, select:focus, textarea:focus {
         sam.pollTimer = 0;
         return;
       }
-      if (window.__ttSamRunning || sam.dlPollTimer || sam.pickingSave || sam.scanning) return;
-      window.ttSamScanDevice(false);
+      if (window.__ttSamRunning || sam.dlPollTimer || sam.pickingSave) return;
+      if (!sam.scanning) window.ttSamScanDevice(false);
+      void samVerifyLocalFwExists();
     }, 2000);
   }
 
@@ -20445,6 +20505,7 @@ input:focus, select:focus, textarea:focus {
     samRenderSteps();
     if (state.bridgeStatus === 'online') {
       samSyncFlashStatusFromBridge();
+      void samVerifyLocalFwExists();
       window.ttSamScanDevice(false);
       samStartDeviceWatcher();
     }
@@ -20482,6 +20543,7 @@ input:focus, select:focus, textarea:focus {
       return;
     }
     if (sam.scanning && !verbose) return;
+    if (verbose) void samVerifyLocalFwExists();
     sam.scanning = true;
     try {
       const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
@@ -21256,6 +21318,13 @@ input:focus, select:focus, textarea:focus {
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
     }
   });
+  window.addEventListener('focus', () => {
+    const pg = document.getElementById('page-flash');
+    const vs = document.getElementById('fl-view-samsung');
+    if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
+      void samVerifyLocalFwExists();
+    }
+  });
 })();
 </script>
 
@@ -21815,6 +21884,13 @@ input:focus, select:focus, textarea:focus {
     if (e.key === 'Escape') {
       const rm = document.getElementById('sam-result-modal');
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
+    }
+  });
+  window.addEventListener('focus', () => {
+    const pg = document.getElementById('page-flash');
+    const vs = document.getElementById('fl-view-samsung');
+    if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
+      void samVerifyLocalFwExists();
     }
   });
 })();

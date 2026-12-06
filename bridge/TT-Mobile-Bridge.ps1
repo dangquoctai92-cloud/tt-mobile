@@ -1798,7 +1798,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.2.1 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.2.2 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc giai nen : " + _workDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
@@ -1860,10 +1860,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.2.1 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.2.2 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.2 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -2248,7 +2248,8 @@ namespace TTMobileBridge
                 string model = query.ContainsKey("model") ? query["model"] : "";
                 string build = query.ContainsKey("build") ? query["build"] : "";
                 string saveDir = query.ContainsKey("saveDir") ? query["saveDir"] : "";
-                return FindLocalFirmware(model, build, saveDir);
+                string exactPath = query.ContainsKey("path") ? query["path"] : "";
+                return FindLocalFirmware(model, build, saveDir, exactPath);
             }
             if (path == "/api/samsung/pick-file" && method == "POST")
             {
@@ -2481,7 +2482,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.2.1";
+            res["version"] = "2.2.2";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3239,10 +3240,15 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> FindLocalFirmware(string modelRaw, string build)
         {
-            return FindLocalFirmware(modelRaw, build, "");
+            return FindLocalFirmware(modelRaw, build, "", "");
         }
 
         private Dictionary<string, object> FindLocalFirmware(string modelRaw, string build, string extraDir)
+        {
+            return FindLocalFirmware(modelRaw, build, extraDir, "");
+        }
+
+        private Dictionary<string, object> FindLocalFirmware(string modelRaw, string build, string extraDir, string exactPath)
         {
             string model = NormalizeModel(modelRaw);
             string shortCode = model.StartsWith("SM-") ? model.Substring(3) : model;
@@ -3250,6 +3256,30 @@ namespace TTMobileBridge
             res["ok"] = true;
             res["model"] = model;
             res["downloading"] = false;
+
+            if (!string.IsNullOrEmpty(exactPath))
+            {
+                bool exactExists = false;
+                try
+                {
+                    if (File.Exists(exactPath))
+                    {
+                        FileInfo efi = new FileInfo(exactPath);
+                        if (efi.Length > 0)
+                        {
+                            exactExists = true;
+                            Dictionary<string, object> elf = new Dictionary<string, object>();
+                            elf["path"] = efi.FullName;
+                            elf["name"] = efi.Name;
+                            elf["size"] = efi.Length;
+                            res["localFile"] = elf;
+                        }
+                    }
+                }
+                catch { }
+                res["exactExists"] = exactExists;
+                return res;
+            }
 
             if (string.IsNullOrEmpty(shortCode)) return res;
 
