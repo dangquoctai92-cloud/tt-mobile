@@ -4737,14 +4737,11 @@ input:focus, select:focus, textarea:focus,
 </div>
 
 <!-- MODAL THÔNG BÁO KẾT QUẢ UP ROM SAMSUNG -->
-<div class="modal-overlay" id="sam-result-modal" role="dialog" aria-modal="true" aria-labelledby="sam-res-modal-title" onclick="if(event.target===this) ttSamCloseResultModal()">
-  <div class="modal sam-res-modal" style="max-width:460px">
-    <div class="modal-header">
-      <h2 id="sam-res-modal-title">Kết quả Up ROM Samsung</h2>
-      <button type="button" class="modal-close" onclick="ttSamCloseResultModal()" aria-label="Đóng">×</button>
-    </div>
-    <div class="modal-body sam-res-body" id="sam-res-modal-body"></div>
-    <div class="modal-footer sam-res-footer" id="sam-res-modal-footer"></div>
+<div class="modal-overlay" id="sam-result-modal" role="dialog" aria-modal="true" aria-labelledby="sam-res-heading" onclick="if(event.target===this) ttSamCloseResultModal()">
+  <div class="modal sam-res-modal" id="sam-res-card">
+    <button type="button" class="sam-res-close" onclick="ttSamCloseResultModal()" aria-label="Đóng">×</button>
+    <div id="sam-res-modal-body"></div>
+    <div class="sam-res-actions" id="sam-res-modal-footer"></div>
   </div>
 </div>
 
@@ -5259,10 +5256,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2250"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2300"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2250';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2300';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17235,80 +17232,139 @@ if ('serviceWorker' in navigator) {
 .sam-flash-hud.is-pass {
   border-color: rgba(16,185,129,.48);
 }
-.sam-res-modal .modal-header {
-  padding: 15px 18px;
+#sam-result-modal {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 18px !important;
 }
-.sam-res-body {
-  padding: 20px 20px 14px;
+.modal.sam-res-modal {
+  position: relative;
+  width: 100%;
+  max-width: 368px;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 26px 22px 20px;
+  background: linear-gradient(180deg, #171d29, #10131c);
+  border: 1px solid rgba(255,255,255,.11);
+  box-shadow: 0 18px 40px rgba(0,0,0,.58);
+  text-align: center;
+}
+.modal.sam-res-modal.is-pass { border-color: rgba(16,185,129,.28); }
+.modal.sam-res-modal.is-err { border-color: rgba(239,68,68,.28); }
+.modal.sam-res-modal.is-warn { border-color: rgba(245,158,11,.28); }
+.modal.sam-res-modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52%;
+  height: 2.5px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(52,211,153,.55), #10b981, rgba(52,211,153,.55), transparent);
+}
+.modal.sam-res-modal.is-err::before {
+  background: linear-gradient(90deg, transparent, rgba(248,113,113,.55), #ef4444, rgba(248,113,113,.55), transparent);
+}
+.modal.sam-res-modal.is-warn::before {
+  background: linear-gradient(90deg, transparent, rgba(251,191,36,.55), #f59e0b, rgba(251,191,36,.55), transparent);
+}
+.sam-res-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(255,255,255,.04);
+  color: var(--text2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color .16s ease, color .16s ease, transform .12s ease;
+}
+.sam-res-close:hover {
+  background: rgba(255,255,255,.10);
+  color: #f8fafc;
 }
 .sam-res-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 8px;
 }
 .sam-res-badge-ico {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  margin-bottom: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 900;
 }
 .sam-res-hero.is-pass .sam-res-badge-ico {
-  background: rgba(16,185,129,.18);
-  border: 1px solid rgba(16,185,129,.45);
-  color: #6ee7b7;
+  background: rgba(16,185,129,.16);
+  border: 1px solid rgba(16,185,129,.38);
+  color: #34d399;
+  box-shadow: 0 0 22px rgba(16,185,129,.20);
 }
 .sam-res-hero.is-err .sam-res-badge-ico {
-  background: rgba(239,68,68,.18);
-  border: 1px solid rgba(239,68,68,.45);
-  color: #fca5a5;
+  background: rgba(239,68,68,.16);
+  border: 1px solid rgba(239,68,68,.38);
+  color: #f87171;
+  box-shadow: 0 0 22px rgba(239,68,68,.20);
 }
 .sam-res-hero.is-warn .sam-res-badge-ico {
-  background: rgba(245,158,11,.18);
-  border: 1px solid rgba(245,158,11,.45);
-  color: #fcd34d;
+  background: rgba(245,158,11,.16);
+  border: 1px solid rgba(245,158,11,.38);
+  color: #fbbf24;
+  box-shadow: 0 0 20px rgba(245,158,11,.18);
 }
 .sam-res-heading {
-  font-size: 18px;
+  font-size: 17.5px;
   font-weight: 800;
-  color: var(--text);
+  letter-spacing: -.2px;
+  color: #f8fafc;
 }
-.sam-res-hero.is-pass .sam-res-heading { color: #a7f3d0; }
-.sam-res-hero.is-err .sam-res-heading { color: #fecaca; }
-.sam-res-hero.is-warn .sam-res-heading { color: #fde68a; }
-.sam-res-meta-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-.sam-res-pill {
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 11.5px;
-  font-family: var(--mono);
-  color: var(--text);
-  background: rgba(255,255,255,.05);
-  border: 1px solid rgba(255,255,255,.10);
+.sam-res-hero.is-pass .sam-res-heading { color: #ecfdf5; }
+.sam-res-hero.is-err .sam-res-heading { color: #fef2f2; }
+.sam-res-hero.is-warn .sam-res-heading { color: #fffbeb; }
+.sam-res-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: .1px;
 }
 .sam-res-note {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text2);
-  margin-top: 4px;
-  max-width: 390px;
+  margin-top: 2px;
+  max-width: 310px;
 }
-.sam-res-footer {
+.sam-res-actions {
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
-  padding: 13px 18px;
+  margin-top: 18px;
+}
+.sam-res-actions > button {
+  flex: 1;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 11px;
+  font-weight: 700;
 }
 .sam-log-details {
   border: 1px solid rgba(255,255,255,.07);
@@ -20171,7 +20227,7 @@ input:focus, select:focus, textarea:focus {
 
   function samShowResultModal(kind, info) {
     const modal = document.getElementById('sam-result-modal');
-    const titleHeader = document.getElementById('sam-res-modal-title');
+    const card = document.getElementById('sam-res-card');
     const bodyEl = document.getElementById('sam-res-modal-body');
     const footEl = document.getElementById('sam-res-modal-footer');
     if (!modal || !bodyEl || !footEl) return;
@@ -20179,15 +20235,15 @@ input:focus, select:focus, textarea:focus {
     const meta = info || {};
     const isPass = kind === 'pass';
     const isWarn = kind === 'warn';
-    if (titleHeader) {
-      titleHeader.textContent = isPass
-        ? 'Hoàn tất Up ROM Samsung'
-        : (isWarn ? 'Tiến trình Up ROM đã dừng' : 'Up ROM chưa hoàn tất');
+    const toneClass = isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err');
+    if (card) {
+      card.classList.remove('is-pass', 'is-err', 'is-warn');
+      card.classList.add(toneClass);
     }
 
     bodyEl.replaceChildren();
     const hero = document.createElement('div');
-    hero.className = 'sam-res-hero ' + (isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err'));
+    hero.className = 'sam-res-hero ' + toneClass;
 
     const icon = document.createElement('div');
     icon.className = 'sam-res-badge-ico';
@@ -20196,24 +20252,19 @@ input:focus, select:focus, textarea:focus {
 
     const heading = document.createElement('div');
     heading.className = 'sam-res-heading';
+    heading.id = 'sam-res-heading';
     heading.textContent = isPass
-      ? 'UP ROM THÀNH CÔNG (PASS!)'
-      : (isWarn ? 'TIẾN TRÌNH ĐÃ DỪNG' : 'UP ROM LỖI — CẦN KIỂM TRA');
+      ? 'Up ROM thành công'
+      : (isWarn ? 'Đã dừng Up ROM' : 'Up ROM chưa hoàn tất');
 
     hero.appendChild(icon);
     hero.appendChild(heading);
 
-    if (Array.isArray(meta.pills) && meta.pills.length) {
-      const list = document.createElement('div');
-      list.className = 'sam-res-meta-list';
-      meta.pills.forEach(txt => {
-        if (!txt) return;
-        const p = document.createElement('span');
-        p.className = 'sam-res-pill';
-        p.textContent = txt;
-        list.appendChild(p);
-      });
-      if (list.children.length) hero.appendChild(list);
+    if (meta.subText) {
+      const sub = document.createElement('div');
+      sub.className = 'sam-res-sub';
+      sub.textContent = meta.subText;
+      hero.appendChild(sub);
     }
 
     if (meta.noteText) {
@@ -20226,16 +20277,6 @@ input:focus, select:focus, textarea:focus {
 
     footEl.replaceChildren();
     if (isPass) {
-      const btnNext = document.createElement('button');
-      btnNext.type = 'button';
-      btnNext.className = 'btn btn-ghost';
-      btnNext.textContent = 'Nạp máy khác';
-      btnNext.onclick = function() {
-        window.ttSamCloseResultModal();
-        window.ttSamResetDevice();
-      };
-      footEl.appendChild(btnNext);
-
       const btnOk = document.createElement('button');
       btnOk.type = 'button';
       btnOk.className = 'btn btn-green';
@@ -21080,9 +21121,6 @@ input:focus, select:focus, textarea:focus {
       if (fTime && durText !== '—') fTime.textContent = durText;
 
       const mdl = st.model || (sam.detected && sam.detected.modelCode) || opts.modelCode || (sam.lastRunMeta && sam.lastRunMeta.modelCode) || 'Samsung';
-      const bld = st.build || (sam.fw && sam.fw.build) || (sam.lastRunMeta && sam.lastRunMeta.build) || '';
-      const modeVal = st.dataMode || sam.dataMode || (sam.lastRunMeta && sam.lastRunMeta.dataMode) || 'keep';
-      const modeLabel = modeVal === 'wipe' ? 'CSC (Xóa sạch máy)' : 'HOME_CSC (Giữ dữ liệu)';
 
       if (st.pass) {
         sam.flashDone = true;
@@ -21094,17 +21132,11 @@ input:focus, select:focus, textarea:focus {
         if (fSpd) fSpd.textContent = '0 MB/s';
         if (fStg) fStg.textContent = st.stageMsg || 'Hoàn tất nạp Firmware Samsung (PASS!)';
         if (fDet) fDet.textContent = st.detail || 'Đã nạp xong 100% — thiết bị đang tự khởi động lại';
-        const doneAt = st.finishedAtMs
-          ? new Date(st.finishedAtMs).toLocaleTimeString('vi-VN', { hour12: false })
-          : nowTime();
-        const pills = [mdl];
-        if (bld) pills.push('FW ' + bld);
-        pills.push(modeLabel);
-        if (durText !== '—') pills.push('Thời gian ' + durText);
-        pills.push('Hoàn tất lúc ' + doneAt);
+        const subParts = [mdl];
+        if (durText !== '—') subParts.push(durText);
         samShowResultModal('pass', {
-          pills,
-          noteText: 'Thiết bị đang tự khởi động lại — đợi máy vào màn hình chính (2–5 phút) rồi có thể rút cáp USB.'
+          subText: subParts.join(' · '),
+          noteText: 'Máy đang tự khởi động lại — có thể rút cáp USB.'
         });
         samSetBadge('sam-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
         samRenderSteps();
@@ -21114,12 +21146,11 @@ input:focus, select:focus, textarea:focus {
       } else {
         const errTxt = String(st.error || 'Tiến trình Up ROM chưa hoàn tất.');
         const isAbort = /dung theo yeu cau/i.test(errTxt) || /Đã dừng/i.test(String(st.stageMsg || ''));
-        const pills = [mdl];
-        if (bld) pills.push('FW ' + bld);
-        if (durText !== '—') pills.push('Thời gian ' + durText);
+        const subParts = [mdl];
+        if (durText !== '—') subParts.push(durText);
         samShowResultModal(isAbort ? 'warn' : 'err', {
-          pills,
-          noteText: errTxt
+          subText: subParts.join(' · '),
+          noteText: isAbort ? 'Đã dừng theo yêu cầu.' : errTxt
         });
         samSetBadge('sam-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
         samRenderSteps();
@@ -21266,7 +21297,7 @@ input:focus, select:focus, textarea:focus {
         if (fHud) fHud.classList.remove('is-running');
         if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
         const errMsg = String(err && err.message ? err.message : err);
-        samShowResultModal('err', { pills: [d.modelCode], noteText: errMsg });
+        samShowResultModal('err', { subText: d.modelCode, noteText: errMsg });
         samSetBadge('sam-s3-badge', 'LỖI', 'is-err');
         samRenderSteps();
         samLog('Lỗi Bridge PC: ' + errMsg, 'err');
@@ -21292,7 +21323,7 @@ input:focus, select:focus, textarea:focus {
     if (fStg) fStg.textContent = 'Đã dừng theo yêu cầu người dùng';
     const fDet = document.getElementById('sam-flash-detail');
     if (fDet) fDet.textContent = '';
-    samShowResultModal('warn', { pills: (sam.lastRunMeta && sam.lastRunMeta.modelCode) ? [sam.lastRunMeta.modelCode] : [], noteText: 'Người dùng đã bấm Dừng khẩn cấp.' });
+    samShowResultModal('warn', { subText: (sam.lastRunMeta && sam.lastRunMeta.modelCode) ? sam.lastRunMeta.modelCode : '', noteText: 'Đã dừng theo yêu cầu.' });
     samRenderSteps();
     samLog('ĐÃ DỪNG! Người dùng hủy tiến trình tự động.', 'warn');
   };
