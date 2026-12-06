@@ -566,6 +566,11 @@ namespace TTMobileBridge
 
         public static long GetUncompressedLength(Stream rawStream)
         {
+            return GetUncompressedLength(rawStream, null, null);
+        }
+
+        public static long GetUncompressedLength(Stream rawStream, Func<bool> isAborted, Action<long> onRawProgress)
+        {
             if (rawStream == null) throw new ArgumentNullException("rawStream");
             long origPos = rawStream.CanSeek ? rawStream.Position : 0;
             try
@@ -581,6 +586,7 @@ namespace TTMobileBridge
 
                     while (TryReadExact(rawStream, b4, 4))
                     {
+                        if (isAborted != null && isAborted()) throw new OperationCanceledException("Da huy kiem tra LZ4.");
                         uint magic = ReadUInt32LE(b4, 0);
                         if (magic >= 0x184D2A50U && magic <= 0x184D2A5FU)
                         {
@@ -625,12 +631,23 @@ namespace TTMobileBridge
 
                 long counted = 0;
                 byte[] scratch = new byte[65536];
+                DateTime lastProg = DateTime.MinValue;
                 using (Lz4FrameStream dec = new Lz4FrameStream(rawStream))
                 {
                     int n;
                     while ((n = dec.Read(scratch, 0, scratch.Length)) > 0)
                     {
+                        if (isAborted != null && isAborted()) throw new OperationCanceledException("Da huy kiem tra LZ4.");
                         counted += n;
+                        if (onRawProgress != null)
+                        {
+                            DateTime now = DateTime.UtcNow;
+                            if ((now - lastProg).TotalMilliseconds >= 150)
+                            {
+                                lastProg = now;
+                                try { onRawProgress(rawStream.CanSeek ? (rawStream.Position - origPos) : counted); } catch { }
+                            }
+                        }
                     }
                 }
                 return counted;
@@ -1060,8 +1077,14 @@ namespace TTMobileBridge
         public int stageIdx = -1;
         public int partIdx = -1;
         public int pct = 0;
+        public double pctExact = 0;
         public string speed = "0 MB/s";
         public string stageMsg = "San sang";
+        public string detail = "";
+        public long bytesDone = 0;
+        public long bytesTotal = 0;
+        public double subPct = 0;
+        public long updatedAtMs = 0;
         public List<string> logs = new List<string>();
         public Process activeProc = null;
         public string workSubDir = "";
@@ -1076,12 +1099,14 @@ namespace TTMobileBridge
         public string error = "";
         public string stage = "San sang";
         public int pct = 0;
+        public double pctExact = 0;
         public long downloadedBytes = 0;
         public long totalBytes = 0;
         public string speed = "0 MB/s";
         public string fileName = "";
         public string targetPath = "";
         public string fallbackUrl = "";
+        public long updatedAtMs = 0;
         public HttpWebRequest activeReq = null;
     }
 
@@ -1268,6 +1293,233 @@ namespace TTMobileBridge
         }
     }
 
+    public static class FirmwareZipExtractor
+    {
+        public static string FormatSize(long bytes)
+        {
+            if (bytes < 0) bytes = 0;
+            if (bytes >= 1073741824L) return string.Format(CultureInfo.InvariantCulture, "{0:0.##} GB", (double)bytes / 1073741824.0);
+            if (bytes >= 1048576L) return string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB", (double)bytes / 1048576.0);
+            if (bytes >= 1024L) return string.Format(CultureInfo.InvariantCulture, "{0:0.#} KB", (double)bytes / 1024.0);
+            return bytes + " B";
+        }
+
+        private static string FindPrefix(string dir, string prefix)
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(dir, "*.tar*");
+                for (int i = 0; i < files.Length; i++)
+                {
+                    if (Path.GetFileName(files[i]).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        return files[i];
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        public static bool ExtractWithProgress(
+            string zipPath,
+            string targetDir,
+            string dataMode,
+            Func<bool> isAborted,
+            Action<double, string, string, string, long, long, double> onProgress,
+            Action<string> log)
+        {
+            if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath)) throw new FileNotFoundException("Khong tim thay file ZIP.", zipPath);
+            Directory.CreateDirectory(targetDir);
+
+            FileInfo zfi = new FileInfo(zipPath);
+            string normMode = (dataMode == "wipe") ? "wipe" : "keep";
+            string stamp = zfi.Length.ToString(CultureInfo.InvariantCulture) + "|" + zfi.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture) + "|" + normMode;
+            string okMarker = Path.Combine(targetDir, ".extract_ok");
+
+            if (File.Exists(okMarker))
+            {
+                try
+                {
+                    string prevStamp = File.ReadAllText(okMarker, Encoding.UTF8).Trim();
+                    bool hasAp = FindPrefix(targetDir, "AP_") != null;
+                    bool hasChosenCsc = normMode == "wipe"
+                        ? (FindPrefix(targetDir, "CSC_") != null || FindPrefix(targetDir, "HOME_CSC_") != null)
+                        : (FindPrefix(targetDir, "HOME_CSC_") != null || FindPrefix(targetDir, "CSC_") != null);
+                    if (prevStamp == stamp && hasAp && hasChosenCsc)
+                    {
+                        if (log != null) log("\u0110\u00e3 c\u00f3 s\u1eb5n c\u00e1c file gi\u1ea3i n\u00e9n h\u1ee3p l\u1ec7 trong " + targetDir);
+                        if (onProgress != null) onProgress(32.0, "0 MB/s", "\u0110\u00e3 c\u00f3 s\u1eb5n c\u00e1c file gi\u1ea3i n\u00e9n \u2014 s\u1eb5n s\u00e0ng ki\u1ec3m tra...", "T\u00e1i s\u1eed d\u1ee5ng b\u1ed9 nh\u1edb \u0111\u1ec7m gi\u1ea3i n\u00e9n tr\u01b0\u1edbc \u0111\u00f3", zfi.Length, zfi.Length, 100.0);
+                        return true;
+                    }
+                }
+                catch { }
+            }
+
+            try { if (File.Exists(okMarker)) File.Delete(okMarker); } catch { }
+            try
+            {
+                string[] staleParts = Directory.GetFiles(targetDir, "*.part");
+                for (int i = 0; i < staleParts.Length; i++)
+                {
+                    try { File.Delete(staleParts[i]); } catch { }
+                }
+            }
+            catch { }
+
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                List<ZipArchiveEntry> allFiles = new List<ZipArchiveEntry>();
+                bool hasHomeCsc = false;
+                bool hasNormalCsc = false;
+                for (int i = 0; i < archive.Entries.Count; i++)
+                {
+                    ZipArchiveEntry e = archive.Entries[i];
+                    if (string.IsNullOrEmpty(e.Name)) continue;
+                    allFiles.Add(e);
+                    if (e.Name.StartsWith("HOME_CSC_", StringComparison.OrdinalIgnoreCase)) hasHomeCsc = true;
+                    else if (e.Name.StartsWith("CSC_", StringComparison.OrdinalIgnoreCase)) hasNormalCsc = true;
+                }
+
+                List<ZipArchiveEntry> selected = new List<ZipArchiveEntry>();
+                for (int i = 0; i < allFiles.Count; i++)
+                {
+                    ZipArchiveEntry e = allFiles[i];
+                    if (normMode != "wipe" && hasHomeCsc && e.Name.StartsWith("CSC_", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (log != null) log("B\u1ecf qua " + e.Name + " (\u0111ang ch\u1ecdn gi\u1eef d\u1eef li\u1ec7u HOME_CSC) \u0111\u1ec3 gi\u1ea3i n\u00e9n nhanh h\u01a1n.");
+                        continue;
+                    }
+                    if (normMode == "wipe" && hasNormalCsc && e.Name.StartsWith("HOME_CSC_", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (log != null) log("B\u1ecf qua " + e.Name + " (\u0111ang ch\u1ecdn x\u00f3a s\u1ea1ch CSC) \u0111\u1ec3 gi\u1ea3i n\u00e9n nhanh h\u01a1n.");
+                        continue;
+                    }
+                    selected.Add(e);
+                }
+                if (selected.Count == 0) selected = allFiles;
+
+                long totalBytes = 0;
+                for (int i = 0; i < selected.Count; i++) totalBytes += Math.Max(0L, selected[i].Length);
+                if (totalBytes <= 0) totalBytes = 1;
+
+                long doneBytes = 0;
+                byte[] buf = new byte[1048576];
+                Stopwatch totalSw = Stopwatch.StartNew();
+                DateTime winStart = DateTime.UtcNow;
+                long winBytes = 0;
+                double lastMbps = 0;
+                DateTime lastEmit = DateTime.MinValue;
+
+                for (int ei = 0; ei < selected.Count; ei++)
+                {
+                    if (isAborted != null && isAborted()) return false;
+                    ZipArchiveEntry ent = selected[ei];
+                    string fileName = Path.GetFileName(ent.Name);
+                    string destPath = Path.Combine(targetDir, fileName);
+                    string partPath = destPath + ".part";
+                    long entryDone = 0;
+                    long entryLen = Math.Max(1L, ent.Length);
+
+                    if (log != null)
+                    {
+                        log(string.Format("[Gi\u1ea3i n\u00e9n {0}/{1}] \u0110ang m\u1edf {2} ({3})...", ei + 1, selected.Count, fileName, FormatSize(ent.Length)));
+                    }
+
+                    if (onProgress != null)
+                    {
+                        double frac0 = Math.Min(1.0, (double)doneBytes / (double)totalBytes);
+                        double pct0 = 5.0 + frac0 * 27.0;
+                        double sub0 = frac0 * 100.0;
+                        string spd0 = lastMbps > 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB/s", lastMbps) : "\u0110ang \u0111\u1ecdc...";
+                        onProgress(
+                            pct0,
+                            spd0,
+                            string.Format("\u0110ang gi\u1ea3i n\u00e9n ({0}/{1}): {2}", ei + 1, selected.Count, fileName),
+                            string.Format("{0} / {1} ({2:0.#}% gi\u1ea3i n\u00e9n)", FormatSize(doneBytes), FormatSize(totalBytes), sub0),
+                            doneBytes,
+                            totalBytes,
+                            sub0
+                        );
+                        lastEmit = DateTime.UtcNow;
+                    }
+
+                    bool completedEntry = false;
+                    try
+                    {
+                        using (Stream zin = ent.Open())
+                        using (FileStream zout = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 1048576))
+                        {
+                            int n;
+                            while ((n = zin.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                if (isAborted != null && isAborted())
+                                {
+                                    break;
+                                }
+                                zout.Write(buf, 0, n);
+                                entryDone += n;
+                                doneBytes += n;
+                                winBytes += n;
+
+                                DateTime now = DateTime.UtcNow;
+                                double winSec = (now - winStart).TotalSeconds;
+                                if (winSec >= 1.0)
+                                {
+                                    lastMbps = ((double)winBytes / 1048576.0) / winSec;
+                                    winStart = now;
+                                    winBytes = 0;
+                                }
+
+                                if (onProgress != null && ((now - lastEmit).TotalMilliseconds >= 150 || entryDone >= entryLen))
+                                {
+                                    lastEmit = now;
+                                    double instMbps = lastMbps > 0 ? lastMbps : (((double)doneBytes / 1048576.0) / Math.Max(0.15, totalSw.Elapsed.TotalSeconds));
+                                    double frac = Math.Min(1.0, (double)doneBytes / (double)totalBytes);
+                                    double pctExact = 5.0 + frac * 27.0;
+                                    if (pctExact > 32.0) pctExact = 32.0;
+                                    double subPct = frac * 100.0;
+                                    onProgress(
+                                        pctExact,
+                                        string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB/s", instMbps),
+                                        string.Format("\u0110ang gi\u1ea3i n\u00e9n ({0}/{1}): {2}", ei + 1, selected.Count, fileName),
+                                        string.Format("{0} / {1} ({2:0.#}% gi\u1ea3i n\u00e9n)", FormatSize(doneBytes), FormatSize(totalBytes), subPct),
+                                        doneBytes,
+                                        totalBytes,
+                                        subPct
+                                    );
+                                }
+                            }
+                            zout.Flush();
+                            completedEntry = !(isAborted != null && isAborted());
+                        }
+                    }
+                    finally
+                    {
+                        if (!completedEntry)
+                        {
+                            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                        }
+                    }
+
+                    if (!completedEntry || (isAborted != null && isAborted()))
+                    {
+                        try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                        return false;
+                    }
+
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    File.Move(partPath, destPath);
+                    if (log != null)
+                    {
+                        log(string.Format("[Gi\u1ea3i n\u00e9n {0}/{1}] Xong {2} ({3}).", ei + 1, selected.Count, fileName, FormatSize(entryDone)));
+                    }
+                }
+            }
+
+            try { File.WriteAllText(okMarker, stamp, Encoding.UTF8); } catch { }
+            return true;
+        }
+    }
+
     public class BridgeServer
     {
         private readonly int _port;
@@ -1304,7 +1556,8 @@ namespace TTMobileBridge
             _sharedToolsDir = string.IsNullOrEmpty(localApp) ? _toolsDir : Path.Combine(localApp, @"TT-Mobile-Bridge\tools");
             try { if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir); } catch { }
             _fwDir = Path.Combine(baseDir, "Firmware");
-            _workDir = Path.Combine(baseDir, "work");
+            _workDir = string.IsNullOrEmpty(localApp) ? Path.Combine(baseDir, "work") : Path.Combine(localApp, @"TT-Mobile-Bridge\work");
+            try { if (!Directory.Exists(_workDir)) Directory.CreateDirectory(_workDir); } catch { }
             _logPath = Path.Combine(baseDir, "bridge.log");
             string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             _downloadsDir = string.IsNullOrEmpty(prof) ? _fwDir : Path.Combine(prof, "Downloads");
@@ -1531,8 +1784,9 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.1.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.2.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
+            LogLine("     Thu muc giai nen : " + _workDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
             LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
@@ -1592,10 +1846,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.1.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.2.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.1.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -2209,7 +2463,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.1.0";
+            res["version"] = "2.2.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3287,53 +3541,35 @@ namespace TTMobileBridge
 
                 if (_flash.aborted) { MarkAborted(); return; }
 
-                // Stage 2: Extract ZIP -> BL / AP / CP / CSC
-                SetFlashProgress(2, 0, 26, "140 MB/s", "Dang giai nen goi Firmware (.zip)...");
+                // Stage 2: Streaming ZIP extraction with live per-byte progress (5% -> 32%, partIdx = -1)
                 string folderName = Regex.Replace((model + "_" + (string.IsNullOrEmpty(build) ? "STOCK" : build)), @"[^A-Za-z0-9_\-\.]", "_");
                 string targetWork = Path.Combine(_workDir, folderName);
                 Directory.CreateDirectory(targetWork);
 
                 if (localPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
-                    string[] existingTar = Directory.GetFiles(targetWork, "*.tar*");
-                    if (existingTar.Length == 0)
-                    {
-                        AddFlashLog("Giai nen " + Path.GetFileName(localPath) + " -> " + targetWork);
-                        string tarExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
-                        if (File.Exists(tarExe))
+                    AddFlashLog("Gi\u1ea3i n\u00e9n " + Path.GetFileName(localPath) + " -> " + targetWork);
+                    bool extractedOk = FirmwareZipExtractor.ExtractWithProgress(
+                        localPath,
+                        targetWork,
+                        dataMode,
+                        delegate { return _flash.aborted; },
+                        delegate(double pctExact, string spd, string msg, string detail, long doneB, long totalB, double subPct)
                         {
-                            ProcessStartInfo psi = new ProcessStartInfo();
-                            psi.FileName = tarExe;
-                            psi.Arguments = string.Format("-xf \"{0}\" -C \"{1}\"", localPath, targetWork);
-                            psi.UseShellExecute = false;
-                            psi.RedirectStandardError = true;
-                            psi.CreateNoWindow = true;
-                            using (Process p = Process.Start(psi))
-                            {
-                                lock (_flashLock) { _flash.activeProc = p; }
-                                p.WaitForExit();
-                                lock (_flashLock) { _flash.activeProc = null; }
-                                if (_flash.aborted) { MarkAborted(); return; }
-                                if (p.ExitCode != 0)
-                                {
-                                    FailFlash("Loi giai nen ZIP (tar exit " + p.ExitCode + ").");
-                                    return;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            ZipFile.ExtractToDirectory(localPath, targetWork);
-                        }
-                    }
-                    else
+                            SetFlashProgressEx(2, -1, pctExact, spd, msg, detail, doneB, totalB, subPct);
+                        },
+                        delegate(string lmsg) { AddFlashLog(lmsg); }
+                    );
+                    if (!extractedOk || _flash.aborted)
                     {
-                        AddFlashLog("Da co san cac file giai nen trong " + targetWork);
+                        MarkAborted();
+                        return;
                     }
                 }
                 else
                 {
                     targetWork = Path.GetDirectoryName(localPath);
+                    SetFlashProgressEx(2, -1, 32.0, "0 MB/s", "\u0110\u00e3 ch\u1ecdn tr\u1ef1c ti\u1ebfp file TAR/MD5", "S\u1eb5n s\u00e0ng ki\u1ec3m tra c\u1ea5u tr\u00fac ROM", 0, 0, 100.0);
                 }
 
                 string blFile = FindTarPrefix(targetWork, "BL_");
@@ -3349,7 +3585,7 @@ namespace TTMobileBridge
                     return;
                 }
 
-                AddFlashLog("Da chuan bi xong phan vung: BL=" + SafeName(blFile) + " | AP=" + SafeName(apFile) + " | CP=" + SafeName(cpFile) + " | CSC=" + SafeName(cscFile));
+                AddFlashLog("\u0110\u00e3 chu\u1ea9n b\u1ecb xong ph\u00e2n v\u00f9ng: BL=" + SafeName(blFile) + " | AP=" + SafeName(apFile) + " | CP=" + SafeName(cpFile) + " | CSC=" + SafeName(cscFile));
 
                 // Stage 3: Native Odin/Loke C# Engine (no external odin4.exe required)
                 string dlCom = "";
@@ -3361,8 +3597,8 @@ namespace TTMobileBridge
                     return;
                 }
 
-                AddFlashLog("Buoc 3/5: Ket noi loi nap Odin/Loke tich hop san qua " + dlCom + "...");
-                SetFlashProgress(3, 0, 32, "—", "Dang bat tay Odin/Loke & doc bang phan vung PIT (" + dlCom + ")...");
+                AddFlashLog("K\u1ebft n\u1ed1i l\u00f5i n\u1ea1p Odin/Loke t\u00edch h\u1ee3p s\u1eb5n qua " + dlCom + "...");
+                SetFlashProgressEx(3, 0, 32.0, "\u2014", "\u0110ang b\u1eaft tay Odin/Loke & \u0111\u1ecdc b\u1ea3ng ph\u00e2n v\u00f9ng PIT (" + dlCom + ")...", "B\u01b0\u1edbc PIT tr\u00ean thi\u1ebft b\u1ecb", 0, 0, 0);
 
                 lock (_comLock)
                 {
@@ -3373,21 +3609,52 @@ namespace TTMobileBridge
                         client.BeginSession();
                         PitData pitData = client.DumpPit();
 
+                        SetFlashProgressEx(3, 0, 33.0, "\u2014", string.Format("\u0110\u00e3 \u0111\u1ecdc PIT ({0} ph\u00e2n v\u00f9ng) \u2014 \u0111ang qu\u00e9t c\u1ea5u tr\u00fac g\u00f3i ROM...", pitData.EntryCount), "\u0110ang \u0111\u1ecdc header BL/AP/CP/CSC...", 0, 0, 0);
+
                         List<NativeFlashWorkItem> flashQueue = new List<NativeFlashWorkItem>();
                         string[] slotNames = new[] { "BL", "AP", "CP", "CSC" };
                         string[] slotTars = new[] { blFile, apFile, cpFile, cscFile };
                         int[] slotPartIdx = new[] { 1, 2, 3, 4 };
 
+                        long scanTotalRaw = 0;
                         for (int si = 0; si < slotTars.Length; si++)
                         {
+                            if (!string.IsNullOrEmpty(slotTars[si]) && File.Exists(slotTars[si]))
+                            {
+                                scanTotalRaw += Math.Max(1L, new FileInfo(slotTars[si]).Length);
+                            }
+                        }
+                        if (scanTotalRaw <= 0) scanTotalRaw = 1;
+                        long scanSlotBase = 0;
+
+                        for (int si = 0; si < slotTars.Length; si++)
+                        {
+                            if (_flash.aborted) { try { client.EndSession(false); } catch { } MarkAborted(); return; }
                             string tPath = slotTars[si];
                             if (string.IsNullOrEmpty(tPath) || !File.Exists(tPath)) continue;
+                            long tarSize = Math.Max(1L, new FileInfo(tPath).Length);
                             using (FileStream fs = new FileStream(tPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                             {
                                 List<TarEntryInfo> entries = TarArchiveScanner.Scan(fs, tPath);
                                 for (int ei = 0; ei < entries.Count; ei++)
                                 {
+                                    if (_flash.aborted) { try { client.EndSession(false); } catch { } MarkAborted(); return; }
                                     TarEntryInfo ent = entries[ei];
+                                    long curRaw = scanSlotBase + Math.Min(tarSize, ent.DataOffset + ent.RawSize);
+                                    double scanFrac = Math.Min(1.0, (double)curRaw / (double)scanTotalRaw);
+                                    double scanPct = 33.0 + scanFrac * 5.0;
+                                    SetFlashProgressEx(
+                                        3,
+                                        0,
+                                        scanPct,
+                                        "\u2014",
+                                        string.Format("\u0110ang ki\u1ec3m tra [{0}] {1} ({2}/{3})...", slotNames[si], ent.CleanName, ei + 1, entries.Count),
+                                        string.Format("{0} / {1} (Qu\u00e9t c\u1ea5u tr\u00fac TAR/LZ4)", FirmwareZipExtractor.FormatSize(curRaw), FirmwareZipExtractor.FormatSize(scanTotalRaw)),
+                                        curRaw,
+                                        scanTotalRaw,
+                                        scanFrac * 100.0
+                                    );
+
                                     if (dataMode != "wipe" &&
                                         ent.CleanName.Equals("userdata.img", StringComparison.OrdinalIgnoreCase))
                                     {
@@ -3419,7 +3686,27 @@ namespace TTMobileBridge
                                     {
                                         using (SubStream sub = new SubStream(fs, ent.DataOffset, ent.RawSize))
                                         {
-                                            realLen = Lz4FrameStream.GetUncompressedLength(sub);
+                                            long lzBase = scanSlotBase + ent.DataOffset;
+                                            realLen = Lz4FrameStream.GetUncompressedLength(
+                                                sub,
+                                                delegate { return _flash.aborted; },
+                                                delegate(long rawDone)
+                                                {
+                                                    long rPos = Math.Min(scanTotalRaw, lzBase + rawDone);
+                                                    double f2 = Math.Min(1.0, (double)rPos / (double)scanTotalRaw);
+                                                    SetFlashProgressEx(
+                                                        3,
+                                                        0,
+                                                        33.0 + f2 * 5.0,
+                                                        "\u2014",
+                                                        string.Format("\u0110ang \u0111\u1ecdc k\u00edch th\u01b0\u1edbc LZ4 [{0}] {1}...", slotNames[si], ent.CleanName),
+                                                        FirmwareZipExtractor.FormatSize(rPos) + " / " + FirmwareZipExtractor.FormatSize(scanTotalRaw),
+                                                        rPos,
+                                                        scanTotalRaw,
+                                                        f2 * 100.0
+                                                    );
+                                                }
+                                            );
                                         }
                                     }
 
@@ -3433,6 +3720,7 @@ namespace TTMobileBridge
                                     flashQueue.Add(wi);
                                 }
                             }
+                            scanSlotBase += tarSize;
                         }
 
                         if (flashQueue.Count == 0)
@@ -3444,11 +3732,14 @@ namespace TTMobileBridge
 
                         long grandTotal = 0;
                         for (int qi = 0; qi < flashQueue.Count; qi++) grandTotal += flashQueue[qi].UncompressedSize;
-                        AddFlashLog(string.Format("San sang nap {0} phan vung (tong {1:0.##} GB).", flashQueue.Count, (double)grandTotal / (1024.0 * 1024.0 * 1024.0)));
+                        AddFlashLog(string.Format("S\u1eb5n s\u00e0ng n\u1ea1p {0} ph\u00e2n v\u00f9ng (t\u1ed5ng {1}).", flashQueue.Count, FirmwareZipExtractor.FormatSize(grandTotal)));
                         client.SetTotalBytes(grandTotal);
 
                         long grandSentBase = 0;
                         Stopwatch sw = Stopwatch.StartNew();
+                        DateTime winStart = DateTime.UtcNow;
+                        long winBaseBytes = 0;
+                        double lastMbps = 0;
                         DateTime lastUiUpdate = DateTime.MinValue;
 
                         for (int qi = 0; qi < flashQueue.Count; qi++)
@@ -3461,7 +3752,22 @@ namespace TTMobileBridge
                             }
 
                             NativeFlashWorkItem item = flashQueue[qi];
-                            AddFlashLog(string.Format("[{0}] Dang nap {1} -> {2} ({3:0.#} MB)...", item.SlotName, item.Entry.CleanName, item.Pit.PartitionName, (double)item.UncompressedSize / (1024.0 * 1024.0)));
+                            AddFlashLog(string.Format("[{0}] \u0110ang n\u1ea1p {1} -> {2} ({3})...", item.SlotName, item.Entry.CleanName, item.Pit.PartitionName, FirmwareZipExtractor.FormatSize(item.UncompressedSize)));
+
+                            double startPct = grandTotal > 0 ? Math.Min(97.0, 38.0 + (59.0 * (double)grandSentBase) / (double)grandTotal) : 38.0;
+                            string startSpd = lastMbps > 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB/s", lastMbps) : "\u0110ang n\u1ea1p...";
+                            SetFlashProgressEx(
+                                3,
+                                item.PartIdx,
+                                startPct,
+                                startSpd,
+                                string.Format("\u0110ang n\u1ea1p [{0}] {1} ({2}/{3}) \u00b7 0%", item.SlotName, item.Pit.PartitionName, qi + 1, flashQueue.Count),
+                                string.Format("0 B / {0} \u00b7 T\u1ed5ng {1} / {2}", FirmwareZipExtractor.FormatSize(item.UncompressedSize), FirmwareZipExtractor.FormatSize(grandSentBase), FirmwareZipExtractor.FormatSize(grandTotal)),
+                                grandSentBase,
+                                grandTotal,
+                                0
+                            );
+                            lastUiUpdate = DateTime.UtcNow;
 
                             using (FileStream fs = new FileStream(item.TarPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                             using (SubStream sub = new SubStream(fs, item.Entry.DataOffset, item.Entry.RawSize))
@@ -3476,15 +3782,32 @@ namespace TTMobileBridge
                                         delegate { return _flash.aborted; },
                                         delegate(long sentPart, long totalPart)
                                         {
+                                            long curTotal = grandSentBase + sentPart;
                                             DateTime now = DateTime.UtcNow;
+                                            double winSec = (now - winStart).TotalSeconds;
+                                            if (winSec >= 1.0)
+                                            {
+                                                lastMbps = ((double)(curTotal - winBaseBytes) / 1048576.0) / winSec;
+                                                winStart = now;
+                                                winBaseBytes = curTotal;
+                                            }
                                             if ((now - lastUiUpdate).TotalMilliseconds < 150 && sentPart < totalPart) return;
                                             lastUiUpdate = now;
-                                            long curTotal = grandSentBase + sentPart;
-                                            int pct = grandTotal > 0 ? (35 + (int)((61.0 * curTotal) / (double)grandTotal)) : 60;
-                                            if (pct > 96) pct = 96;
-                                            double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
-                                            double mbps = ((double)curTotal / (1024.0 * 1024.0)) / sec;
-                                            SetFlashProgress(3, item.PartIdx, pct, string.Format("{0:0.#} MB/s", mbps), "Dang nap [" + item.SlotName + "] " + item.Pit.PartitionName + " (" + item.Entry.CleanName + ")...");
+                                            double pctExact = grandTotal > 0 ? (38.0 + (59.0 * (double)curTotal) / (double)grandTotal) : 60.0;
+                                            if (pctExact > 97.0) pctExact = 97.0;
+                                            double partPct = totalPart > 0 ? Math.Min(100.0, (100.0 * (double)sentPart) / (double)totalPart) : 100.0;
+                                            double instMbps = lastMbps > 0 ? lastMbps : (((double)curTotal / 1048576.0) / Math.Max(0.2, sw.Elapsed.TotalSeconds));
+                                            SetFlashProgressEx(
+                                                3,
+                                                item.PartIdx,
+                                                pctExact,
+                                                string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB/s", instMbps),
+                                                string.Format("\u0110ang n\u1ea1p [{0}] {1} ({2}/{3}) \u00b7 {4:0.#}%", item.SlotName, item.Pit.PartitionName, qi + 1, flashQueue.Count, partPct),
+                                                string.Format("{0} / {1} \u00b7 T\u1ed5ng {2} / {3}", FirmwareZipExtractor.FormatSize(sentPart), FirmwareZipExtractor.FormatSize(totalPart), FirmwareZipExtractor.FormatSize(curTotal), FirmwareZipExtractor.FormatSize(grandTotal)),
+                                                curTotal,
+                                                grandTotal,
+                                                partPct
+                                            );
                                         }
                                     );
                                     if (!okPart || _flash.aborted)
@@ -3502,7 +3825,7 @@ namespace TTMobileBridge
                             grandSentBase += item.UncompressedSize;
                         }
 
-                        SetFlashProgress(3, 5, 97, "0 MB/s", "Dang hoan tat phien & khoi dong lai may...");
+                        SetFlashProgressEx(3, 5, 97.5, "0 MB/s", "\u0110ang ho\u00e0n t\u1ea5t phi\u00ean & kh\u1edfi \u0111\u1ed9ng l\u1ea1i m\u00e1y...", "\u0110ang g\u1eedi l\u1ec7nh EndSession / Reboot...", grandTotal, grandTotal, 100.0);
                         client.EndSession(true);
                     }
                 }
@@ -3513,12 +3836,16 @@ namespace TTMobileBridge
                     _flash.done = true;
                     _flash.pass = true;
                     _flash.stageIdx = 4;
-                    _flash.partIdx = 5;
+                    _flash.partIdx = 6;
                     _flash.pct = 100;
+                    _flash.pctExact = 100.0;
                     _flash.speed = "0 MB/s";
-                    _flash.stageMsg = "Hoan tat nap Firmware Samsung (PASS!)";
+                    _flash.stageMsg = "Ho\u00e0n t\u1ea5t n\u1ea1p Firmware Samsung (PASS!)";
+                    _flash.detail = "\u0110\u00e3 n\u1ea1p xong 100% — thi\u1ebft b\u1ecb \u0111ang kh\u1edfi \u0111\u1ed9ng l\u1ea1i";
+                    _flash.subPct = 100.0;
+                    _flash.updatedAtMs = NowUnixMs();
                 }
-                AddFlashLog("PASS! Da nap xong Firmware va khoi dong lai may.");
+                AddFlashLog("PASS! \u0110\u00e3 n\u1ea1p xong Firmware v\u00e0 kh\u1edfi \u0111\u1ed9ng l\u1ea1i m\u00e1y.");
             }
             catch (Exception ex)
             {
@@ -3543,15 +3870,35 @@ namespace TTMobileBridge
 
         private string SafeName(string p) { return string.IsNullOrEmpty(p) ? "-" : Path.GetFileName(p); }
 
+        private static readonly DateTime EPOCH_UTC = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        private static long NowUnixMs()
+        {
+            return (long)(DateTime.UtcNow - EPOCH_UTC).TotalMilliseconds;
+        }
+
         private void SetFlashProgress(int stage, int part, int pct, string spd, string msg)
         {
+            SetFlashProgressEx(stage, part, (double)pct, spd, msg, "", 0, 0, 0);
+        }
+
+        private void SetFlashProgressEx(int stage, int part, double pctExact, string spd, string msg, string detail, long bytesDone, long bytesTotal, double subPct)
+        {
+            if (pctExact < 0) pctExact = 0;
+            if (pctExact > 100) pctExact = 100;
             lock (_flashLock)
             {
                 _flash.stageIdx = stage;
                 _flash.partIdx = part;
-                _flash.pct = pct;
+                _flash.pctExact = Math.Round(pctExact, 1);
+                _flash.pct = (int)Math.Round(pctExact);
                 _flash.speed = spd;
                 _flash.stageMsg = msg;
+                _flash.detail = detail ?? "";
+                _flash.bytesDone = bytesDone;
+                _flash.bytesTotal = bytesTotal;
+                _flash.subPct = Math.Round(subPct, 1);
+                _flash.updatedAtMs = NowUnixMs();
             }
         }
 
@@ -3564,6 +3911,7 @@ namespace TTMobileBridge
                 _flash.pass = false;
                 _flash.error = err;
                 _flash.stageMsg = err;
+                _flash.updatedAtMs = NowUnixMs();
             }
             AddFlashLog("LOI: " + err);
         }
@@ -3577,6 +3925,7 @@ namespace TTMobileBridge
                 _flash.pass = false;
                 _flash.error = "Da dung theo yeu cau nguoi dung.";
                 _flash.stageMsg = "Da dung tien trinh";
+                _flash.updatedAtMs = NowUnixMs();
             }
         }
 
@@ -3592,8 +3941,14 @@ namespace TTMobileBridge
                 res["stageIdx"] = _flash.stageIdx;
                 res["partIdx"] = _flash.partIdx;
                 res["pct"] = _flash.pct;
+                res["pctExact"] = _flash.pctExact;
                 res["speed"] = _flash.speed;
                 res["stageMsg"] = _flash.stageMsg;
+                res["detail"] = _flash.detail;
+                res["bytesDone"] = _flash.bytesDone;
+                res["bytesTotal"] = _flash.bytesTotal;
+                res["subPct"] = _flash.subPct;
+                res["updatedAtMs"] = _flash.updatedAtMs;
                 res["logs"] = _flash.logs.ToArray();
                 return res;
             }
@@ -3726,10 +4081,11 @@ namespace TTMobileBridge
                 }
                 _dl = new DownloadJobState();
                 _dl.running = true;
-                _dl.stage = "Dang lay thong tin Firmware tu may chu Samsung...";
+                _dl.stage = "1/3: \u0110ang l\u1ea5y th\u00f4ng tin FOTA t\u1eeb m\u00e1y ch\u1ee7 Samsung...";
                 _dl.fileName = Path.GetFileName(finalTarget);
                 _dl.targetPath = finalTarget;
                 _dl.fallbackUrl = fallbackUrl;
+                _dl.updatedAtMs = NowUnixMs();
             }
 
             Task.Run(delegate { ExecuteDirectFusDownload(model, csc, build, finalTarget, fallbackUrl); });
@@ -3832,6 +4188,11 @@ namespace TTMobileBridge
                 };
 
                 // 2. Smart FUS Handshake + BinaryInform + BinaryInit
+                lock (_dlLock)
+                {
+                    _dl.stage = "2/3: \u0110ang x\u00e1c th\u1ef1c m\u00e1y ch\u1ee7 Samsung FUS...";
+                    _dl.updatedAtMs = NowUnixMs();
+                }
                 postSmart("NF_SmartDownloadGenerateNonce.do", "");
                 if (_dl.aborted) { AbortDirectCleanup(partPath); return; }
 
@@ -3887,13 +4248,17 @@ namespace TTMobileBridge
                 lock (_dlLock)
                 {
                     _dl.totalBytes = totalBytes;
-                    _dl.stage = "Dang tai & giai ma truc tiep tu may chu Samsung...";
+                    _dl.stage = "3/3: \u0110ang t\u1ea3i & gi\u1ea3i m\u00e3 tr\u1ef1c ti\u1ebfp t\u1eeb m\u00e1y ch\u1ee7 Samsung...";
+                    _dl.updatedAtMs = NowUnixMs();
                 }
                 LogLine(string.Format("[FUS] Bat dau tai {0} ({1:0.##} GB) -> {2}", Path.GetFileName(targetPath), (double)totalBytes / (1024.0 * 1024.0 * 1024.0), targetPath));
 
                 // 3. Stream download + on-the-fly AES-128-ECB decryption with up to 5 Range retries
                 long encryptedCursor = 0;
                 Stopwatch sw = Stopwatch.StartNew();
+                DateTime dlWinStart = DateTime.UtcNow;
+                long dlWinBase = 0;
+                double dlLastMbps = 0;
                 DateTime lastTick = DateTime.MinValue;
                 bool completed = false;
 
@@ -3934,17 +4299,27 @@ namespace TTMobileBridge
                                     {
                                         encryptedCursor = doneBytes;
                                         DateTime now = DateTime.UtcNow;
+                                        double winSec = (now - dlWinStart).TotalSeconds;
+                                        if (winSec >= 1.0)
+                                        {
+                                            dlLastMbps = ((double)(doneBytes - dlWinBase) / 1048576.0) / winSec;
+                                            dlWinStart = now;
+                                            dlWinBase = doneBytes;
+                                        }
                                         if ((now - lastTick).TotalMilliseconds < 200 && doneBytes < totalBytes) return;
                                         lastTick = now;
                                         double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
-                                        double mbps = ((double)doneBytes / (1024.0 * 1024.0)) / sec;
-                                        int pct = totalBytes > 0 ? (int)((100.0 * doneBytes) / (double)totalBytes) : 0;
+                                        double instMbps = dlLastMbps > 0 ? dlLastMbps : (((double)doneBytes / 1048576.0) / sec);
+                                        double pctExact = totalBytes > 0 ? Math.Min(99.9, (100.0 * (double)doneBytes) / (double)totalBytes) : 0.0;
+                                        int pct = (int)Math.Round(pctExact);
                                         if (pct > 99 && doneBytes < totalBytes) pct = 99;
                                         lock (_dlLock)
                                         {
                                             _dl.downloadedBytes = doneBytes;
+                                            _dl.pctExact = Math.Round(pctExact, 1);
                                             _dl.pct = pct;
-                                            _dl.speed = string.Format("{0:0.#} MB/s", mbps);
+                                            _dl.speed = string.Format(CultureInfo.InvariantCulture, "{0:0.#} MB/s", instMbps);
+                                            _dl.updatedAtMs = NowUnixMs();
                                         }
                                     }
                                 );
@@ -3980,10 +4355,12 @@ namespace TTMobileBridge
                     _dl.done = true;
                     _dl.ok = true;
                     _dl.pct = 100;
+                    _dl.pctExact = 100.0;
                     _dl.downloadedBytes = finalDiskSize;
                     _dl.totalBytes = finalDiskSize;
                     _dl.speed = "0 MB/s";
                     _dl.stage = "Hoan tat tai & giai ma Firmware!";
+                    _dl.updatedAtMs = NowUnixMs();
                 }
                 LogLine("[OK] Tai & giai ma xong Firmware: " + targetPath);
             }
@@ -4047,12 +4424,14 @@ namespace TTMobileBridge
                 d["error"] = _dl.error;
                 d["stage"] = _dl.stage;
                 d["pct"] = _dl.pct;
+                d["pctExact"] = _dl.pctExact;
                 d["downloadedBytes"] = _dl.downloadedBytes;
                 d["totalBytes"] = _dl.totalBytes;
                 d["speed"] = _dl.speed;
                 d["fileName"] = _dl.fileName;
                 d["targetPath"] = _dl.targetPath;
                 d["fallbackUrl"] = _dl.fallbackUrl;
+                d["updatedAtMs"] = _dl.updatedAtMs;
                 return d;
             }
         }

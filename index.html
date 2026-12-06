@@ -4520,9 +4520,10 @@ input:focus, select:focus, textarea:focus,
                 <div class="fl-progress-fill" id="sam-flash-fill"></div>
               </div>
               <div class="fl-hud-metrics">
-                <span id="sam-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span>
+                <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="sam-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span></span>
                 <span><strong id="sam-flash-pct">0%</strong> · <strong id="sam-flash-spd">0 MB/s</strong> · <strong id="sam-flash-time">00:00</strong></span>
               </div>
+              <div class="sam-flash-detail" id="sam-flash-detail"></div>
               <div class="fl-part-list" id="sam-part-list" style="margin-top:10px"></div>
             </div>
 
@@ -5250,10 +5251,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2140"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2155"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2140';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2155';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17188,6 +17189,38 @@ if ('serviceWorker' in navigator) {
   padding: 12px 14px;
   margin-bottom: 10px;
 }
+.sam-flash-hud.is-running {
+  border-color: rgba(56,189,248,.34);
+}
+.sam-flash-stage-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.sam-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38bdf8;
+  flex-shrink: 0;
+  display: none;
+}
+.sam-flash-hud.is-running .sam-live-dot {
+  display: inline-block;
+  animation: samLivePulse 1.2s ease-in-out infinite;
+}
+@keyframes samLivePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .28; }
+}
+.sam-flash-detail {
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--text2);
+  margin-top: 5px;
+  min-height: 16px;
+}
 .sam-log-details {
   border: 1px solid rgba(255,255,255,.07);
   border-radius: 11px;
@@ -20085,6 +20118,10 @@ input:focus, select:focus, textarea:focus {
     if (cancelDlBtn) cancelDlBtn.style.display = 'none';
     const dlWrap = document.getElementById('sam-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
+    const fHud = document.getElementById('sam-flash-hud');
+    if (fHud) fHud.classList.remove('is-running');
+    const fDet = document.getElementById('sam-flash-detail');
+    if (fDet) fDet.textContent = '';
     const fFill = document.getElementById('sam-flash-fill');
     if (fFill) fFill.style.transform = 'scaleX(0)';
     const fPct = document.getElementById('sam-flash-pct');
@@ -20203,7 +20240,7 @@ input:focus, select:focus, textarea:focus {
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.1.0) để tự đọc Model/CSC/Bit!`
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.0) để tự đọc Model/CSC/Bit!`
                   : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }
@@ -20254,6 +20291,10 @@ input:focus, select:focus, textarea:focus {
     sam.flashDone = false;
     sam.stageIdx = -1;
     sam.partIdx = -1;
+    const fHud = document.getElementById('sam-flash-hud');
+    if (fHud) fHud.classList.remove('is-running');
+    const fDet = document.getElementById('sam-flash-detail');
+    if (fDet) fDet.textContent = '';
     renderBootloaderCard('sam-bl-card', null);
     samRenderSteps();
     samLog('Đã đặt lại Bước 01 — đang chờ cắm thiết bị Samsung khác.', 'info');
@@ -20399,6 +20440,19 @@ input:focus, select:focus, textarea:focus {
     if (typeof toast === 'function') toast('Đã hủy tải Firmware.', 'info');
   };
 
+  function samFormatEta(bytesDone, bytesTotal, speedStr) {
+    if (!(bytesTotal > 0 && bytesDone > 0 && bytesDone < bytesTotal)) return '';
+    const m = String(speedStr || '').match(/([\d.]+)\s*MB\/s/i);
+    if (!m) return '';
+    const mbps = parseFloat(m[1]);
+    if (!isFinite(mbps) || mbps <= 0.05) return '';
+    const remSec = Math.round((bytesTotal - bytesDone) / (mbps * 1048576));
+    if (!isFinite(remSec) || remSec <= 0) return '';
+    if (remSec >= 3600) return 'còn ~' + Math.floor(remSec / 3600) + 'g ' + Math.floor((remSec % 3600) / 60) + 'p';
+    if (remSec >= 60) return 'còn ~' + Math.floor(remSec / 60) + 'p ' + (remSec % 60) + 's';
+    return 'còn ~' + remSec + 's';
+  }
+
   function startDirectFusProgressPoller(fallbackUrl) {
     clearInterval(sam.dlPollTimer);
     clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
@@ -20422,12 +20476,14 @@ input:focus, select:focus, textarea:focus {
         const res = await fetch(state.bridgeUrl + '/api/samsung/download-status');
         if (!res.ok) return;
         const st = await res.json();
-        const pct = typeof st.pct === 'number' ? Math.max(0, Math.min(100, st.pct)) : 0;
-        if (dlFill) dlFill.style.transform = 'scaleX(' + (Math.max(0.02, pct / 100)) + ')';
-        if (dlPct) dlPct.textContent = pct + '%';
+        const rawPct = (typeof st.pctExact === 'number') ? st.pctExact : (typeof st.pct === 'number' ? st.pct : 0);
+        const pct = Math.max(0, Math.min(100, rawPct));
+        if (dlFill) dlFill.style.transform = 'scaleX(' + (Math.max(0.02, pct / 100)).toFixed(4) + ')';
+        if (dlPct) dlPct.textContent = pct >= 100 ? '100%' : (pct > 0 ? pct.toFixed(1) + '%' : '0%');
         if (dlSpd) {
           const sizeMeta = st.totalBytes > 0 ? (' · ' + fmtBytes(st.downloadedBytes || 0) + ' / ' + fmtBytes(st.totalBytes)) : '';
-          dlSpd.textContent = (st.speed || '0 MB/s') + sizeMeta;
+          const etaTxt = samFormatEta(st.downloadedBytes || 0, st.totalBytes || 0, st.speed);
+          dlSpd.textContent = (st.speed || '0 MB/s') + sizeMeta + (etaTxt ? (' · ' + etaTxt) : '');
         }
         if (dlFile && st.running) {
           dlFile.textContent = (st.fileName ? st.fileName + ' — ' : '') + (st.stage || 'Đang tải & giải mã...');
@@ -20452,7 +20508,7 @@ input:focus, select:focus, textarea:focus {
           }
         }
       } catch (_) {}
-    }, 600);
+    }, 350);
   }
 
   window.ttSamDownloadFw = async function() {
@@ -20577,8 +20633,8 @@ input:focus, select:focus, textarea:focus {
       samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${fallbackUrl}.`, 'cmd');
       if (typeof toast === 'function') {
         toast(opened
-          ? 'Cần cập nhật App PC v2.1.0 để tự tải thẳng — tạm thời bấm tải ở tab SamFW vừa mở!'
-          : 'Cần cập nhật App PC v2.1.0 để tự tải thẳng — hoặc bấm "Mở link tải SamFW ↗" bên dưới!', 'info');
+          ? 'Cần cập nhật App PC v2.2.0 để tự tải thẳng — tạm thời bấm tải ở tab SamFW vừa mở!'
+          : 'Cần cập nhật App PC v2.2.0 để tự tải thẳng — hoặc bấm "Mở link tải SamFW ↗" bên dưới!', 'info');
       }
     } finally {
       sam.pickingSave = false;
@@ -20629,11 +20685,15 @@ input:focus, select:focus, textarea:focus {
       navigator.wakeLock.request('screen').then(s => { sam.wakeSentinel = s; }).catch(() => {});
     }
 
+    const fHud = document.getElementById('sam-flash-hud');
     const fFill = document.getElementById('sam-flash-fill');
     const fPct = document.getElementById('sam-flash-pct');
     const fSpd = document.getElementById('sam-flash-spd');
     const fStg = document.getElementById('sam-flash-stage');
+    const fDet = document.getElementById('sam-flash-detail');
     const fTime = document.getElementById('sam-flash-time');
+    if (fHud) fHud.classList.add('is-running');
+    if (fDet) fDet.textContent = 'Đang khởi chạy tiến trình trên Bridge PC...';
 
     clearInterval(sam.elapsedTimer);
     sam.elapsedTimer = setInterval(() => {
@@ -20645,6 +20705,8 @@ input:focus, select:focus, textarea:focus {
     // Thực thi thật qua Bridge PC khi có file ROM thật trên ổ đĩa Windows
     if (state.bridgeStatus === 'online' && sam.fw.localPath) {
       let seenLogs = 0;
+      const bridgeVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+      const hasLiveExtract = !!bridgeVer && bridgeVer.localeCompare('2.2.0', undefined, { numeric: true }) >= 0;
       samLog(`=== BẮT ĐẦU AUTO-PILOT THẬT QUA BRIDGE PC: ${d.modelCode} ===`, 'cmd');
       try {
         const startRes = await fetch(state.bridgeUrl + '/api/samsung/flash', {
@@ -20678,18 +20740,32 @@ input:focus, select:focus, textarea:focus {
             if (typeof st.stageIdx === 'number') sam.stageIdx = st.stageIdx < 0 ? -1 : (st.stageIdx <= 1 ? 0 : Math.min(SAM_STAGES.length - 1, st.stageIdx - 1));
             if (typeof st.partIdx === 'number') sam.partIdx = st.partIdx;
             samRenderPipeline();
-            if (fFill) fFill.style.transform = `scaleX(${((st.pct || 0) / 100).toFixed(3)})`;
-            if (fPct) fPct.textContent = (st.pct || 0) + '%';
+            const rawPct = (typeof st.pctExact === 'number') ? st.pctExact : (st.pct || 0);
+            const clampPct = Math.max(0, Math.min(100, rawPct));
+            if (fFill) fFill.style.transform = `scaleX(${(clampPct / 100).toFixed(4)})`;
+            if (fPct) fPct.textContent = clampPct >= 100 ? '100%' : (clampPct > 0 ? clampPct.toFixed(1) + '%' : '0%');
             if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
             if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
+            if (fDet) {
+              const etaTxt = samFormatEta(st.bytesDone || 0, st.bytesTotal || 0, st.speed);
+              if (st.detail) {
+                fDet.textContent = st.detail + (etaTxt ? (' · ' + etaTxt) : '');
+              } else if (st.stageIdx === 2 && !hasLiveExtract) {
+                fDet.textContent = 'Đang giải nén file trên PC (cập nhật App PC v2.2.0 để xem tiến độ từng MB & nhanh hơn)...';
+              } else {
+                fDet.textContent = '';
+              }
+            }
 
             if (st.done) {
               clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0;
               clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
               window.__ttSamRunning = false;
+              if (fHud) fHud.classList.remove('is-running');
               if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
               if (st.pass) {
                 sam.flashDone = true;
+                if (fDet) fDet.textContent = st.detail || 'Đã nạp xong 100% — thiết bị đang khởi động lại';
                 samSetBadge('sam-s3-badge', 'PASS!', 'is-ok');
                 samRenderSteps();
                 if (typeof toast === 'function') toast(`Up ROM ${d.modelCode} qua Bridge PC hoàn tất (PASS!)`, 'success');
@@ -20702,11 +20778,12 @@ input:focus, select:focus, textarea:focus {
               }
             }
           } catch (_) {}
-        }, 480);
+        }, 280);
         return;
       } catch (err) {
         clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
         window.__ttSamRunning = false;
+        if (fHud) fHud.classList.remove('is-running');
         if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
         samSetBadge('sam-s3-badge', 'LỖI', 'is-err');
         samRenderSteps();
@@ -20727,8 +20804,12 @@ input:focus, select:focus, textarea:focus {
     window.__ttSamRunning = false;
     if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
     samSetBadge('sam-s3-badge', 'ĐÃ DỪNG', 'is-err');
+    const fHud = document.getElementById('sam-flash-hud');
+    if (fHud) fHud.classList.remove('is-running');
     const fStg = document.getElementById('sam-flash-stage');
     if (fStg) fStg.textContent = 'Đã dừng theo yêu cầu người dùng';
+    const fDet = document.getElementById('sam-flash-detail');
+    if (fDet) fDet.textContent = '';
     samRenderSteps();
     samLog('ĐÃ DỪNG! Người dùng hủy tiến trình tự động.', 'warn');
   };
