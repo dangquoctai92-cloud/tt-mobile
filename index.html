@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1150"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1215"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1150';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1215';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -7676,10 +7676,10 @@ function ttIsMobileSheetDialog(el) {
 }
 function ttDialogCloseDuration(el) {
   if (!el || ttIsReducedMotion()) return 0;
-  if (el.id === 'choice-modal') return 240;
-  if (el.id === 'img-viewer') return 260;
-  if (ttIsMobileSheetDialog(el)) return 300;
-  return 320;
+  if (el.id === 'choice-modal') return 280;
+  if (el.id === 'img-viewer') return 280;
+  if (ttIsMobileSheetDialog(el)) return 320;
+  return 360;
 }
 function ttSyncDialogScrollLock() {
   try {
@@ -7714,13 +7714,44 @@ function ttOpenDialog(el, opts = {}) {
     st.returnFocusTo = null;
   }
   const replay = el.classList.contains('closing') || el.classList.contains('open');
-  el.classList.remove('closing', 'tt-closing-below');
+  el.classList.remove('closing', 'tt-closing-below', 'tt-morph-active', 'tt-morph-closing');
   if (el.style.display === 'none') el.style.display = '';
   if (replay && !ttIsReducedMotion()) {
     el.classList.remove('open');
     void el.offsetWidth;
   }
-  const panelEl = el.querySelector('.modal, .choice-modal-container, .mb-panel, .tt-panic-cam-card');
+  const panelEl = el.querySelector('.modal, .choice-modal-container, .mb-panel, .tt-panic-cam-card, .img-viewer-canvas');
+  if (panelEl && typeof panelEl.getAnimations === 'function') {
+    try { panelEl.getAnimations().forEach(a => a.cancel()); } catch (_) {}
+  }
+  let srcRect = null;
+  let srcRowId = '';
+  if (el.id === 'form-modal') {
+    const rowEl = (typeof editingTicketId !== 'undefined' && editingTicketId != null)
+      ? document.getElementById('row-' + editingTicketId) : null;
+    if (rowEl && rowEl.offsetParent !== null) {
+      const r = rowEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        srcRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+        srcRowId = rowEl.id;
+      }
+    }
+    if (!srcRect) {
+      const addBtn = document.querySelector('.btn-add-main');
+      if (addBtn && addBtn.offsetParent !== null) {
+        const r = addBtn.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) srcRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
+    }
+  } else if (el.id === 'img-viewer' && typeof viewerAttr === 'string' && viewerAttr) {
+    const thumbEl = document.querySelector('#prev-' + viewerAttr + ' img, #prev-' + viewerAttr);
+    if (thumbEl) {
+      const r = thumbEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) srcRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    }
+  }
+  el.__ttSourceRect = srcRect;
+  el.__ttSourceRowId = srcRowId;
   if (panelEl) {
     const ptr = window.__ttLastPointer;
     if (window.innerWidth > 640 && ptr && (Date.now() - ptr.t) < 600 && window.innerWidth > 0 && window.innerHeight > 0) {
@@ -7735,6 +7766,11 @@ function ttOpenDialog(el, opts = {}) {
   }
   el.classList.add('open');
   ttSyncDialogScrollLock();
+  if ((el.id === 'form-modal' || el.id === 'img-viewer') &&
+      window.innerWidth > 640 && !ttIsReducedMotion() &&
+      typeof window.ttHeroMorphOpen === 'function' && srcRect && panelEl) {
+    window.ttHeroMorphOpen(el, panelEl, srcRect);
+  }
   if ((el.id === 'form-modal' || el.id === 'choice-modal' || el.id === 'img-viewer') &&
       typeof window.ttPortalRing === 'function' &&
       window.__ttLastPointer && (Date.now() - window.__ttLastPointer.t) < 600) {
@@ -7772,7 +7808,11 @@ function ttCloseDialog(el, opts = {}) {
     if (finished || st.epoch !== myEpoch) return;
     finished = true;
     ttClearDialogTimers(el, st);
-    el.classList.remove('closing', 'tt-closing-below');
+    const p = el.querySelector('.modal, .choice-modal-container, .mb-panel, .tt-panic-cam-card, .img-viewer-canvas');
+    if (p && typeof p.getAnimations === 'function') {
+      try { p.getAnimations().forEach(a => a.cancel()); } catch (_) {}
+    }
+    el.classList.remove('closing', 'tt-closing-below', 'tt-morph-active', 'tt-morph-closing');
     if (el.style.display) el.style.display = '';
     ttSyncDialogScrollLock();
     if (opts.restoreFocus !== false && st.returnFocusTo) {
@@ -7798,8 +7838,14 @@ function ttCloseDialog(el, opts = {}) {
     finalize();
     return;
   }
+  el.classList.remove('tt-morph-active');
   el.classList.add('closing');
   ttSyncDialogScrollLock();
+  if ((el.id === 'form-modal' || el.id === 'img-viewer') &&
+      window.innerWidth > 640 && !ttIsReducedMotion() &&
+      typeof window.ttHeroMorphClose === 'function') {
+    window.ttHeroMorphClose(el, dur);
+  }
   st.onEnd = (ev) => {
     if (ev && ev.target === el) finalize();
   };
@@ -11522,8 +11568,13 @@ async function pullFromSheets(opts) {
   if(!ttCloudMode())throw Error('CLOUD_AUTH_REQUIRED');
   const context=ttSessionIdentity();
   let rescueMissingLocal=false;
-  try{rescueMissingLocal=localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';}catch(_){}
-  const canUseKnownRev = !forceFull && !rescueMissingLocal &&
+  let needRenumberPrune=false;
+  try{
+   needRenumberPrune=localStorage.getItem('tt_renumber_seq_20261206_v1')!=='1';
+   rescueMissingLocal=!needRenumberPrune && localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';
+   if(needRenumberPrune)localStorage.removeItem('tt_rescue_missing_taichay777_v1');
+  }catch(_){}
+  const canUseKnownRev = !forceFull && !rescueMissingLocal && !needRenumberPrune &&
     _ttLastSnapshotRev.rev >= 0 &&
     _ttLastSnapshotRev.url === cap.url &&
     _ttLastSnapshotRev.datasetId === cap.datasetId &&
@@ -11540,8 +11591,11 @@ async function pullFromSheets(opts) {
    return {status:'applied',applied:0,deleted:0,unchanged:true,revision:snapshot.revision};
   }
   const result=await TTCandidateData.applyServerSnapshot(snapshot.rows,
-   {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url,rescueMissingLocal});
-  try{localStorage.removeItem('tt_rescue_missing_taichay777_v1');}catch(_){}
+   {appId:TT_APP_ID,protocolVersion:2,datasetId:cap.datasetId,url:cap.url,rescueMissingLocal,authoritativePrune:needRenumberPrune});
+  try{
+   localStorage.removeItem('tt_rescue_missing_taichay777_v1');
+   if(needRenumberPrune)localStorage.setItem('tt_renumber_seq_20261206_v1','1');
+  }catch(_){}
   if(result&&result.rescued>0)ttBgSyncNeedsAnotherPass=true;
   _ttLastSnapshotRev = { url: cap.url, datasetId: cap.datasetId, rev: snapshot.revision };
   if(!silent)toast('Đã áp dụng snapshot v2 đủ trang; '+result.applied+' phiếu cập nhật.','success');
@@ -15955,30 +16009,29 @@ if ('serviceWorker' in navigator) {
   50%      { opacity: .55; transform: scale(.82); }
 }
 @keyframes ttPageForward {
-  from { opacity: 0; transform: translate3d(16px, 0, 0); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: perspective(1200px) translate3d(40px, 0, 0) rotateY(-4deg) scale(.965); }
+  to   { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1); }
 }
 @keyframes ttPageBack {
-  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: perspective(1200px) translate3d(-40px, 0, 0) rotateY(4deg) scale(.965); }
+  to   { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) rotateY(0deg) scale(1); }
 }
 @keyframes ttCardCascadeIn {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: perspective(900px) translate3d(0, 26px, 0) rotateX(-20deg) scale(.94); }
+  to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
 }
 @keyframes ttModalLuxeIn {
   from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.965); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes ttModalPortalOpen {
-  0%   { opacity: 0; clip-path: inset(12% 16% 18% 16% round 34px); transform: perspective(1400px) translate3d(0, 44px, 0) scale(.86) rotateX(7deg); }
-  68%  { opacity: 1; clip-path: inset(0% 0% 0% 0% round 20px); transform: perspective(1400px) translate3d(0, -3px, 0) scale(1.006) rotateX(-0.5deg); }
-  100% { opacity: 1; clip-path: inset(0% 0% 0% 0% round 20px); transform: perspective(1400px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+  0%   { opacity: 0; transform: perspective(1200px) translate3d(0, 48px, 0) scale(.86) rotateX(8deg); }
+  66%  { opacity: 1; transform: perspective(1200px) translate3d(0, -4px, 0) scale(1.008) rotateX(-0.6deg); }
+  100% { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
 }
 @keyframes ttModalPortalClose {
-  0%   { opacity: 1; clip-path: inset(0% 0% 0% 0% round 20px); transform: perspective(1400px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
-  55%  { opacity: .88; clip-path: inset(6% 4% 8% 4% round 26px); transform: perspective(1400px) translate3d(0, 14px, 0) scale(.95) rotateX(-3.5deg); }
-  100% { opacity: 0; clip-path: inset(20% 16% 22% 16% round 36px); transform: perspective(1400px) translate3d(0, 42px, 0) scale(.84) rotateX(-7.5deg); }
+  0%   { opacity: 1; transform: perspective(1200px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+  100% { opacity: 0; transform: perspective(1200px) translate3d(0, 48px, 0) scale(.82) rotateX(-8deg); }
 }
 @keyframes ttLaserExpand {
   0%   { opacity: 0; transform: scaleX(0); }
@@ -15986,65 +16039,95 @@ if ('serviceWorker' in navigator) {
   100% { opacity: 0; transform: scaleX(1.06); }
 }
 @keyframes ttPortalRingOut {
-  from { opacity: .85; transform: translate3d(-50%, -50%, 0) scale(.12); }
-  to   { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(2.4); }
+  from { opacity: .9; transform: translate3d(-50%, -50%, 0) scale(.12); }
+  to   { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(2.8); }
+}
+@keyframes ttRowLandPulse {
+  0%   { background-color: rgba(56,189,248,.34); box-shadow: inset 4px 0 0 #38bdf8, 0 0 24px rgba(56,189,248,.30); }
+  100% { background-color: transparent; box-shadow: none; }
 }
 @keyframes ttIrisOpen {
-  from { opacity: 0; clip-path: circle(16% at 50% 50%); transform: scale(.82); }
-  to   { opacity: 1; clip-path: circle(100% at 50% 50%); transform: scale(1); }
+  from { opacity: 0; transform: perspective(1000px) translate3d(0, 32px, 0) scale(.78) rotateX(10deg); }
+  to   { opacity: 1; transform: perspective(1000px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
 }
 @keyframes ttIrisClose {
-  from { opacity: 1; clip-path: circle(100% at 50% 50%); transform: scale(1); }
-  to   { opacity: 0; clip-path: circle(14% at 50% 50%); transform: scale(.84); }
+  from { opacity: 1; transform: perspective(1000px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+  to   { opacity: 0; transform: perspective(1000px) translate3d(0, 28px, 0) scale(.78) rotateX(-9deg); }
 }
 @keyframes ttWingLeftIn {
-  from { opacity: 0; transform: perspective(900px) translate3d(-22px, 14px, 0) rotateY(10deg); }
+  from { opacity: 0; transform: perspective(900px) translate3d(-24px, 0, 0) rotateY(-72deg); }
   to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg); }
 }
 @keyframes ttWingRightIn {
-  from { opacity: 0; transform: perspective(900px) translate3d(22px, 14px, 0) rotateY(-10deg); }
+  from { opacity: 0; transform: perspective(900px) translate3d(24px, 0, 0) rotateY(72deg); }
   to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg); }
 }
+@keyframes ttWingLeftOut {
+  from { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg); }
+  to   { opacity: 0; transform: perspective(900px) translate3d(-20px, 0, 0) rotateY(-64deg); }
+}
+@keyframes ttWingRightOut {
+  from { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg); }
+  to   { opacity: 0; transform: perspective(900px) translate3d(20px, 0, 0) rotateY(64deg); }
+}
 @keyframes ttDiamondOpen {
-  0%   { opacity: 0; transform: perspective(1000px) translate3d(0, 26px, 0) scale(.84) rotateX(8deg); }
-  65%  { opacity: 1; transform: perspective(1000px) translate3d(0, -2px, 0) scale(1.012) rotateX(-0.5deg); }
+  0%   { opacity: 0; transform: perspective(1000px) translate3d(0, -28px, 0) scale(.86) rotateX(-38deg); }
+  68%  { opacity: 1; transform: perspective(1000px) translate3d(0, 2px, 0) scale(1.015) rotateX(2deg); }
   100% { opacity: 1; transform: perspective(1000px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
 }
 @keyframes ttDiamondClose {
   from { opacity: 1; transform: perspective(1000px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
-  to   { opacity: 0; transform: perspective(1000px) translate3d(0, 22px, 0) scale(.85) rotateX(-7deg); }
+  to   { opacity: 0; transform: perspective(1000px) translate3d(0, -24px, 0) scale(.86) rotateX(28deg); }
 }
 @keyframes ttIconPop {
-  from { opacity: 0; transform: scale(.55) rotate(-14deg); }
+  from { opacity: 0; transform: scale(.45) rotate(-18deg); }
   to   { opacity: 1; transform: scale(1) rotate(0deg); }
 }
-@keyframes ttBladeOpen {
-  from { opacity: 0; clip-path: inset(0 46% 0 46% round 13px); transform: translate3d(0, -8px, 0) scale(.97); }
-  to   { opacity: 1; clip-path: inset(0 0% 0 0% round 13px); transform: translate3d(0, 0, 0) scale(1); }
+@keyframes ttHingeOpen {
+  from { opacity: 0; transform: perspective(900px) translate3d(0, -10px, 0) rotateX(-68deg); }
+  to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg); }
 }
-@keyframes ttBladeClose {
-  from { opacity: 1; clip-path: inset(0 0% 0 0% round 13px); transform: translate3d(0, 0, 0) scale(1); }
-  to   { opacity: 0; clip-path: inset(0 46% 0 46% round 13px); transform: translate3d(0, -6px, 0) scale(.97); }
+@keyframes ttHingeClose {
+  from { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg); }
+  to   { opacity: 0; transform: perspective(900px) translate3d(0, -10px, 0) rotateX(-68deg); }
 }
 @keyframes ttBtnPop {
-  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.88); }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.84); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes ttSheetUnfurl {
-  from { opacity: .94; transform: translate3d(0, 100%, 0) scale(.95); }
+  from { opacity: .94; transform: translate3d(0, 100%, 0) scale(.94); }
   to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes ttSheetTuck {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to   { opacity: .92; transform: translate3d(0, 104%, 0) scale(.94); }
+  to   { opacity: .90; transform: translate3d(0, 105%, 0) scale(.93); }
 }
 @keyframes ttDropUnfold {
-  from { opacity: 0; clip-path: inset(0 0 100% 0 round 10px); transform: translate3d(0, -6px, 0); }
-  to   { opacity: 1; clip-path: inset(0 0 0% 0 round 10px); transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: perspective(800px) translate3d(0, -8px, 0) rotateX(-28deg); }
+  to   { opacity: 1; transform: perspective(800px) translate3d(0, 0, 0) rotateX(0deg); }
+}
+@keyframes ttBentoFlipIn {
+  from { opacity: 0; transform: perspective(1100px) translate3d(0, 32px, 0) rotateX(-24deg) scale(.94); }
+  to   { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+}
+@keyframes ttSlotDealIn {
+  from { opacity: 0; transform: perspective(900px) translate3d(-14px, 20px, 0) rotateY(-36deg) scale(.84); }
+  to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg) scale(1); }
 }
 @keyframes ttFormCardIn {
-  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.985); }
-  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: perspective(900px) translate3d(0, 26px, 0) rotateX(-20deg) scale(.94); }
+  to   { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+}
+@keyframes ttCurtainSweepFwd {
+  0%   { opacity: 0; transform: translate3d(-110vw, 0, 0) skewX(-14deg); }
+  35%  { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(120vw, 0, 0) skewX(-14deg); }
+}
+@keyframes ttCurtainSweepBack {
+  0%   { opacity: 0; transform: translate3d(120vw, 0, 0) skewX(14deg); }
+  35%  { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(-110vw, 0, 0) skewX(14deg); }
 }
 @keyframes ttChoiceCardPop {
   from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.95); }
@@ -16151,14 +16234,31 @@ if ('serviceWorker' in navigator) {
   animation: none !important;
 }
 .page.active.tt-dir-forward {
-  animation: ttPageForward .25s var(--tt-fluid) both !important;
+  animation: ttPageForward .36s var(--tt-expo) both !important;
 }
 .page.active.tt-dir-back {
-  animation: ttPageBack .25s var(--tt-fluid) both !important;
+  animation: ttPageBack .36s var(--tt-expo) both !important;
 }
 .tt-cascade {
-  animation: ttCardCascadeIn .30s var(--tt-fluid) both !important;
-  animation-delay: calc(var(--tt-stagger, 0) * 32ms) !important;
+  transform-origin: top center;
+  animation: ttCardCascadeIn .38s var(--tt-expo) both !important;
+  animation-delay: calc(var(--tt-stagger, 0) * 55ms) !important;
+}
+#tt-page-curtain {
+  position: fixed;
+  top: 0; bottom: 0; left: 0;
+  width: 42vw;
+  pointer-events: none;
+  z-index: 99996;
+  opacity: 0;
+  will-change: transform, opacity;
+  background: linear-gradient(90deg, transparent 0%, rgba(56,189,248,.16) 40%, rgba(168,85,247,.16) 65%, transparent 100%);
+}
+#tt-page-curtain.wipe-forward {
+  animation: ttCurtainSweepFwd .38s var(--tt-expo) both;
+}
+#tt-page-curtain.wipe-back {
+  animation: ttCurtainSweepBack .38s var(--tt-expo) both;
 }
 
 /* ── 4. Layout-Space Morphing Liquid-Glass Gliders (Zero Hover Drift / Focus Ring) ── */
@@ -16450,6 +16550,18 @@ if ('serviceWorker' in navigator) {
   box-shadow: 0 0 0 3px rgba(56,189,248,.16) !important;
   transition: box-shadow .20s ease, border-color .20s ease !important;
 }
+.tt-morph-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99998;
+  border: 2px solid rgba(56,189,248,.90);
+  background: radial-gradient(circle at 50% 35%, rgba(56,189,248,.18), rgba(168,85,247,.12) 65%, rgba(15,23,42,.35));
+  box-shadow: 0 0 28px rgba(56,189,248,.48), inset 0 0 22px rgba(168,85,247,.28);
+  will-change: transform, opacity;
+}
+#ticket-tbody > tr.tt-row-landed > td {
+  animation: ttRowLandPulse 650ms var(--tt-expo) both;
+}
 .tt-portal-ring {
   position: fixed;
   width: 68px; height: 68px;
@@ -16465,76 +16577,98 @@ if ('serviceWorker' in navigator) {
   animation: ttOvIn 320ms var(--tt-expo) both !important;
 }
 .modal-overlay.closing {
-  animation: ttOvOut 320ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttOvOut 360ms cubic-bezier(.32, 0, .2, 1) both !important;
 }
 .modal-overlay > .modal {
   transform-origin: var(--tt-ox, 50%) var(--tt-oy, 54%);
-  will-change: transform, opacity, clip-path;
+  will-change: transform, opacity;
 }
 .modal-overlay.open > .modal {
   animation: ttModalPortalOpen 400ms var(--tt-expo) both !important;
 }
 .modal-overlay.closing > .modal {
-  animation: ttModalPortalClose 320ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttModalPortalClose 360ms cubic-bezier(.32, 0, .2, 1) both !important;
+}
+.modal-overlay.tt-morph-active.open > .modal,
+.modal-overlay.tt-morph-closing.closing > .modal,
+.img-viewer-overlay.tt-morph-active.open .img-viewer-canvas,
+.img-viewer-overlay.tt-morph-closing.closing .img-viewer-canvas {
+  animation: none !important;
 }
 @media (min-width: 641px) {
+  #form-modal.open #form-main-grid > .section-card {
+    transform-origin: top center;
+  }
   #form-modal.open #form-main-grid > .section-card:nth-child(1) {
-    animation: ttFormCardIn 300ms var(--tt-expo) 55ms both;
+    animation: ttBentoFlipIn 360ms var(--tt-expo) 80ms both;
   }
   #form-modal.open #form-main-grid > .section-card:nth-child(2) {
-    animation: ttFormCardIn 300ms var(--tt-expo) 100ms both;
+    animation: ttBentoFlipIn 360ms var(--tt-expo) 150ms both;
   }
   #form-modal.open #form-main-grid > .section-card:nth-child(3) {
-    animation: ttFormCardIn 300ms var(--tt-expo) 145ms both;
+    animation: ttBentoFlipIn 360ms var(--tt-expo) 220ms both;
   }
   #form-modal.open #form-repair-container > .section-card {
-    animation: ttFormCardIn 320ms var(--tt-expo) 175ms both;
+    transform-origin: top center;
+    animation: ttBentoFlipIn 380ms var(--tt-expo) 240ms both;
   }
   #form-modal.open #img-grid .img-slot:nth-child(1) {
-    animation: ttFormCardIn 260ms var(--tt-expo) 205ms both;
+    animation: ttSlotDealIn 340ms var(--tt-expo) 260ms both;
   }
   #form-modal.open #img-grid .img-slot:nth-child(2) {
-    animation: ttFormCardIn 260ms var(--tt-expo) 245ms both;
+    animation: ttSlotDealIn 340ms var(--tt-expo) 320ms both;
   }
   #form-modal.open #img-grid .img-slot:nth-child(3) {
-    animation: ttFormCardIn 260ms var(--tt-expo) 285ms both;
+    animation: ttSlotDealIn 340ms var(--tt-expo) 380ms both;
   }
   #form-modal.open #img-grid .img-slot:nth-child(4) {
-    animation: ttFormCardIn 260ms var(--tt-expo) 325ms both;
+    animation: ttSlotDealIn 340ms var(--tt-expo) 440ms both;
   }
   #form-modal.open #form-sale-container .section-card {
-    animation: ttFormCardIn 300ms var(--tt-expo) 70ms both;
+    transform-origin: top center;
+    animation: ttBentoFlipIn 360ms var(--tt-expo) 100ms both;
   }
   #form-modal.open .modal-footer {
-    animation: ttFormCardIn 280ms var(--tt-expo) 185ms both;
+    animation: ttBentoFlipIn 320ms var(--tt-expo) 220ms both;
   }
 }
 @media (max-width: 640px) {
   .modal-overlay:not(#choice-modal).open {
-    animation: ttOvIn 280ms var(--tt-expo) both !important;
+    animation: ttOvIn 300ms var(--tt-expo) both !important;
   }
   .modal-overlay:not(#choice-modal).closing {
-    animation: ttOvOut 300ms cubic-bezier(.32, .72, 0, 1) both !important;
+    animation: ttOvOut 320ms cubic-bezier(.32, .72, 0, 1) both !important;
   }
   .modal-overlay:not(#choice-modal).open > .modal {
     transform-origin: 50% 100%;
-    animation: ttSheetUnfurl 360ms var(--tt-expo) both !important;
+    animation: ttSheetUnfurl 380ms var(--tt-expo) both !important;
   }
   .modal-overlay:not(#choice-modal).closing > .modal {
     transform-origin: 50% 100%;
-    animation: ttSheetTuck 300ms cubic-bezier(.32, .72, 0, 1) both !important;
+    animation: ttSheetTuck 320ms cubic-bezier(.32, .72, 0, 1) both !important;
+  }
+  #form-modal .modal-header::after {
+    content: '';
+    position: absolute;
+    top: 6px; left: 50%;
+    transform: translateX(-50%);
+    width: 44px; height: 4px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, rgba(56,189,248,.65), rgba(168,85,247,.75));
+    box-shadow: 0 0 10px rgba(56,189,248,.6);
+    pointer-events: none;
   }
   .sidebar {
     left: 0 !important;
     transform: translate3d(-106%, 0, 0) !important;
-    transition: transform .32s var(--tt-expo) !important;
+    transition: transform .34s var(--tt-expo) !important;
     will-change: transform;
   }
   .sidebar.mobile-open {
     transform: translate3d(0, 0, 0) !important;
   }
   .sidebar.mobile-open .nav-item {
-    animation: ttFormCardIn 260ms var(--tt-expo) both;
+    animation: ttFormCardIn 280ms var(--tt-expo) both;
   }
   .sidebar.mobile-open .nav-item:nth-of-type(1) { animation-delay: 25ms; }
   .sidebar.mobile-open .nav-item:nth-of-type(2) { animation-delay: 50ms; }
@@ -16546,74 +16680,84 @@ if ('serviceWorker' in navigator) {
 }
 #mobile-sidebar-overlay {
   opacity: 0;
-  transition: opacity .24s ease;
+  transition: opacity .26s ease;
 }
 #mobile-sidebar-overlay.open {
   opacity: 1;
 }
 #choice-modal.open {
-  animation: ttOvIn 260ms var(--tt-expo) both !important;
+  animation: ttOvIn 280ms var(--tt-expo) both !important;
 }
 #choice-modal.closing {
-  animation: ttOvOut 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttOvOut 280ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 #choice-modal > .choice-modal-container {
   transform-origin: var(--tt-ox, 50%) var(--tt-oy, 54%);
-  will-change: transform, opacity, clip-path;
+  will-change: transform, opacity;
 }
 #choice-modal.open .choice-modal-container {
-  animation: ttIrisOpen 340ms var(--tt-expo) both !important;
+  animation: ttIrisOpen 440ms var(--tt-expo) both !important;
 }
 #choice-modal.closing .choice-modal-container {
-  animation: ttIrisClose 240ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttIrisClose 280ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 #choice-modal.open .choice-card.repair-card {
-  animation: ttWingLeftIn 320ms var(--tt-expo) 60ms both !important;
+  transform-origin: left center;
+  animation: ttWingLeftIn 420ms var(--tt-expo) 65ms both !important;
 }
 #choice-modal.open .choice-card.sale-card {
-  animation: ttWingRightIn 320ms var(--tt-expo) 100ms both !important;
+  transform-origin: right center;
+  animation: ttWingRightIn 420ms var(--tt-expo) 105ms both !important;
+}
+#choice-modal.closing .choice-card.repair-card {
+  transform-origin: left center;
+  animation: ttWingLeftOut 260ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+#choice-modal.closing .choice-card.sale-card {
+  transform-origin: right center;
+  animation: ttWingRightOut 260ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .img-viewer-overlay.open {
-  animation: ttOvIn 260ms var(--tt-expo) both !important;
+  animation: ttOvIn 280ms var(--tt-expo) both !important;
 }
 .img-viewer-overlay.closing {
-  animation: ttOvOut 260ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttOvOut 280ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .img-viewer-overlay.open .img-viewer-canvas,
 .img-viewer-overlay.open .img-viewer-ui {
-  animation: ttIrisOpen 340ms var(--tt-expo) both !important;
+  animation: ttIrisOpen 360ms var(--tt-expo) both !important;
 }
 .img-viewer-overlay.closing .img-viewer-canvas,
 .img-viewer-overlay.closing .img-viewer-ui {
-  animation: ttIrisClose 260ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttIrisClose 280ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .mb-overlay.open {
-  animation: ttOvIn 280ms var(--tt-expo) both !important;
+  animation: ttOvIn 300ms var(--tt-expo) both !important;
 }
 .mb-overlay.closing {
-  animation: ttOvOut 320ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttOvOut 360ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .mb-overlay.open .mb-panel {
-  animation: ttModalPortalOpen 360ms var(--tt-expo) both !important;
+  animation: ttModalPortalOpen 400ms var(--tt-expo) both !important;
 }
 .mb-overlay.closing .mb-panel {
-  animation: ttModalPortalClose 320ms cubic-bezier(.4, 0, .2, 1) both !important;
+  animation: ttModalPortalClose 360ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .chat-popup, .notes-popup {
-  clip-path: inset(70% 0% 0% 70% round 28px);
-  transform: scale(.80) translate3d(14px, 24px, 0);
+  transform-origin: bottom right;
+  transform: perspective(900px) scale(.72) translate3d(18px, 32px, 0) rotateX(14deg);
   opacity: 0;
-  will-change: clip-path, transform, opacity;
-  transition: clip-path 220ms cubic-bezier(.4, 0, .2, 1), transform 220ms cubic-bezier(.4, 0, .2, 1), opacity 180ms ease !important;
+  will-change: transform, opacity;
+  transition: transform 240ms cubic-bezier(.4, 0, .2, 1), opacity 180ms ease !important;
 }
 .chat-popup.open, .notes-popup.open {
-  clip-path: inset(0% 0% 0% 0% round 20px);
-  transform: scale(1) translate3d(0, 0, 0);
+  transform: perspective(900px) scale(1) translate3d(0, 0, 0) rotateX(0deg);
   opacity: 1;
-  transition: clip-path 320ms var(--tt-expo), transform 320ms var(--tt-expo), opacity 220ms ease !important;
+  transition: transform 360ms var(--tt-expo), opacity 220ms ease !important;
 }
 #model-dropdown, #sale-model-dropdown, .gemini-dropdown-menu.show {
-  animation: ttDropUnfold 220ms var(--tt-expo) both;
+  transform-origin: top center;
+  animation: ttDropUnfold 260ms var(--tt-expo) both;
 }
 .modal-overlay.open:not(#choice-modal) .modal-header::before,
 .mb-overlay.open .mb-bar::before,
@@ -16627,25 +16771,28 @@ if ('serviceWorker' in navigator) {
   box-shadow: 0 0 12px rgba(56,189,248,.65);
   animation: ttLaserExpand 520ms var(--tt-expo) 1 both;
 }
+.sel-bar {
+  transform-origin: top center;
+}
 .sel-bar.show {
   display: flex;
-  will-change: clip-path, transform, opacity;
-  animation: ttBladeOpen 300ms var(--tt-expo) both !important;
+  will-change: transform, opacity;
+  animation: ttHingeOpen 360ms var(--tt-expo) both !important;
   box-shadow: 0 8px 26px rgba(59,130,246,.22), inset 0 1px 0 rgba(255,255,255,.10);
 }
 .sel-bar.closing {
   display: flex;
   pointer-events: none;
-  will-change: clip-path, transform, opacity;
-  animation: ttBladeClose 220ms cubic-bezier(.4, 0, .2, 1) both !important;
+  will-change: transform, opacity;
+  animation: ttHingeClose 260ms cubic-bezier(.4, 0, .2, 1) both !important;
 }
 .sel-bar.show .sel-bar-actions > .btn {
-  animation: ttBtnPop 240ms var(--tt-expo) both;
+  animation: ttBtnPop 260ms var(--tt-expo) both;
 }
-.sel-bar.show .sel-bar-actions > .btn:nth-child(1) { animation-delay: 40ms; }
-.sel-bar.show .sel-bar-actions > .btn:nth-child(2) { animation-delay: 70ms; }
-.sel-bar.show .sel-bar-actions > .btn:nth-child(3) { animation-delay: 100ms; }
-.sel-bar.show .sel-bar-actions > .btn:nth-child(4) { animation-delay: 130ms; }
+.sel-bar.show .sel-bar-actions > .btn:nth-child(1) { animation-delay: 50ms; }
+.sel-bar.show .sel-bar-actions > .btn:nth-child(2) { animation-delay: 85ms; }
+.sel-bar.show .sel-bar-actions > .btn:nth-child(3) { animation-delay: 120ms; }
+.sel-bar.show .sel-bar-actions > .btn:nth-child(4) { animation-delay: 155ms; }
 .toast {
   animation: ttToastLuxeIn 240ms var(--tt-fluid) both !important;
   box-shadow: 0 14px 36px rgba(0,0,0,.48), 0 0 0 1px rgba(255,255,255,.08);
@@ -16676,12 +16823,12 @@ input:focus, select:focus, textarea:focus {
 }
 .tt-confirm-overlay.open {
   display: flex;
-  animation: ttOvIn 240ms var(--tt-expo) both;
+  animation: ttOvIn 260ms var(--tt-expo) both;
 }
 .tt-confirm-overlay.closing {
   display: flex;
   pointer-events: none;
-  animation: ttOvOut 240ms cubic-bezier(.4, 0, .2, 1) both;
+  animation: ttOvOut 260ms cubic-bezier(.4, 0, .2, 1) both;
 }
 .tt-confirm-card {
   width: 100%;
@@ -16703,13 +16850,13 @@ input:focus, select:focus, textarea:focus {
     linear-gradient(180deg, #171b27, #10131c);
 }
 .tt-confirm-overlay.open > .tt-confirm-card {
-  animation: ttDiamondOpen 320ms var(--tt-expo) both;
+  animation: ttDiamondOpen 380ms var(--tt-expo) both;
 }
 .tt-confirm-overlay.closing > .tt-confirm-card {
-  animation: ttDiamondClose 240ms cubic-bezier(.4, 0, .2, 1) both;
+  animation: ttDiamondClose 260ms cubic-bezier(.4, 0, .2, 1) both;
 }
 .tt-confirm-overlay.open .tt-confirm-icon {
-  animation: ttIconPop 340ms var(--tt-expo) 60ms both;
+  animation: ttIconPop 360ms var(--tt-expo) 65ms both;
 }
 .tt-confirm-card::before {
   content: '';
@@ -16811,13 +16958,15 @@ input:focus, select:focus, textarea:focus {
   .tt-confirm-overlay.open, .tt-confirm-overlay.closing,
   .tt-confirm-overlay.open > .tt-confirm-card, .tt-confirm-overlay.closing > .tt-confirm-card,
   .tt-confirm-overlay.open .tt-confirm-icon, .tt-confirm-card::before,
-  #app, .tt-portal-ring,
+  #app, .tt-portal-ring, .tt-morph-ghost, #tt-page-curtain,
+  #ticket-tbody > tr.tt-row-landed > td,
   .modal-overlay.open, .modal-overlay.closing,
   .modal-overlay.open > .modal, .modal-overlay.closing > .modal,
   #form-modal.open .section-card, #form-modal.open #img-grid .img-slot, #form-modal.open .modal-footer,
   #choice-modal.open, #choice-modal.closing,
   #choice-modal.open .choice-modal-container, #choice-modal.closing .choice-modal-container,
   #choice-modal.open .choice-card.repair-card, #choice-modal.open .choice-card.sale-card,
+  #choice-modal.closing .choice-card.repair-card, #choice-modal.closing .choice-card.sale-card,
   .img-viewer-overlay.open, .img-viewer-overlay.closing,
   .img-viewer-overlay.open .img-viewer-canvas, .img-viewer-overlay.closing .img-viewer-canvas,
   .img-viewer-overlay.open .img-viewer-ui, .img-viewer-overlay.closing .img-viewer-ui,
@@ -16859,6 +17008,82 @@ input:focus, select:focus, textarea:focus {
     setTimeout(cleanup, 460);
   };
 
+  window.ttHeroMorphOpen = function(el, panel, srcRect) {
+    if (reducedMotion() || !el || !panel || !srcRect) return;
+    if (typeof panel.animate !== 'function') return;
+    const tr = panel.getBoundingClientRect();
+    if (!tr.width || !tr.height) return;
+    const dx = (srcRect.left + srcRect.width / 2) - (tr.left + tr.width / 2);
+    const dy = (srcRect.top + srcRect.height / 2) - (tr.top + tr.height / 2);
+    const sx = Math.max(0.18, Math.min(1.15, srcRect.width / tr.width));
+    const sy = Math.max(0.08, Math.min(1.15, srcRect.height / tr.height));
+    el.classList.add('tt-morph-active');
+    try {
+      const ghost = document.createElement('div');
+      ghost.className = 'tt-morph-ghost';
+      ghost.style.left = srcRect.left + 'px';
+      ghost.style.top = srcRect.top + 'px';
+      ghost.style.width = srcRect.width + 'px';
+      ghost.style.height = srcRect.height + 'px';
+      ghost.style.borderRadius = '12px';
+      document.body.appendChild(ghost);
+      const gDx = (tr.left + tr.width / 2) - (srcRect.left + srcRect.width / 2);
+      const gDy = (tr.top + tr.height / 2) - (srcRect.top + srcRect.height / 2);
+      const gSx = tr.width / Math.max(srcRect.width, 1);
+      const gSy = tr.height / Math.max(srcRect.height, 1);
+      const ga = ghost.animate([
+        { opacity: 0.95, transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+        { opacity: 0.52, transform: 'translate3d(' + (gDx * 0.72).toFixed(1) + 'px, ' + (gDy * 0.72).toFixed(1) + 'px, 0) scale(' + (1 + (gSx - 1) * 0.75).toFixed(3) + ', ' + (1 + (gSy - 1) * 0.75).toFixed(3) + ')' },
+        { opacity: 0, transform: 'translate3d(' + gDx.toFixed(1) + 'px, ' + gDy.toFixed(1) + 'px, 0) scale(' + gSx.toFixed(3) + ', ' + gSy.toFixed(3) + ')' }
+      ], { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'forwards' });
+      const rmGhost = () => { if (ghost.parentNode) ghost.remove(); };
+      ga.onfinish = rmGhost;
+      setTimeout(rmGhost, 460);
+    } catch (_) {}
+    try {
+      panel.animate([
+        { opacity: 0.28, transform: 'translate3d(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px, 0) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' }
+      ], { duration: 440, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'none' });
+    } catch (_) {}
+  };
+
+  window.ttHeroMorphClose = function(el, dur) {
+    if (reducedMotion() || !el) return;
+    const panel = el.querySelector('.modal, .img-viewer-canvas');
+    if (!panel || typeof panel.animate !== 'function') return;
+    let targetRect = el.__ttSourceRect || null;
+    const rowId = el.__ttSourceRowId || '';
+    const rowEl = rowId ? document.getElementById(rowId) : null;
+    if (rowEl && rowEl.offsetParent !== null) {
+      const rr = rowEl.getBoundingClientRect();
+      if (rr.width > 0 && rr.height > 0) targetRect = { left: rr.left, top: rr.top, width: rr.width, height: rr.height };
+    }
+    if (!targetRect) return;
+    const tr = panel.getBoundingClientRect();
+    if (!tr.width || !tr.height) return;
+    const dx = (targetRect.left + targetRect.width / 2) - (tr.left + tr.width / 2);
+    const dy = (targetRect.top + targetRect.height / 2) - (tr.top + tr.height / 2);
+    const sx = Math.max(0.18, Math.min(1.15, targetRect.width / tr.width));
+    const sy = Math.max(0.08, Math.min(1.15, targetRect.height / tr.height));
+    el.classList.add('tt-morph-closing');
+    try {
+      panel.animate([
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+        { opacity: 0, transform: 'translate3d(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px, 0) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')' }
+      ], { duration: Math.max(180, dur || 320), easing: 'cubic-bezier(.32, 0, .2, 1)', fill: 'forwards' });
+    } catch (_) {}
+    if (rowEl) {
+      setTimeout(() => {
+        if (!document.body.contains(rowEl)) return;
+        rowEl.classList.remove('tt-row-landed');
+        void rowEl.offsetWidth;
+        rowEl.classList.add('tt-row-landed');
+        setTimeout(() => rowEl.classList.remove('tt-row-landed'), 680);
+      }, Math.max(100, (dur || 320) - 90));
+    }
+  };
+
   let selBarCloseTimer = 0;
   window.ttSetSelBarOpen = function(bar, open) {
     if (!bar) return;
@@ -16875,7 +17100,7 @@ input:focus, select:focus, textarea:focus {
       }
       clearTimeout(selBarCloseTimer);
       bar.classList.add('closing');
-      selBarCloseTimer = setTimeout(() => bar.classList.remove('closing'), 230);
+      selBarCloseTimer = setTimeout(() => bar.classList.remove('closing'), 270);
     }
   };
 
@@ -17198,10 +17423,29 @@ input:focus, select:focus, textarea:focus {
   const PAGE_ORDER = { list: 0, stats: 1, notes: 2, chat: 3, 'ticket-history': 4, accounts: 5, settings: 6 };
   let lastPageId = 'list';
 
+  let curtainTimer = 0;
+  function triggerPageCurtain(isBack) {
+    if (reducedMotion() || !document.body) return;
+    let c = document.getElementById('tt-page-curtain');
+    if (!c) {
+      c = document.createElement('div');
+      c.id = 'tt-page-curtain';
+      c.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(c);
+    }
+    c.classList.remove('wipe-forward', 'wipe-back');
+    void c.offsetWidth;
+    c.classList.add(isBack ? 'wipe-back' : 'wipe-forward');
+    clearTimeout(curtainTimer);
+    curtainTimer = setTimeout(() => c.classList.remove('wipe-forward', 'wipe-back'), 410);
+  }
+
   window.ttOnShowPageMotion = function(id, targetPage) {
+    const changed = id !== lastPageId;
     const prevIdx = PAGE_ORDER[lastPageId] ?? 0;
     const nextIdx = PAGE_ORDER[id] ?? 0;
-    const dir = nextIdx >= prevIdx ? 'tt-dir-forward' : 'tt-dir-back';
+    const isBack = nextIdx < prevIdx;
+    const dir = isBack ? 'tt-dir-back' : 'tt-dir-forward';
     lastPageId = id;
 
     document.querySelectorAll('.page').forEach((p) => {
@@ -17213,6 +17457,8 @@ input:focus, select:focus, textarea:focus {
       void targetPage.offsetWidth;
       targetPage.classList.add(dir);
     }
+
+    if (changed) triggerPageCurtain(isBack);
 
     window.ttPulsePrismBar();
     window.ttSyncNavGlider(true);
@@ -17321,7 +17567,7 @@ input:focus, select:focus, textarea:focus {
       confirmCloseTimer = setTimeout(() => {
         el.classList.remove('closing');
         if (typeof ttSyncDialogScrollLock === 'function') ttSyncDialogScrollLock();
-      }, 250);
+      }, 270);
       if (resolve) resolve(val);
     };
     el.querySelector('#tt-confirm-cancel').addEventListener('click', () => finish(false));

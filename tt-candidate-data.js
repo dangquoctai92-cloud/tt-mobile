@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1150';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1215';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -627,11 +627,14 @@ function stage(db,changed){
  return snapshot;
 }
 function idFor(db){
- for(let n=0;n<40;n++){
-  const bytes=new Uint8Array(6);crypto.getRandomValues(bytes);
-  const id=bytes.reduce((v,b)=>v*256+b,0);
-  if(id>1000000&&!db.tickets.some(t=>String(t.id)===String(id)))return id;
- }fail('Không tạo được ID phiếu.','ID_COLLISION');
+ let maxId=0;
+ for(const t of (db.tickets||[])){
+  const n=Number(t&&t.id);
+  if(Number.isSafeInteger(n)&&n>0&&n<1000000&&n>maxId)maxId=n;
+ }
+ let cand=maxId+1;
+ while((db.tickets||[]).some(t=>String(t.id)===String(cand)))cand++;
+ return cand;
 }
 function fields(base,edited){
  const omit=new Set([...slots,...slots.map(x=>x+'_raw'),...slots.map(x=>x+'_urls'),
@@ -667,7 +670,8 @@ async function commitTicket({id,base,edited,imageStore,imageBase,actor,operation
   }
   t.local_revision=nowRev+1;t.local_updated_at=Date.now();t.needs_sync=true;t.pending_operation_id=operationId||uid();
   if(old)db.tickets[idx]=t;else db.tickets.unshift(t);
-  db.nextId=Math.max(Number(db.nextId)||1,Number(ticketId)+1);
+  if(Number.isSafeInteger(Number(ticketId))&&Number(ticketId)<1000000)
+   db.nextId=Math.max(Number(db.nextId)||1,Number(ticketId)+1);
   const committed=stage(db,{[String(ticketId)]:modified});
   return committed.tickets.find(x=>String(x.id)===String(ticketId));
  });
@@ -1102,8 +1106,25 @@ async function applyServerSnapshot(rows,binding){
     rescued++;
    }
   }
-  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued)
-    return {applied:0,deleted:0,skipped:skipped.length,rescued:0,outbox:db.outbox.length,
+  let pruned=0;
+  if(binding.authoritativePrune===true){
+   const nextTickets=[];
+   for(const t of db.tickets){
+    const tid=t&&String(t.id);
+    if(t&&!t.__demo&&tid&&!seen.has(tid)&&!pending.has(tid)){pruned++;continue;}
+    nextTickets.push(t);
+   }
+   db.tickets=nextTickets;
+   if(Array.isArray(db.ackedDeletes)){
+    const nextAck=db.ackedDeletes.filter(x=>{
+     const n=Number(x&&x.ticketId);
+     return !(Number.isSafeInteger(n)&&n>0&&n<1000000);
+    });
+    if(nextAck.length!==db.ackedDeletes.length){db.ackedDeletes=nextAck;pruned++;}
+   }
+  }
+  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned)
+    return {applied:0,deleted:0,skipped:skipped.length,rescued:0,pruned:0,outbox:db.outbox.length,
       tombstones:db.tombstones.length};
   for(const r of graveUpdates)
    ttPersistRemoteDeleteWatermark(db,{ticketId:r.id,revision:r.revision,
@@ -1113,13 +1134,16 @@ async function applyServerSnapshot(rows,binding){
   for(const row of updates){
    const idx=db.tickets.findIndex(t=>String(t.id)===String(row.id));
    if(idx>=0)db.tickets[idx]=row;else db.tickets.push(row);
-   const numeric=Number(row.id);
-   if(Number.isSafeInteger(numeric)&&numeric>=0)
-     db.nextId=Math.max(Number(db.nextId)||1,numeric+1);
   }
+  let maxSeqId=0;
+  for(const t of db.tickets){
+   const numeric=Number(t&&t.id);
+   if(Number.isSafeInteger(numeric)&&numeric>0&&numeric<1000000&&numeric>maxSeqId)maxSeqId=numeric;
+  }
+  db.nextId=maxSeqId+1;
   pendingActiveBinding={datasetId:binding.datasetId,endpoint:binding.url};
   const saved=stage(db,{});
-  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,rescued,
+  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,rescued,pruned,
     outbox:saved.outbox.length,tombstones:saved.tombstones.length};
  });
 }
