@@ -4879,10 +4879,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1350"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1405"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1350';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1405';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -11570,10 +11570,11 @@ async function pullFromSheets(opts) {
   let rescueMissingLocal=false;
   let needRenumberPrune=false;
   try{
-   needRenumberPrune=localStorage.getItem('tt_renumber_seq_20261206_v2')!=='1';
+   needRenumberPrune=localStorage.getItem('tt_renumber_seq_20261206_v3')!=='1';
    rescueMissingLocal=!needRenumberPrune && localStorage.getItem('tt_rescue_missing_taichay777_v1')==='1';
    if(needRenumberPrune){
     localStorage.removeItem('tt_renumber_seq_20261206_v1');
+    localStorage.removeItem('tt_renumber_seq_20261206_v2');
     localStorage.removeItem('tt_rescue_missing_taichay777_v1');
    }
   }catch(_){}
@@ -11598,7 +11599,8 @@ async function pullFromSheets(opts) {
   try{
    localStorage.removeItem('tt_rescue_missing_taichay777_v1');
    if(needRenumberPrune){
-    localStorage.setItem('tt_renumber_seq_20261206_v2','1');
+    localStorage.setItem('tt_renumber_seq_20261206_v3','1');
+    localStorage.removeItem('tt_renumber_seq_20261206_v2');
     localStorage.removeItem('tt_renumber_seq_20261206_v1');
    }
   }catch(_){}

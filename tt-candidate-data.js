@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1350';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-1405';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -951,6 +951,41 @@ async function applyServerSnapshot(rows,binding){
    if(!previous||Number(previous.revision)<Number(revision))
      map.set(key,{revision:Number(revision),kind,source});
   };
+  if(binding.authoritativePrune===true){
+   const serverActiveIds=new Set(),serverDeletedIds=new Set();
+   for(const entry of rows){
+    if(!entry||entry.ticketId===null||entry.ticketId===undefined)continue;
+    const sid=String(entry.ticketId);
+    if(entry.deleted===true)serverDeletedIds.add(sid);else serverActiveIds.add(sid);
+   }
+   const isSupersededId=(tid,rev,ds)=>{
+    const sid=String(tid??''),n=Number(sid);
+    if(ds&&ds!==binding.datasetId)return true;
+    if(Number.isSafeInteger(n)&&n>=1000000)return true;
+    if(serverDeletedIds.has(sid))return true;
+    if(Number(rev||0)<20)return true;
+    return false;
+   };
+   if(Array.isArray(db.outbox)){
+    const nextOut=db.outbox.filter(op=>!op||!isSupersededId(op.ticketId,op.revision,op.datasetId));
+    if(nextOut.length!==db.outbox.length){db.outbox=nextOut;pruned++;}
+   }
+   if(Array.isArray(db.tombstones)){
+    const nextTomb=db.tombstones.filter(tb=>{
+     if(!tb)return false;
+     const sid=String(tb.ticketId??''),n=Number(sid);
+     const stale=(tb.datasetId&&tb.datasetId!==binding.datasetId)||
+      (Number.isSafeInteger(n)&&n>=1000000)||serverDeletedIds.has(sid)||serverActiveIds.has(sid);
+     return !stale;
+    });
+    if(nextTomb.length!==db.tombstones.length){db.tombstones=nextTomb;pruned++;}
+   }
+   for(const t of db.tickets){
+    if(t&&(t.needs_sync||t.pending_operation_id)&&isSupersededId(t.id,t.local_revision,null)){
+     delete t.needs_sync;delete t.pending_operation_id;pruned++;
+    }
+   }
+  }
   for(const op of [...(db.outbox||[]),...(db.tombstones||[])]){
    const id=String(op.ticketId),dataset=op.datasetId,endpoint=op.endpoint;
    if(dataset&&dataset!==binding.datasetId)
