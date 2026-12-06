@@ -4403,30 +4403,6 @@ input:focus, select:focus, textarea:focus,
                   <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttSamScanDevice(true)">Quét lại</button>
                 </div>
               </div>
-              <div class="sam-fallback-row">
-                <div class="field">
-                  <label for="sam-fallback-model">Hoặc chọn nhanh dòng máy</label>
-                  <select id="sam-fallback-model" onchange="ttSamOnFallbackSelect()"></select>
-                </div>
-                <div class="field">
-                  <label for="sam-code-input">Mã kỹ thuật (SM-xxxx)</label>
-                  <input type="text" id="sam-code-input" placeholder="VD: SM-A546E" oninput="this.value=this.value.toUpperCase()">
-                </div>
-                <div class="field">
-                  <label for="sam-csc-select">Vùng CSC</label>
-                  <select id="sam-csc-select">
-                    <option value="XXV">XXV — Việt Nam</option>
-                    <option value="THL">THL — Thái Lan</option>
-                    <option value="XSP">XSP — Singapore</option>
-                    <option value="KOO">KOO — Hàn Quốc</option>
-                    <option value="XAA">XAA — Mỹ (Unlocked)</option>
-                    <option value="EUX">EUX — Châu Âu</option>
-                  </select>
-                </div>
-                <div class="field" style="display:flex;align-items:flex-end">
-                  <button type="button" class="btn btn-blue" style="width:100%;justify-content:center" id="sam-btn-lookup" onclick="ttSamLookupManual()">Tìm FW</button>
-                </div>
-              </div>
             </div>
 
             <div id="sam-detect-ready" style="display:none">
@@ -5274,10 +5250,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2115"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2130"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2115';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2130';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17002,7 +16978,6 @@ if ('serviceWorker' in navigator) {
   border-radius: 12px;
   background: rgba(59,130,246,.07);
   border: 1px dashed rgba(96,165,250,.32);
-  margin-bottom: 12px;
 }
 .sam-wait-msg {
   font-size: 12.5px;
@@ -17010,12 +16985,6 @@ if ('serviceWorker' in navigator) {
   color: #dbeafe;
 }
 .sam-wait-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sam-fallback-row {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 130px;
-  gap: 10px;
-  align-items: end;
-}
 .sam-detected-bar {
   display: flex;
   align-items: center;
@@ -19915,23 +19884,6 @@ input:focus, select:focus, textarea:focus {
     };
   }
 
-  function samPopulateFallbackModels() {
-    const sel = document.getElementById('sam-fallback-model');
-    if (!sel) return;
-    const list = (typeof BRANDS_MODELS === 'object' && BRANDS_MODELS && Array.isArray(BRANDS_MODELS.Samsung))
-      ? BRANDS_MODELS.Samsung
-      : Object.keys(SAMSUNG_MODEL_CODES);
-    const frag = document.createDocumentFragment();
-    list.forEach(name => {
-      const o = document.createElement('option');
-      o.value = name;
-      o.textContent = name + (SAMSUNG_MODEL_CODES[name] ? (' (' + SAMSUNG_MODEL_CODES[name] + ')') : '');
-      frag.appendChild(o);
-    });
-    sel.replaceChildren(frag);
-    window.ttSamOnFallbackSelect();
-  }
-
   function samPopulateTickets() {
     const sel = document.getElementById('sam-ticket-select');
     if (!sel) return;
@@ -20183,7 +20135,6 @@ input:focus, select:focus, textarea:focus {
     renderBridgeBadges();
     if (!sam.inited) {
       sam.inited = true;
-      samPopulateFallbackModels();
       window.ttSamSetDataMode('keep');
     }
     samPopulateTickets();
@@ -20246,26 +20197,17 @@ input:focus, select:focus, textarea:focus {
           return;
         }
         if (d && d.connected && !d.modelCode) {
-          const fn = String(d.friendlyName || '').toLowerCase();
-          const matchedKey = Object.keys(SAMSUNG_MODEL_CODES).find(k => {
-            const shortName = k.toLowerCase().replace(/^samsung\s+/, '');
-            return fn && fn.includes(shortName);
-          });
-          if (matchedKey) {
-            const fbSel = document.getElementById('sam-fallback-model');
-            if (fbSel) { fbSel.value = matchedKey; window.ttSamOnFallbackSelect(); }
-          }
           const waitMsg = document.querySelector('#sam-detect-waiting .sam-wait-msg');
           if (waitMsg) {
             const ver = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.1.0) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
-                  : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" hoặc chọn dòng máy bên dưới!`)
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.1.0) để tự đọc Model/CSC/Bit!`
+                  : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }
-          if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc chọn máy ở danh sách dưới.`, 'warn');
+          if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc đưa vào Download Mode để tự nhận diện.`, 'warn');
           return;
         }
       }
@@ -20299,37 +20241,6 @@ input:focus, select:focus, textarea:focus {
     }
   };
 
-  window.ttSamOnFallbackSelect = function() {
-    const sel = document.getElementById('sam-fallback-model');
-    const inp = document.getElementById('sam-code-input');
-    if (sel && inp && SAMSUNG_MODEL_CODES[sel.value]) {
-      inp.value = SAMSUNG_MODEL_CODES[sel.value];
-    }
-  };
-
-  window.ttSamLookupManual = function() {
-    const inp = document.getElementById('sam-code-input');
-    const cscSel = document.getElementById('sam-csc-select');
-    const fbSel = document.getElementById('sam-fallback-model');
-    const code = samNormalizeCode(inp ? inp.value : '');
-    if (!code || code.length < 6) {
-      if (typeof toast === 'function') toast('Hãy chọn dòng máy hoặc nhập đúng mã SM-xxxx!', 'warning');
-      return;
-    }
-    const csc = cscSel ? cscSel.value : 'XXV';
-    const name = SAMSUNG_CODE_TO_NAME[code] || (fbSel ? fbSel.value : '') || ('Samsung ' + code);
-    samApplyDetectedDevice({
-      name,
-      modelCode: code,
-      csc,
-      bit: 'Kiểm tra khi cắm cáp',
-      imei: 'Tra cứu thủ công',
-      bat: '—',
-      port: 'Chế độ tra cứu',
-      mode: 'Sẵn sàng tải ROM'
-    });
-  };
-
   window.ttSamResetDevice = function() {
     if (window.__ttSamRunning) return;
     clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
@@ -20345,7 +20256,7 @@ input:focus, select:focus, textarea:focus {
     sam.partIdx = -1;
     renderBootloaderCard('sam-bl-card', null);
     samRenderSteps();
-    samLog('Đã đặt lại Bước 01 để chọn hoặc cắm máy khác.', 'info');
+    samLog('Đã đặt lại Bước 01 — đang chờ cắm thiết bị Samsung khác.', 'info');
     if (state.bridgeStatus === 'online') {
       setTimeout(() => {
         const pg = document.getElementById('page-flash');
@@ -20546,7 +20457,7 @@ input:focus, select:focus, textarea:focus {
 
   window.ttSamDownloadFw = async function() {
     if (!sam.fw) {
-      if (typeof toast === 'function') toast('Hãy nhận diện hoặc chọn dòng máy ở Bước 01 trước!', 'warning');
+      if (typeof toast === 'function') toast('Hãy kết nối và nhận diện thiết bị Samsung ở Bước 01 trước!', 'warning');
       return;
     }
     if (sam.pickingSave) {
