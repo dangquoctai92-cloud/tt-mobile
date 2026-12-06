@@ -4379,7 +4379,7 @@ input:focus, select:focus, textarea:focus,
               <button type="button" class="sam-drv-action" id="sam-drv-odin-btn" onclick="ttFlashDownloadBridge()" style="display:none">Cập nhật App PC</button>
             </div>
           </div>
-          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver, Bridge PC và quét thiết bị USB">↻ Kiểm tra</button>
         </div>
 
         <div class="sam-steps-stack">
@@ -4400,7 +4400,6 @@ input:focus, select:focus, textarea:focus,
                 <div class="sam-wait-msg">Chờ cắm cáp USB...</div>
                 <div class="sam-wait-actions">
                   <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" id="sam-btn-check-bl-wait" onclick="ttSamCheckBootloader()">Kiểm tra Bootloader</button>
-                  <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttSamScanDevice(true)">Quét lại</button>
                 </div>
               </div>
             </div>
@@ -4576,7 +4575,7 @@ input:focus, select:focus, textarea:focus,
               <button type="button" class="sam-drv-action" id="mi-drv-engine-btn" onclick="ttFlashDownloadBridge()" style="display:none">Cập nhật App PC</button>
             </div>
           </div>
-          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver, Bridge PC và quét thiết bị USB">↻ Kiểm tra</button>
         </div>
 
         <div class="sam-steps-stack">
@@ -4595,9 +4594,6 @@ input:focus, select:focus, textarea:focus,
             <div id="mi-detect-waiting">
               <div class="sam-wait-row">
                 <div class="sam-wait-msg">Chờ cắm cáp USB...</div>
-                <div class="sam-wait-actions">
-                  <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttMiScanDevice(true)">Quét lại</button>
-                </div>
               </div>
             </div>
 
@@ -4834,7 +4830,7 @@ input:focus, select:focus, textarea:focus,
               <button type="button" class="sam-drv-action is-accent" id="ws-drv-adb-btn" onclick="ttFlashSetupAdb()" style="display:none">⬇ Cài ADB</button>
             </div>
           </div>
-          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver, Bridge PC và quét thiết bị USB">↻ Kiểm tra</button>
         </div>
 
         <div class="fl-workspace">
@@ -5504,10 +5500,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2360"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2370"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2360';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2370';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -20095,6 +20091,15 @@ input:focus, select:focus, textarea:focus {
           if (vmi && vmi.style.display !== 'none' && typeof window.ttMiInitView === 'function') {
             window.ttMiInitView();
           }
+        } else if (verbose) {
+          const vs = document.getElementById('fl-view-samsung');
+          if (vs && vs.style.display !== 'none' && typeof window.ttSamScanDevice === 'function') {
+            window.ttSamScanDevice(true);
+          }
+          const vmi = document.getElementById('fl-view-xiaomi');
+          if (vmi && vmi.style.display !== 'none' && typeof window.ttMiScanDevice === 'function') {
+            window.ttMiScanDevice(true);
+          }
         }
         return true;
       }
@@ -21093,7 +21098,7 @@ input:focus, select:focus, textarea:focus {
               waitMsg.textContent = d.inDownloadMode
                 ? (oldBridge
                     ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.1) để tự đọc Model/CSC/Bit!`
-                    : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
+                    : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "↻ Kiểm tra" để đọc Model/CSC/Bit!`)
                 : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
             }
             if (verbose) samLog(`Đã thấy cáp USB Samsung (${d.mode || d.port}). Bật ADB hoặc đưa vào Download Mode để tự nhận diện.`, 'warn');
