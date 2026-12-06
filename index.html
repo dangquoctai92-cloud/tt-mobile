@@ -4511,6 +4511,8 @@ input:focus, select:focus, textarea:focus,
               </button>
             </div>
 
+            <div class="sam-result-banner" id="sam-result-banner" role="status" aria-live="polite"></div>
+
             <div class="sam-flash-hud" id="sam-flash-hud">
               <div class="fl-progress-track" style="margin:0 0 8px">
                 <div class="fl-progress-fill" id="sam-flash-fill"></div>
@@ -5247,10 +5249,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2205"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2220"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2205';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2220';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17207,6 +17209,87 @@ if ('serviceWorker' in navigator) {
   margin-top: 5px;
   min-height: 16px;
 }
+.sam-flash-hud.is-pass {
+  border-color: rgba(16,185,129,.48);
+}
+.sam-result-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 15px;
+  border-radius: 13px;
+  margin-bottom: 12px;
+}
+.sam-result-banner.is-show { display: flex; }
+.sam-result-banner.is-pass {
+  background: rgba(16,185,129,.13);
+  border: 1px solid rgba(16,185,129,.55);
+}
+.sam-result-banner.is-err {
+  background: rgba(239,68,68,.12);
+  border: 1px solid rgba(239,68,68,.52);
+}
+.sam-result-banner.is-warn {
+  background: rgba(245,158,11,.10);
+  border: 1px solid rgba(245,158,11,.50);
+}
+.sam-result-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.sam-result-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.sam-result-banner.is-pass .sam-result-icon {
+  background: rgba(16,185,129,.22);
+  color: #6ee7b7;
+}
+.sam-result-banner.is-err .sam-result-icon {
+  background: rgba(239,68,68,.22);
+  color: #fca5a5;
+}
+.sam-result-banner.is-warn .sam-result-icon {
+  background: rgba(245,158,11,.22);
+  color: #fcd34d;
+}
+.sam-result-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+.sam-result-banner.is-pass .sam-result-title { color: #a7f3d0; }
+.sam-result-banner.is-err .sam-result-title { color: #fecaca; }
+.sam-result-banner.is-warn .sam-result-title { color: #fde68a; }
+.sam-result-meta {
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--text2);
+  margin-top: 2px;
+}
+.sam-result-note {
+  font-size: 12px;
+  color: var(--text2);
+  margin-top: 4px;
+}
+.sam-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .sam-log-details {
   border: 1px solid rgba(255,255,255,.07);
   border-radius: 11px;
@@ -19844,6 +19927,8 @@ input:focus, select:focus, textarea:focus {
     dataMode: 'keep',  // keep | wipe
     dlDone: false,
     flashDone: false,
+    hasResultBanner: false,
+    lastJobSig: '',
     stageIdx: -1,
     partIdx: -1,
     wakeSentinel: null
@@ -20014,16 +20099,128 @@ input:focus, select:focus, textarea:focus {
     const btnDl = document.getElementById('sam-btn-download');
     if (btnDl) btnDl.disabled = !sam.fw || !!sam.fwWatchTimer || !!window.__ttSamRunning;
     if (s3) {
-      s3.classList.toggle('is-locked', !sam.dlDone);
+      s3.classList.toggle('is-locked', !(sam.dlDone || window.__ttSamRunning || sam.flashDone || sam.hasResultBanner));
       s3.classList.toggle('is-active', sam.dlDone && !sam.flashDone);
       s3.classList.toggle('is-done', sam.flashDone);
     }
-    if (btnStart) btnStart.disabled = !sam.dlDone || !!window.__ttSamRunning;
+    if (btnStart) {
+      btnStart.disabled = !sam.dlDone || !!window.__ttSamRunning;
+      btnStart.textContent = sam.flashDone ? '↻ Nạp lại' : '▶ Bắt đầu';
+    }
     if (btnAbort) btnAbort.style.display = window.__ttSamRunning ? '' : 'none';
-    if (!window.__ttSamRunning && !sam.flashDone) {
+    if (sam.flashDone) {
+      samSetBadge('sam-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
+    } else if (!window.__ttSamRunning && !sam.hasResultBanner) {
       samSetBadge('sam-s3-badge', sam.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', sam.dlDone ? 'is-run' : 'is-idle');
     }
     samRenderPipeline();
+  }
+
+  function samFormatDuration(ms) {
+    if (!ms || !isFinite(ms) || ms < 0) return '—';
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function samJobSignature(st) {
+    if (!st) return '';
+    return String(st.finishedAtMs || st.startedAtMs || st.updatedAtMs || '') + '|' +
+      String(st.pass ? 'P' : (st.error ? 'E' : (st.running ? 'R' : 'I'))) + '|' +
+      String(Array.isArray(st.logs) ? st.logs.length : 0);
+  }
+
+  function samRenderResultBanner(kind, info) {
+    const el = document.getElementById('sam-result-banner');
+    const fHud = document.getElementById('sam-flash-hud');
+    if (!el) return;
+    el.replaceChildren();
+    el.className = 'sam-result-banner';
+    if (fHud) fHud.classList.remove('is-pass');
+    if (!kind) {
+      sam.hasResultBanner = false;
+      return;
+    }
+
+    const meta = info || {};
+    const isPass = kind === 'pass';
+    const isWarn = kind === 'warn';
+    sam.hasResultBanner = true;
+    el.classList.add('is-show', isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err'));
+    if (isPass && fHud) fHud.classList.add('is-pass');
+
+    const left = document.createElement('div');
+    left.className = 'sam-result-left';
+
+    const icon = document.createElement('div');
+    icon.className = 'sam-result-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = isPass ? '✓' : (isWarn ? '■' : '!');
+
+    const body = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'sam-result-title';
+    title.textContent = isPass
+      ? 'UP ROM THÀNH CÔNG (PASS!)'
+      : (isWarn ? 'TIẾN TRÌNH ĐÃ DỪNG' : 'UP ROM CHƯA HOÀN TẤT — CẦN KIỂM TRA');
+    body.appendChild(title);
+
+    if (meta.metaText) {
+      const mDiv = document.createElement('div');
+      mDiv.className = 'sam-result-meta';
+      mDiv.textContent = meta.metaText;
+      body.appendChild(mDiv);
+    }
+    if (meta.noteText) {
+      const nDiv = document.createElement('div');
+      nDiv.className = 'sam-result-note';
+      nDiv.textContent = meta.noteText;
+      body.appendChild(nDiv);
+    }
+
+    left.appendChild(icon);
+    left.appendChild(body);
+
+    const actions = document.createElement('div');
+    actions.className = 'sam-result-actions';
+    if (isPass) {
+      const btnNext = document.createElement('button');
+      btnNext.type = 'button';
+      btnNext.className = 'btn btn-green';
+      btnNext.style.cssText = 'padding:7px 13px;font-size:12px';
+      btnNext.textContent = 'Nạp máy khác';
+      btnNext.onclick = function() { window.ttSamResetDevice(); };
+      actions.appendChild(btnNext);
+    } else {
+      const btnLog = document.createElement('button');
+      btnLog.type = 'button';
+      btnLog.className = 'btn btn-ghost';
+      btnLog.style.cssText = 'padding:6px 11px;font-size:12px';
+      btnLog.textContent = 'Xem nhật ký';
+      btnLog.onclick = function() {
+        const logDet = document.getElementById('sam-log-details');
+        if (logDet) {
+          logDet.open = true;
+          logDet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      };
+      const btnClose = document.createElement('button');
+      btnClose.type = 'button';
+      btnClose.className = 'btn btn-ghost';
+      btnClose.style.cssText = 'padding:6px 11px;font-size:12px';
+      btnClose.textContent = 'Đóng';
+      btnClose.onclick = function() {
+        if (sam.lastJobSig) {
+          try { sessionStorage.setItem('tt_sam_dismissed_job', sam.lastJobSig); } catch (_) {}
+        }
+        samRenderResultBanner('');
+        samRenderSteps();
+      };
+      actions.appendChild(btnLog);
+      actions.appendChild(btnClose);
+    }
+
+    el.appendChild(left);
+    el.appendChild(actions);
   }
 
   function samApplyLocalDiskFile(lf, logPrefix) {
@@ -20044,8 +20241,10 @@ input:focus, select:focus, textarea:focus {
     if (dlPct) dlPct.textContent = '100%';
     if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
     if (dlFile) dlFile.textContent = sam.fw.packageName + ' (' + lf.path + ')';
-    const stg = document.getElementById('sam-flash-stage');
-    if (stg) stg.textContent = 'Firmware thật trên PC đã sẵn sàng — Bấm "Bắt đầu"!';
+    if (!window.__ttSamRunning && !sam.flashDone) {
+      const stg = document.getElementById('sam-flash-stage');
+      if (stg) stg.textContent = 'Firmware thật trên PC đã sẵn sàng — Bấm "Bắt đầu"!';
+    }
     samLog(`${logPrefix || 'Đã tìm thấy ROM trên PC'}: ${lf.path}`, 'ok');
     samRenderSteps();
   }
@@ -20074,6 +20273,7 @@ input:focus, select:focus, textarea:focus {
     sam.flashDone = false;
     sam.stageIdx = -1;
     sam.partIdx = -1;
+    samRenderResultBanner('');
     clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     clearInterval(sam.dlPollTimer); sam.dlPollTimer = 0;
     const cancelDlBtn = document.getElementById('sam-btn-cancel-dl');
@@ -20081,13 +20281,17 @@ input:focus, select:focus, textarea:focus {
     const dlWrap = document.getElementById('sam-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
     const fHud = document.getElementById('sam-flash-hud');
-    if (fHud) fHud.classList.remove('is-running');
+    if (fHud) fHud.classList.remove('is-running', 'is-pass');
     const fDet = document.getElementById('sam-flash-detail');
     if (fDet) fDet.textContent = '';
     const fFill = document.getElementById('sam-flash-fill');
     if (fFill) fFill.style.transform = 'scaleX(0)';
     const fPct = document.getElementById('sam-flash-pct');
     if (fPct) fPct.textContent = '0%';
+    const fSpd = document.getElementById('sam-flash-spd');
+    if (fSpd) fSpd.textContent = '0 MB/s';
+    const fTime = document.getElementById('sam-flash-time');
+    if (fTime) fTime.textContent = '00:00';
     const fStg = document.getElementById('sam-flash-stage');
     if (fStg) fStg.textContent = 'Hoàn tất tải Firmware ở Bước 02 để bật nút Bắt đầu';
 
@@ -20115,6 +20319,9 @@ input:focus, select:focus, textarea:focus {
             samRenderSteps();
           }
         }).catch(() => {});
+      if (typeof samSyncFlashStatusFromBridge === 'function') {
+        samSyncFlashStatusFromBridge();
+      }
     }
   }
 
@@ -20137,18 +20344,21 @@ input:focus, select:focus, textarea:focus {
       window.ttSamSetDataMode('keep');
     }
     samRenderSteps();
-    if (state.bridgeStatus === 'online' && !sam.detected) {
-      window.ttSamScanDevice(false);
-      window.ttSamStopPoll();
-      sam.pollTimer = setInterval(() => {
-        const pg = document.getElementById('page-flash');
-        const vs = document.getElementById('fl-view-samsung');
-        if (!pg || !pg.classList.contains('active') || !vs || vs.style.display === 'none' || sam.detected) {
-          window.ttSamStopPoll();
-          return;
-        }
+    if (state.bridgeStatus === 'online') {
+      samSyncFlashStatusFromBridge();
+      if (!sam.detected) {
         window.ttSamScanDevice(false);
-      }, 2600);
+        window.ttSamStopPoll();
+        sam.pollTimer = setInterval(() => {
+          const pg = document.getElementById('page-flash');
+          const vs = document.getElementById('fl-view-samsung');
+          if (!pg || !pg.classList.contains('active') || !vs || vs.style.display === 'none' || sam.detected) {
+            window.ttSamStopPoll();
+            return;
+          }
+          window.ttSamScanDevice(false);
+        }, 2600);
+      }
     }
   };
 
@@ -20201,7 +20411,7 @@ input:focus, select:focus, textarea:focus {
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.0) để tự đọc Model/CSC/Bit!`
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.2.1) để tự đọc Model/CSC/Bit!`
                   : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" để đọc Model/CSC/Bit!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }
@@ -20241,6 +20451,12 @@ input:focus, select:focus, textarea:focus {
 
   window.ttSamResetDevice = function() {
     if (window.__ttSamRunning) return;
+    if (sam.lastJobSig) {
+      try { sessionStorage.setItem('tt_sam_dismissed_job', sam.lastJobSig); } catch (_) {}
+    }
+    if (state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/samsung/flash-clear', { method: 'POST' }).catch(() => {});
+    }
     clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     clearInterval(sam.dlPollTimer); sam.dlPollTimer = 0;
     const cancelDlBtn = document.getElementById('sam-btn-cancel-dl');
@@ -20252,8 +20468,20 @@ input:focus, select:focus, textarea:focus {
     sam.flashDone = false;
     sam.stageIdx = -1;
     sam.partIdx = -1;
+    sam.startTime = 0;
+    samRenderResultBanner('');
     const fHud = document.getElementById('sam-flash-hud');
-    if (fHud) fHud.classList.remove('is-running');
+    if (fHud) fHud.classList.remove('is-running', 'is-pass');
+    const fFill = document.getElementById('sam-flash-fill');
+    if (fFill) fFill.style.transform = 'scaleX(0)';
+    const fPct = document.getElementById('sam-flash-pct');
+    if (fPct) fPct.textContent = '0%';
+    const fSpd = document.getElementById('sam-flash-spd');
+    if (fSpd) fSpd.textContent = '0 MB/s';
+    const fTime = document.getElementById('sam-flash-time');
+    if (fTime) fTime.textContent = '00:00';
+    const fStg = document.getElementById('sam-flash-stage');
+    if (fStg) fStg.textContent = 'Chờ sẵn sàng Firmware từ Bước 02';
     const fDet = document.getElementById('sam-flash-detail');
     if (fDet) fDet.textContent = '';
     renderBootloaderCard('sam-bl-card', null);
@@ -20594,8 +20822,8 @@ input:focus, select:focus, textarea:focus {
       samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${fallbackUrl}.`, 'cmd');
       if (typeof toast === 'function') {
         toast(opened
-          ? 'Cần cập nhật App PC v2.2.0 để tự tải thẳng — tạm thời bấm tải ở tab SamFW vừa mở!'
-          : 'Cần cập nhật App PC v2.2.0 để tự tải thẳng — hoặc bấm "Mở link tải SamFW ↗" bên dưới!', 'info');
+          ? 'Cần cập nhật App PC v2.2.1 để tự tải thẳng — tạm thời bấm tải ở tab SamFW vừa mở!'
+          : 'Cần cập nhật App PC v2.2.1 để tự tải thẳng — hoặc bấm "Mở link tải SamFW ↗" bên dưới!', 'info');
       }
     } finally {
       sam.pickingSave = false;
@@ -20605,6 +20833,161 @@ input:focus, select:focus, textarea:focus {
       }
     }
   };
+
+  function samApplyFlashStatus(st, ctx) {
+    if (!st) return;
+    const opts = ctx || {};
+    const fHud = document.getElementById('sam-flash-hud');
+    const fFill = document.getElementById('sam-flash-fill');
+    const fPct = document.getElementById('sam-flash-pct');
+    const fSpd = document.getElementById('sam-flash-spd');
+    const fStg = document.getElementById('sam-flash-stage');
+    const fDet = document.getElementById('sam-flash-detail');
+    const fTime = document.getElementById('sam-flash-time');
+    const seen = typeof opts.seenLogs === 'number' ? opts.seenLogs : 0;
+
+    if (Array.isArray(st.logs) && st.logs.length > seen) {
+      for (let i = seen; i < st.logs.length; i++) {
+        samLog(st.logs[i], st.error ? 'err' : (String(st.logs[i]).startsWith('PASS!') ? 'ok' : 'info'));
+      }
+      opts.seenLogs = st.logs.length;
+    }
+
+    if (typeof st.stageIdx === 'number') {
+      sam.stageIdx = st.stageIdx < 0 ? -1 : (st.stageIdx <= 1 ? 0 : Math.min(SAM_STAGES.length - 1, st.stageIdx - 1));
+    }
+    if (typeof st.partIdx === 'number') sam.partIdx = st.partIdx;
+
+    const rawPct = (typeof st.pctExact === 'number') ? st.pctExact : (st.pct || 0);
+    const clampPct = Math.max(0, Math.min(100, rawPct));
+    if (fFill) fFill.style.transform = `scaleX(${(clampPct / 100).toFixed(4)})`;
+    if (fPct) fPct.textContent = clampPct >= 100 ? '100%' : (clampPct > 0 ? clampPct.toFixed(1) + '%' : '0%');
+    if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
+    if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
+    if (fDet) {
+      const etaTxt = samFormatEta(st.bytesDone || 0, st.bytesTotal || 0, st.speed);
+      if (st.detail) {
+        fDet.textContent = st.detail + (etaTxt ? (' · ' + etaTxt) : '');
+      } else if (st.stageIdx === 2 && !opts.hasLiveExtract) {
+        fDet.textContent = 'Đang giải nén file trên PC (cập nhật App PC v2.2.1 để xem tiến độ từng MB & nhanh hơn)...';
+      } else {
+        fDet.textContent = '';
+      }
+    }
+
+    if (st.done) {
+      clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0;
+      clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
+      window.__ttSamRunning = false;
+      if (fHud) fHud.classList.remove('is-running');
+      if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+      sam.lastJobSig = samJobSignature(st);
+
+      const durMs = (st.startedAtMs && st.finishedAtMs && st.finishedAtMs >= st.startedAtMs)
+        ? (st.finishedAtMs - st.startedAtMs)
+        : (sam.startTime ? (Date.now() - sam.startTime) : 0);
+      const durText = samFormatDuration(durMs);
+      if (fTime && durText !== '—') fTime.textContent = durText;
+
+      const mdl = st.model || (sam.detected && sam.detected.modelCode) || opts.modelCode || 'Samsung';
+      const bld = st.build || (sam.fw && sam.fw.build) || '';
+      const modeVal = st.dataMode || sam.dataMode || 'keep';
+      const modeLabel = modeVal === 'wipe' ? 'CSC (Xóa sạch máy)' : 'HOME_CSC (Giữ dữ liệu)';
+
+      if (st.pass) {
+        sam.flashDone = true;
+        sam.stageIdx = SAM_STAGES.length - 1;
+        sam.partIdx = SAM_PARTS.length;
+        if (fFill) fFill.style.transform = 'scaleX(1)';
+        if (fPct) fPct.textContent = '100%';
+        if (fSpd) fSpd.textContent = '0 MB/s';
+        if (fStg) fStg.textContent = st.stageMsg || 'Hoàn tất nạp Firmware Samsung (PASS!)';
+        if (fDet) fDet.textContent = st.detail || 'Đã nạp xong 100% — thiết bị đang tự khởi động lại';
+        const doneAt = st.finishedAtMs
+          ? new Date(st.finishedAtMs).toLocaleTimeString('vi-VN', { hour12: false })
+          : nowTime();
+        samRenderResultBanner('pass', {
+          metaText: `${mdl}${bld ? (' · FW ' + bld) : ''} · ${modeLabel} · Thời gian ${durText} · Hoàn tất lúc ${doneAt}`,
+          noteText: 'Thiết bị đang tự khởi động lại — đợi máy vào màn hình chính (2–5 phút) rồi có thể rút cáp USB.'
+        });
+        samSetBadge('sam-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
+        samRenderSteps();
+        if (opts.notifyOnDone && typeof toast === 'function') {
+          toast(`Up ROM ${mdl} thành công (PASS!)`, 'success');
+        }
+      } else {
+        const errTxt = String(st.error || 'Tiến trình Up ROM chưa hoàn tất.');
+        const isAbort = /dung theo yeu cau/i.test(errTxt) || /Đã dừng/i.test(String(st.stageMsg || ''));
+        samRenderResultBanner(isAbort ? 'warn' : 'err', {
+          metaText: `${mdl}${bld ? (' · FW ' + bld) : ''} · Thời gian ${durText}`,
+          noteText: errTxt
+        });
+        samSetBadge('sam-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
+        samRenderSteps();
+        const logDet = document.getElementById('sam-log-details');
+        if (logDet) logDet.open = true;
+        if (opts.notifyOnDone && typeof toast === 'function') {
+          toast(errTxt, isAbort ? 'info' : 'warning');
+        }
+      }
+    } else {
+      samRenderPipeline();
+    }
+  }
+
+  function samAttachFlashPoller(ctx) {
+    clearInterval(sam.flashPollTimer);
+    const fTime = document.getElementById('sam-flash-time');
+    clearInterval(sam.elapsedTimer);
+    sam.elapsedTimer = setInterval(() => {
+      if (!fTime || !sam.startTime) return;
+      const s = Math.max(0, Math.floor((Date.now() - sam.startTime) / 1000));
+      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+
+    sam.flashPollTimer = setInterval(async () => {
+      if (!window.__ttSamRunning) return;
+      try {
+        const stRes = await fetch(state.bridgeUrl + '/api/samsung/flash-status');
+        if (!stRes.ok) return;
+        const st = await stRes.json();
+        samApplyFlashStatus(st, ctx);
+      } catch (_) {}
+    }, 280);
+  }
+
+  async function samSyncFlashStatusFromBridge() {
+    if (state.bridgeStatus !== 'online' || window.__ttSamRunning) return;
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/samsung/flash-status');
+      if (!res.ok) return;
+      const st = await res.json();
+      if (!st) return;
+      const bridgeVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+      const hasLiveExtract = !!bridgeVer && bridgeVer.localeCompare('2.2.0', undefined, { numeric: true }) >= 0;
+      if (st.running) {
+        window.__ttSamRunning = true;
+        sam.flashDone = false;
+        sam.startTime = st.startedAtMs || Date.now();
+        samRenderResultBanner('');
+        const fHud = document.getElementById('sam-flash-hud');
+        if (fHud) fHud.classList.add('is-running');
+        samSetBadge('sam-s3-badge', 'Đang chạy tự động...', 'is-run');
+        samRenderSteps();
+        const ctx = { seenLogs: 0, hasLiveExtract, modelCode: st.model || '', notifyOnDone: true };
+        samApplyFlashStatus(st, ctx);
+        samAttachFlashPoller(ctx);
+      } else if (st.done && (st.pass || st.error)) {
+        const sig = samJobSignature(st);
+        let dismissed = '';
+        try { dismissed = sessionStorage.getItem('tt_sam_dismissed_job') || ''; } catch (_) {}
+        if (sig && sig === dismissed) return;
+        if (sam.hasResultBanner && sam.lastJobSig === sig) return;
+        const ctx = { seenLogs: 0, hasLiveExtract, modelCode: st.model || '', notifyOnDone: false };
+        samApplyFlashStatus(st, ctx);
+      }
+    } catch (_) {}
+  }
 
   window.ttSamStartAutoFlash = async function() {
     if (!sam.fw || !sam.dlDone || window.__ttSamRunning) return;
@@ -20630,11 +21013,14 @@ input:focus, select:focus, textarea:focus {
       : false;
     if (!ok) return;
 
+    try { sessionStorage.removeItem('tt_sam_dismissed_job'); } catch (_) {}
     window.__ttSamRunning = true;
     sam.flashDone = false;
+    sam.lastJobSig = '';
     sam.startTime = Date.now();
     sam.stageIdx = 0;
     sam.partIdx = -1;
+    samRenderResultBanner('');
     samRenderSteps();
     samSetBadge('sam-s3-badge', 'Đang chạy tự động...', 'is-run');
     if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
@@ -20642,25 +21028,15 @@ input:focus, select:focus, textarea:focus {
     }
 
     const fHud = document.getElementById('sam-flash-hud');
-    const fFill = document.getElementById('sam-flash-fill');
-    const fPct = document.getElementById('sam-flash-pct');
-    const fSpd = document.getElementById('sam-flash-spd');
-    const fStg = document.getElementById('sam-flash-stage');
     const fDet = document.getElementById('sam-flash-detail');
-    const fTime = document.getElementById('sam-flash-time');
-    if (fHud) fHud.classList.add('is-running');
+    if (fHud) {
+      fHud.classList.remove('is-pass');
+      fHud.classList.add('is-running');
+    }
     if (fDet) fDet.textContent = 'Đang khởi chạy tiến trình trên Bridge PC...';
-
-    clearInterval(sam.elapsedTimer);
-    sam.elapsedTimer = setInterval(() => {
-      if (!fTime || !sam.startTime) return;
-      const s = Math.max(0, Math.floor((Date.now() - sam.startTime) / 1000));
-      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-    }, 500);
 
     // Thực thi thật qua Bridge PC khi có file ROM thật trên ổ đĩa Windows
     if (state.bridgeStatus === 'online' && sam.fw.localPath) {
-      let seenLogs = 0;
       const bridgeVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
       const hasLiveExtract = !!bridgeVer && bridgeVer.localeCompare('2.2.0', undefined, { numeric: true }) >= 0;
       samLog(`=== BẮT ĐẦU AUTO-PILOT THẬT QUA BRIDGE PC: ${d.modelCode} ===`, 'cmd');
@@ -20680,71 +21056,20 @@ input:focus, select:focus, textarea:focus {
         if (!startRes.ok || !startJson.ok) {
           throw new Error(startJson.error || 'Bridge PC từ chối khởi chạy flash.');
         }
-        clearInterval(sam.flashPollTimer);
-        sam.flashPollTimer = setInterval(async () => {
-          if (!window.__ttSamRunning) return;
-          try {
-            const stRes = await fetch(state.bridgeUrl + '/api/samsung/flash-status');
-            if (!stRes.ok) return;
-            const st = await stRes.json();
-            if (Array.isArray(st.logs) && st.logs.length > seenLogs) {
-              for (let i = seenLogs; i < st.logs.length; i++) {
-                samLog(st.logs[i], st.error ? 'err' : 'info');
-              }
-              seenLogs = st.logs.length;
-            }
-            if (typeof st.stageIdx === 'number') sam.stageIdx = st.stageIdx < 0 ? -1 : (st.stageIdx <= 1 ? 0 : Math.min(SAM_STAGES.length - 1, st.stageIdx - 1));
-            if (typeof st.partIdx === 'number') sam.partIdx = st.partIdx;
-            samRenderPipeline();
-            const rawPct = (typeof st.pctExact === 'number') ? st.pctExact : (st.pct || 0);
-            const clampPct = Math.max(0, Math.min(100, rawPct));
-            if (fFill) fFill.style.transform = `scaleX(${(clampPct / 100).toFixed(4)})`;
-            if (fPct) fPct.textContent = clampPct >= 100 ? '100%' : (clampPct > 0 ? clampPct.toFixed(1) + '%' : '0%');
-            if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
-            if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
-            if (fDet) {
-              const etaTxt = samFormatEta(st.bytesDone || 0, st.bytesTotal || 0, st.speed);
-              if (st.detail) {
-                fDet.textContent = st.detail + (etaTxt ? (' · ' + etaTxt) : '');
-              } else if (st.stageIdx === 2 && !hasLiveExtract) {
-                fDet.textContent = 'Đang giải nén file trên PC (cập nhật App PC v2.2.0 để xem tiến độ từng MB & nhanh hơn)...';
-              } else {
-                fDet.textContent = '';
-              }
-            }
-
-            if (st.done) {
-              clearInterval(sam.flashPollTimer); sam.flashPollTimer = 0;
-              clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
-              window.__ttSamRunning = false;
-              if (fHud) fHud.classList.remove('is-running');
-              if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
-              if (st.pass) {
-                sam.flashDone = true;
-                if (fDet) fDet.textContent = st.detail || 'Đã nạp xong 100% — thiết bị đang khởi động lại';
-                samSetBadge('sam-s3-badge', 'PASS!', 'is-ok');
-                samRenderSteps();
-                if (typeof toast === 'function') toast(`Up ROM ${d.modelCode} qua Bridge PC hoàn tất (PASS!)`, 'success');
-              } else {
-                samSetBadge('sam-s3-badge', 'CẦN KIỂM TRA', 'is-err');
-                samRenderSteps();
-                const logDet = document.getElementById('sam-log-details');
-                if (logDet) logDet.open = true;
-                if (typeof toast === 'function') toast(st.error || 'Tiến trình Bridge PC chưa hoàn tất.', 'warning');
-              }
-            }
-          } catch (_) {}
-        }, 280);
+        const ctx = { seenLogs: 0, hasLiveExtract, modelCode: d.modelCode, notifyOnDone: true };
+        samAttachFlashPoller(ctx);
         return;
       } catch (err) {
         clearInterval(sam.elapsedTimer); sam.elapsedTimer = 0;
         window.__ttSamRunning = false;
         if (fHud) fHud.classList.remove('is-running');
         if (sam.wakeSentinel) { try { sam.wakeSentinel.release(); } catch (_) {} sam.wakeSentinel = null; }
+        const errMsg = String(err && err.message ? err.message : err);
+        samRenderResultBanner('err', { metaText: d.modelCode, noteText: errMsg });
         samSetBadge('sam-s3-badge', 'LỖI', 'is-err');
         samRenderSteps();
-        samLog('Lỗi Bridge PC: ' + (err && err.message ? err.message : err), 'err');
-        if (typeof toast === 'function') toast('Lỗi khởi chạy Bridge PC: ' + (err && err.message ? err.message : err), 'error');
+        samLog('Lỗi Bridge PC: ' + errMsg, 'err');
+        if (typeof toast === 'function') toast('Lỗi khởi chạy Bridge PC: ' + errMsg, 'error');
         return;
       }
     }
@@ -20766,6 +21091,7 @@ input:focus, select:focus, textarea:focus {
     if (fStg) fStg.textContent = 'Đã dừng theo yêu cầu người dùng';
     const fDet = document.getElementById('sam-flash-detail');
     if (fDet) fDet.textContent = '';
+    samRenderResultBanner('warn', { noteText: 'Người dùng đã bấm Dừng khẩn cấp.' });
     samRenderSteps();
     samLog('ĐÃ DỪNG! Người dùng hủy tiến trình tự động.', 'warn');
   };

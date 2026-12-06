@@ -1051,8 +1051,17 @@ namespace TTMobileBridge
                 byte[] rebPkt = new byte[1024];
                 WriteInt32LE(rebPkt, 0, 0x67);
                 WriteInt32LE(rebPkt, 4, 0x01);
-                SendCmdExpect(rebPkt, 0x67, "RebootDevice", 10000);
-                Log("Odin/Loke: Da gui lenh khoi dong lai may.");
+                _tp.Write(rebPkt, 0, rebPkt.Length, 5000);
+                try
+                {
+                    byte[] resp = new byte[8];
+                    _tp.ReadExact(resp, 0, 8, 3000);
+                    Log("Odin/Loke: Da gui lenh khoi dong lai may.");
+                }
+                catch (Exception)
+                {
+                    Log("Odin/Loke: Thiet bi da ngat cong USB de khoi dong lai ngay sau lenh Reboot (OK).");
+                }
             }
         }
     }
@@ -1074,6 +1083,9 @@ namespace TTMobileBridge
         public bool pass = false;
         public bool aborted = false;
         public string error = "";
+        public string model = "";
+        public string build = "";
+        public string dataMode = "";
         public int stageIdx = -1;
         public int partIdx = -1;
         public int pct = 0;
@@ -1084,6 +1096,8 @@ namespace TTMobileBridge
         public long bytesDone = 0;
         public long bytesTotal = 0;
         public double subPct = 0;
+        public long startedAtMs = 0;
+        public long finishedAtMs = 0;
         public long updatedAtMs = 0;
         public List<string> logs = new List<string>();
         public Process activeProc = null;
@@ -1784,7 +1798,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.2.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.2.1 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc giai nen : " + _workDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
@@ -1846,10 +1860,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.2.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.2.1 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -2307,6 +2321,10 @@ namespace TTMobileBridge
             {
                 return AbortFlash();
             }
+            if (path == "/api/samsung/flash-clear" && method == "POST")
+            {
+                return ClearFlashState();
+            }
             if (path == "/api/device/bootloader")
             {
                 return CheckBootloader();
@@ -2463,7 +2481,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.2.0";
+            res["version"] = "2.2.1";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3469,10 +3487,16 @@ namespace TTMobileBridge
                 }
                 _flash = new FlashJobState();
                 _flash.running = true;
+                _flash.model = model;
+                _flash.build = build;
+                _flash.dataMode = dataMode;
                 _flash.stageIdx = 0;
                 _flash.partIdx = -1;
                 _flash.pct = 5;
+                _flash.pctExact = 5.0;
                 _flash.stageMsg = "Dang kiem tra file ROM tren may tinh...";
+                _flash.startedAtMs = NowUnixMs();
+                _flash.updatedAtMs = _flash.startedAtMs;
             }
 
             Task.Run(delegate { ExecuteFlashPipeline(model, build, dataMode, localPath); });
@@ -3843,7 +3867,8 @@ namespace TTMobileBridge
                     _flash.stageMsg = "Ho\u00e0n t\u1ea5t n\u1ea1p Firmware Samsung (PASS!)";
                     _flash.detail = "\u0110\u00e3 n\u1ea1p xong 100% — thi\u1ebft b\u1ecb \u0111ang kh\u1edfi \u0111\u1ed9ng l\u1ea1i";
                     _flash.subPct = 100.0;
-                    _flash.updatedAtMs = NowUnixMs();
+                    _flash.finishedAtMs = NowUnixMs();
+                    _flash.updatedAtMs = _flash.finishedAtMs;
                 }
                 AddFlashLog("PASS! \u0110\u00e3 n\u1ea1p xong Firmware v\u00e0 kh\u1edfi \u0111\u1ed9ng l\u1ea1i m\u00e1y.");
             }
@@ -3911,7 +3936,8 @@ namespace TTMobileBridge
                 _flash.pass = false;
                 _flash.error = err;
                 _flash.stageMsg = err;
-                _flash.updatedAtMs = NowUnixMs();
+                _flash.finishedAtMs = NowUnixMs();
+                _flash.updatedAtMs = _flash.finishedAtMs;
             }
             AddFlashLog("LOI: " + err);
         }
@@ -3925,7 +3951,8 @@ namespace TTMobileBridge
                 _flash.pass = false;
                 _flash.error = "Da dung theo yeu cau nguoi dung.";
                 _flash.stageMsg = "Da dung tien trinh";
-                _flash.updatedAtMs = NowUnixMs();
+                _flash.finishedAtMs = NowUnixMs();
+                _flash.updatedAtMs = _flash.finishedAtMs;
             }
         }
 
@@ -3938,6 +3965,9 @@ namespace TTMobileBridge
                 res["done"] = _flash.done;
                 res["pass"] = _flash.pass;
                 res["error"] = _flash.error;
+                res["model"] = _flash.model;
+                res["build"] = _flash.build;
+                res["dataMode"] = _flash.dataMode;
                 res["stageIdx"] = _flash.stageIdx;
                 res["partIdx"] = _flash.partIdx;
                 res["pct"] = _flash.pct;
@@ -3948,10 +3978,29 @@ namespace TTMobileBridge
                 res["bytesDone"] = _flash.bytesDone;
                 res["bytesTotal"] = _flash.bytesTotal;
                 res["subPct"] = _flash.subPct;
+                res["startedAtMs"] = _flash.startedAtMs;
+                res["finishedAtMs"] = _flash.finishedAtMs;
                 res["updatedAtMs"] = _flash.updatedAtMs;
                 res["logs"] = _flash.logs.ToArray();
                 return res;
             }
+        }
+
+        private Dictionary<string, object> ClearFlashState()
+        {
+            bool cleared = false;
+            lock (_flashLock)
+            {
+                if (!_flash.running)
+                {
+                    _flash = new FlashJobState();
+                    cleared = true;
+                }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["cleared"] = cleared;
+            return res;
         }
 
         private Dictionary<string, object> AbortFlash()
