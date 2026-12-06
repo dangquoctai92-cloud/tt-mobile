@@ -4399,6 +4399,7 @@ input:focus, select:focus, textarea:focus,
               <div class="sam-wait-row">
                 <div class="sam-wait-msg">Đang lắng nghe cổng Samsung USB / Download Mode / ADB qua Bridge PC...</div>
                 <div class="sam-wait-actions">
+                  <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" id="sam-btn-check-bl-wait" onclick="ttSamCheckBootloader()">Kiểm tra Bootloader</button>
                   <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" onclick="ttSamScanDevice(true)">Quét lại</button>
                   <button type="button" class="btn btn-indigo" style="padding:7px 12px;font-size:12px" id="sam-btn-sim-plug" onclick="ttSamSimulatePlug()">Giả lập cắm máy</button>
                 </div>
@@ -4435,9 +4436,13 @@ input:focus, select:focus, textarea:focus,
                   <div class="sam-detected-name" id="sam-det-name">—</div>
                   <div class="sam-detected-pills" id="sam-det-pills"></div>
                 </div>
-                <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" onclick="ttSamResetDevice()">Đổi máy</button>
+                <div class="sam-detected-actions">
+                  <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" id="sam-btn-check-bl" onclick="ttSamCheckBootloader()">Kiểm tra Bootloader</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" onclick="ttSamResetDevice()">Đổi máy</button>
+                </div>
               </div>
             </div>
+            <div class="sam-bl-card" id="sam-bl-card" style="display:none"></div>
           </section>
 
           <!-- BƯỚC 02: FIRMWARE CHUẨN & TẢI VỀ -->
@@ -4610,6 +4615,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-dev-actions">
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('scan')">Quét thiết bị</button>
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('info')">Đọc Info</button>
+              <button type="button" class="btn btn-ghost" id="fl-btn-check-bl" onclick="ttFlashQuickAction('check-bootloader')">Kiểm tra Bootloader</button>
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-download')">Reboot Download</button>
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-fastboot')">Reboot Fastboot</button>
               <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-system')">Reboot Máy</button>
@@ -4677,6 +4683,7 @@ input:focus, select:focus, textarea:focus,
               </div>
               <button type="button" class="fl-mini-btn" onclick="ttFlashQuickAction('scan')">Quét</button>
             </div>
+            <div class="sam-bl-card is-ws" id="ws-bl-card" style="display:none"></div>
 
             <div class="fl-hud-card">
               <div class="fl-hud-top">
@@ -5272,10 +5279,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1900"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1915"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1900';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1915';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -17395,6 +17402,102 @@ if ('serviceWorker' in navigator) {
   border-color: rgba(56,189,248,.45);
   color: #fff;
 }
+
+.sam-detected-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.sam-info-pill.is-ok {
+  border-color: rgba(16,185,129,.42);
+  background: rgba(16,185,129,.12);
+  color: #6ee7b7;
+}
+.sam-info-pill.is-lock {
+  border-color: rgba(56,189,248,.38);
+  background: rgba(56,189,248,.11);
+  color: #bae6fd;
+}
+.sam-info-pill.is-warn {
+  border-color: rgba(245,158,11,.45);
+  background: rgba(245,158,11,.13);
+  color: #fde68a;
+}
+.sam-bl-card {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #0e131e;
+  border: 1px solid rgba(56,189,248,.28);
+}
+.sam-bl-card.is-unlocked {
+  border-color: rgba(16,185,129,.42);
+  background: rgba(16,185,129,.07);
+}
+.sam-bl-card.is-warn {
+  border-color: rgba(245,158,11,.40);
+  background: rgba(245,158,11,.07);
+}
+.sam-bl-card.is-ws {
+  margin-bottom: 10px;
+}
+.sam-bl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.sam-bl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(56,189,248,.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56,189,248,.35);
+}
+.sam-bl-badge.is-unlocked {
+  background: rgba(16,185,129,.18);
+  color: #6ee7b7;
+  border-color: rgba(16,185,129,.45);
+}
+.sam-bl-badge.is-locked {
+  background: rgba(56,189,248,.16);
+  color: #7dd3fc;
+  border-color: rgba(56,189,248,.40);
+}
+.sam-bl-badge.is-warn {
+  background: rgba(245,158,11,.18);
+  color: #fde68a;
+  border-color: rgba(245,158,11,.45);
+}
+.sam-bl-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.sam-bl-kv {
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text2);
+}
+.sam-bl-hint {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text2);
+}
 </style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
@@ -19474,21 +19577,97 @@ input:focus, select:focus, textarea:focus {
     logLine(`Nạp gói mẫu & thiết bị giả lập cho ${brand.name}: ${smp.device.model}`, 'cmd');
   };
 
+  function renderBootloaderCard(targetId, bl) {
+    const box = document.getElementById(targetId);
+    if (!box) return;
+    if (!bl) {
+      box.style.display = 'none';
+      box.replaceChildren();
+      return;
+    }
+    const st = bl.status || 'unknown';
+    box.className = 'sam-bl-card' +
+      (targetId === 'ws-bl-card' ? ' is-ws' : '') +
+      (st === 'unlocked' ? ' is-unlocked' : ((st === 'unknown' || st === 'none') ? ' is-warn' : ''));
+    box.style.display = '';
+
+    const head = document.createElement('div');
+    head.className = 'sam-bl-head';
+    const bdg = document.createElement('span');
+    bdg.className = 'sam-bl-badge ' + (st === 'unlocked' ? 'is-unlocked' : (st === 'locked' ? 'is-locked' : 'is-warn'));
+    const iconTxt = st === 'unlocked' ? '🔓 ' : (st === 'locked' ? '🔒 ' : 'ℹ ');
+    bdg.textContent = iconTxt + (bl.label || 'Trạng thái Bootloader');
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'fl-mini-btn';
+    closeBtn.textContent = 'Đóng';
+    closeBtn.addEventListener('click', () => { box.style.display = 'none'; });
+    head.append(bdg, closeBtn);
+
+    const grid = document.createElement('div');
+    grid.className = 'sam-bl-grid';
+    const kvItems = [];
+    if (bl.channel && bl.channel !== 'none') kvItems.push('Kênh: ' + String(bl.channel).toUpperCase());
+    if (bl.model) kvItems.push('Model: ' + bl.model);
+    if (bl.oemUnlockAllowed === true) kvItems.push('OEM Unlock: Đã bật ✓');
+    else if (bl.oemUnlockAllowed === false) kvItems.push('OEM Unlock: Chưa bật');
+    if (bl.verifiedBoot && bl.verifiedBoot !== 'unknown') kvItems.push('Verified Boot: ' + bl.verifiedBoot);
+    if (bl.knoxBit) kvItems.push('Knox Warranty: ' + bl.knoxBit + (bl.knoxBit === '0x0' ? ' (Zin)' : (bl.knoxBit === '0x1' ? ' (Đã nhảy)' : '')));
+    if (bl.kgState) kvItems.push('KG State: ' + bl.kgState);
+    if (bl.lockTag) kvItems.push('Lock Tag: ' + bl.lockTag);
+    kvItems.forEach(txt => {
+      const sp = document.createElement('span');
+      sp.className = 'sam-bl-kv';
+      sp.textContent = txt;
+      grid.appendChild(sp);
+    });
+
+    const hint = document.createElement('div');
+    hint.className = 'sam-bl-hint';
+    hint.textContent = bl.hint || '';
+
+    box.replaceChildren(head, grid, hint);
+  }
+
   window.ttFlashQuickAction = async function(act) {
     const map = {
       'scan': 'Đang quét cổng USB/COM từ Bridge PC...',
       'info': 'Gửi lệnh đọc thông số máy...',
+      'check-bootloader': 'Đang kiểm tra trạng thái Unlock Bootloader...',
       'reboot-download': 'Gửi lệnh adb reboot download...',
       'reboot-fastboot': 'Gửi lệnh adb reboot bootloader...',
       'reboot-system': 'Gửi lệnh khởi động lại máy...'
     };
     logLine(map[act] || ('Thao tác: ' + act), 'cmd');
     if (state.bridgeStatus !== 'online') {
+      if (act === 'check-bootloader' && state.device && state.device.ready) {
+        const blDemo = {
+          status: state.device.bl === 'Unlocked' ? 'unlocked' : 'locked',
+          label: state.device.bl === 'Unlocked' ? 'Đã Unlock Bootloader (Mô phỏng)' : 'Đang Khóa / Theo gói mẫu',
+          channel: 'demo',
+          model: state.device.model || getBrand().name,
+          hint: 'Chế độ mô phỏng — bật Bridge PC và cắm cáp (ADB hoặc Fastboot) để đọc trạng thái Bootloader thật.'
+        };
+        renderBootloaderCard('ws-bl-card', blDemo);
+        logLine(`Bootloader (mô phỏng): ${blDemo.label}`, 'ok');
+        return;
+      }
       logLine('Bridge PC đang offline — hãy bật App PC hoặc dùng "Nạp gói mẫu (Demo)" để thử giao diện.', 'warn');
       if (typeof toast === 'function') toast('Bridge PC chưa chạy! Hãy tải & mở App PC hoặc dùng "Nạp gói mẫu".', 'info');
       return;
     }
     try {
+      if (act === 'check-bootloader') {
+        const res = await fetch(state.bridgeUrl + '/api/device/bootloader');
+        if (res.ok) {
+          const bl = await res.json();
+          renderBootloaderCard('ws-bl-card', bl);
+          logLine(`Bootloader [${bl.channel || '-'}]: ${bl.label || bl.status} — ${bl.hint || ''}`, bl.status === 'unlocked' ? 'ok' : (bl.status === 'locked' ? 'cmd' : 'warn'));
+          if (typeof toast === 'function') toast('Bootloader: ' + (bl.label || bl.status), bl.connected ? 'info' : 'warning');
+        }
+        return;
+      }
       if (act === 'scan' || act === 'info') {
         const res = await fetch(state.bridgeUrl + '/api/samsung/detect');
         if (res.ok) {
@@ -19503,6 +19682,7 @@ input:focus, select:focus, textarea:focus {
               ready: true
             };
             renderDeviceInline();
+            if (d.bootloader) renderBootloaderCard('ws-bl-card', d.bootloader);
             logLine(`Phát hiện máy: ${state.device.model} (${state.device.port} · ${state.device.mode}).`, 'ok');
           } else {
             logLine('Chưa phát hiện thiết bị nào cắm trên cổng USB.', 'warn');
@@ -19726,6 +19906,7 @@ input:focus, select:focus, textarea:focus {
     ticketId: '',
     isRealDevice: false,
     detected: null,    // { name, modelCode, csc, bit, imei, bat, port, mode }
+    bootloader: null,  // { status, label, channel, oemUnlockAllowed, verifiedBoot, knoxBit, kgState, hint }
     fw: null,          // { build, os, sizeText, url, packageName, localPath, ready }
     dataMode: 'keep',  // keep | wipe
     dlDone: false,
@@ -19880,17 +20061,23 @@ input:focus, select:focus, textarea:focus {
       if (nameEl) nameEl.textContent = `${d.name} (${d.modelCode})`;
       if (pillsEl) {
         const items = [
-          'CSC: ' + d.csc,
-          d.bit || 'Binary OK',
-          'SN/IMEI: ' + (d.imei || '—'),
-          'Pin: ' + (d.bat || '—'),
-          (d.port || 'USB') + ' · ' + (d.mode || 'Connected')
+          { txt: 'CSC: ' + d.csc },
+          { txt: d.bit || 'Binary OK' },
+          { txt: 'SN/IMEI: ' + (d.imei || '—') },
+          { txt: 'Pin: ' + (d.bat || '—') },
+          { txt: (d.port || 'USB') + ' · ' + (d.mode || 'Connected') }
         ];
+        if (sam.bootloader && sam.bootloader.status && sam.bootloader.status !== 'none') {
+          const bl = sam.bootloader;
+          const blCls = bl.status === 'unlocked' ? 'is-ok' : (bl.status === 'locked' ? 'is-lock' : 'is-warn');
+          items.push({ txt: 'BL: ' + (bl.label || bl.status), cls: blCls });
+          if (bl.knoxBit) items.push({ txt: 'Knox: ' + bl.knoxBit, cls: bl.knoxBit === '0x0' ? 'is-ok' : 'is-warn' });
+        }
         const frag = document.createDocumentFragment();
-        items.forEach(t => {
+        items.forEach(it => {
           const sp = document.createElement('span');
-          sp.className = 'sam-info-pill';
-          sp.textContent = t;
+          sp.className = 'sam-info-pill' + (it.cls ? (' ' + it.cls) : '');
+          sp.textContent = it.txt;
           frag.appendChild(sp);
         });
         pillsEl.replaceChildren(frag);
@@ -19977,6 +20164,7 @@ input:focus, select:focus, textarea:focus {
     const name = info.name || SAMSUNG_CODE_TO_NAME[code] || ('Samsung ' + code);
     const csc = (info.csc || 'XXV').toUpperCase();
     sam.isRealDevice = !!info.isReal;
+    sam.bootloader = info.bootloader || null;
     sam.detected = {
       name,
       modelCode: code,
@@ -20005,6 +20193,7 @@ input:focus, select:focus, textarea:focus {
 
     samLog(`Nhận diện ${name} (${code}) · CSC ${csc} → Khớp FW ${sam.fw.build}.`, 'ok');
     samRenderSteps();
+    if (sam.bootloader && sam.bootloader.connected) renderBootloaderCard('sam-bl-card', sam.bootloader);
 
     if (state.bridgeStatus === 'online') {
       fetch(`${state.bridgeUrl}/api/samsung/fw-check?model=${encodeURIComponent(code)}&csc=${encodeURIComponent(csc)}`)
@@ -20130,6 +20319,38 @@ input:focus, select:focus, textarea:focus {
     if (verbose) samLog('Chưa phát hiện máy Samsung trên cổng USB/COM.', 'warn');
   };
 
+  window.ttSamCheckBootloader = async function() {
+    if (state.bridgeStatus !== 'online') {
+      if (sam.bootloader) {
+        renderBootloaderCard('sam-bl-card', sam.bootloader);
+        samLog(`Bootloader (${sam.bootloader.channel || 'demo'}): ${sam.bootloader.label}`, 'info');
+        if (typeof toast === 'function') toast('Bootloader: ' + sam.bootloader.label, 'info');
+        return;
+      }
+      renderBootloaderCard('sam-bl-card', {
+        status: 'unknown',
+        channel: 'offline',
+        label: 'Chưa bật Bridge PC (127.0.0.1:47890)',
+        hint: 'Mở Chay-TT-Bridge.bat và cắm cáp điện thoại (bật ADB hoặc Download/Fastboot), hoặc bấm "Giả lập cắm máy" để xem thử.'
+      });
+      if (typeof toast === 'function') toast('Hãy mở Bridge PC và cắm cáp để đọc Bootloader thật!', 'info');
+      return;
+    }
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/device/bootloader');
+      if (res.ok) {
+        const bl = await res.json();
+        sam.bootloader = bl;
+        renderBootloaderCard('sam-bl-card', bl);
+        samRenderSteps();
+        samLog(`Kiểm tra Bootloader [${bl.channel || '-'}]: ${bl.label || bl.status}. ${bl.hint || ''}`, bl.status === 'unlocked' ? 'ok' : (bl.status === 'locked' ? 'cmd' : 'warn'));
+        if (typeof toast === 'function') toast('Bootloader: ' + (bl.label || bl.status), bl.connected ? 'success' : 'warning');
+      }
+    } catch (_) {
+      samLog('Không đọc được trạng thái Bootloader từ Bridge PC.', 'warn');
+    }
+  };
+
   window.ttSamSimulatePlug = function() {
     if (window.__ttSamRunning) return;
     samApplyDetectedDevice({
@@ -20140,7 +20361,19 @@ input:focus, select:focus, textarea:focus {
       imei: '350356673491546',
       bat: '76%',
       port: 'COM7',
-      mode: 'MTP + Download Ready'
+      mode: 'MTP + Download Ready',
+      bootloader: {
+        connected: true,
+        channel: 'demo',
+        model: 'SM-A546E',
+        status: 'locked',
+        label: 'Đang Khóa (Locked)',
+        oemUnlockAllowed: false,
+        verifiedBoot: 'green',
+        knoxBit: '0x0',
+        kgState: 'Normal',
+        hint: 'Bootloader đang khóa (Knox 0x0 Zin) — nạp ROM Stock chính hãng qua Odin an toàn bình thường, không cần Unlock Bootloader.'
+      }
     });
     if (typeof toast === 'function') toast('Đã nhận diện SM-A546E (XXV) & tìm xong bản FW chuẩn!', 'success');
   };
@@ -20179,12 +20412,15 @@ input:focus, select:focus, textarea:focus {
   window.ttSamResetDevice = function() {
     if (window.__ttSamRunning) return;
     clearInterval(sam.dlTimer); sam.dlTimer = 0;
+    clearInterval(sam.fwWatchTimer); sam.fwWatchTimer = 0;
     sam.detected = null;
+    sam.bootloader = null;
     sam.fw = null;
     sam.dlDone = false;
     sam.flashDone = false;
     sam.stageIdx = -1;
     sam.partIdx = -1;
+    renderBootloaderCard('sam-bl-card', null);
     samRenderSteps();
     samLog('Đã đặt lại Bước 01 để chọn hoặc cắm máy khác.', 'info');
   };

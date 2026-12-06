@@ -140,7 +140,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v1.2.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v1.3.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -201,10 +201,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v1.2.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v1.3.0 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.2.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v1.3.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -515,6 +515,10 @@ namespace TTMobileBridge
             {
                 return AbortFlash();
             }
+            if (path == "/api/device/bootloader")
+            {
+                return CheckBootloader();
+            }
             if (path == "/api/device/action" && method == "POST")
             {
                 return RunDeviceAction(GetStr(body, "action"));
@@ -662,7 +666,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "1.2.0";
+            res["version"] = "1.3.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -720,6 +724,213 @@ namespace TTMobileBridge
             {
                 return "";
             }
+        }
+
+        private string RunCmdCombined(string exePath, string args, int timeoutMs)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = exePath;
+                psi.Arguments = args;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.CreateNoWindow = true;
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
+                using (Process p = Process.Start(psi))
+                {
+                    Task<string> errTask = p.StandardError.ReadToEndAsync();
+                    string outTxt = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                    string errTxt = "";
+                    try { if (errTask.Wait(400)) errTxt = errTask.Result; } catch { }
+                    return ((outTxt ?? "") + "\n" + (errTxt ?? "")).Trim();
+                }
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private Dictionary<string, object> CheckBootloader()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["connected"] = false;
+            res["channel"] = "none";
+            res["status"] = "none";
+            res["label"] = "Ch\u01b0a k\u1ebft n\u1ed1i thi\u1ebft b\u1ecb";
+            res["hint"] = "C\u1eafm c\u00e1p USB (b\u1eadt G\u1ee1 l\u1ed7i USB ADB ho\u1eb7c \u0111\u01b0a v\u00e0o Fastboot) r\u1ed3i b\u1ea5m Ki\u1ec3m tra l\u1ea1i.";
+
+            ToolPaths tp = LocateTools();
+
+            // 1. Check via ADB
+            if (!string.IsNullOrEmpty(tp.adbPath))
+            {
+                string devList = RunCmd(tp.adbPath, "devices", 2500);
+                string adbSerial = "";
+                string[] dlLines = devList.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < dlLines.Length; i++)
+                {
+                    string ln = dlLines[i].Trim();
+                    if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                    Match mDev = Regex.Match(ln, @"^(\S+)\s+device\b");
+                    if (mDev.Success) { adbSerial = mDev.Groups[1].Value; break; }
+                }
+
+                if (!string.IsNullOrEmpty(adbSerial))
+                {
+                    string propsRaw = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop sys.oem_unlock_allowed; echo '@@'; getprop ro.oem_unlock_supported; echo '@@'; getprop ro.boot.warranty_bit; echo '@@'; getprop ro.boot.kg.status; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.product.manufacturer\"", 3500);
+                    string[] segs = propsRaw.Split(new[] { "@@" }, StringSplitOptions.None);
+                    string flashLocked = segs.Length > 0 ? segs[0].Trim() : "";
+                    string verified = segs.Length > 1 ? segs[1].Trim().ToLowerInvariant() : "";
+                    string oemAllowedStr = segs.Length > 2 ? segs[2].Trim() : "";
+                    string oemSuppStr = segs.Length > 3 ? segs[3].Trim() : "";
+                    string warrantyBit = segs.Length > 4 ? segs[4].Trim() : "";
+                    string kgStatus = segs.Length > 5 ? segs[5].Trim() : "";
+                    string model = segs.Length > 6 ? segs[6].Trim() : "";
+                    string mfg = segs.Length > 7 ? segs[7].Trim() : "";
+
+                    string st = "unknown";
+                    if (flashLocked == "0" || verified == "orange") st = "unlocked";
+                    else if (flashLocked == "1" || verified == "green") st = "locked";
+
+                    res["connected"] = true;
+                    res["channel"] = "adb";
+                    res["serial"] = adbSerial;
+                    res["status"] = st;
+                    res["verifiedBoot"] = string.IsNullOrEmpty(verified) ? "unknown" : verified;
+                    if (oemAllowedStr == "1") res["oemUnlockAllowed"] = true;
+                    else if (oemAllowedStr == "0") res["oemUnlockAllowed"] = false;
+                    else res["oemUnlockAllowed"] = null;
+                    res["oemSupported"] = (oemSuppStr == "1");
+                    if (!string.IsNullOrEmpty(warrantyBit))
+                        res["knoxBit"] = (warrantyBit == "0" || warrantyBit == "1") ? ("0x" + warrantyBit) : warrantyBit;
+                    if (!string.IsNullOrEmpty(kgStatus)) res["kgState"] = kgStatus;
+                    if (!string.IsNullOrEmpty(model)) res["model"] = model;
+                    if (!string.IsNullOrEmpty(mfg)) res["manufacturer"] = mfg;
+
+                    if (st == "unlocked")
+                    {
+                        res["label"] = "\u0110\u00e3 Unlock Bootloader";
+                        res["hint"] = "Thi\u1ebft b\u1ecb \u0111\u00e3 m\u1edf kh\u00f3a Bootloader (c\u00f3 th\u1ec3 n\u1ea1p ROM cook, TWRP, root ho\u1eb7c ROM Stock).";
+                    }
+                    else if (st == "locked")
+                    {
+                        res["label"] = "\u0110ang Kh\u00f3a (Locked)";
+                        res["hint"] = (res["oemUnlockAllowed"] is bool && (bool)res["oemUnlockAllowed"])
+                            ? "Bootloader \u0111ang kh\u00f3a nh\u01b0ng \u0111\u00e3 b\u1eadt OEM Unlock \u2014 n\u1ea1p ROM Stock an to\u00e0n, ho\u1eb7c c\u00f3 th\u1ec3 Unlock trong Download/Fastboot."
+                            : "Bootloader \u0111ang kh\u00f3a & ch\u01b0a b\u1eadt OEM Unlock \u2014 ch\u1ec9 n\u00ean n\u1ea1p ROM Stock ch\u00ednh h\u00e3ng (\u0111\u00fang v\u00f9ng & Binary Bit).";
+                    }
+                    else
+                    {
+                        res["label"] = "Kh\u00f4ng r\u00f5 tr\u1ea1ng th\u00e1i";
+                        res["hint"] = "M\u00e1y \u0111ang k\u1ebft n\u1ed1i ADB nh\u01b0ng ROM kh\u00f4ng tr\u1ea3 thu\u1ed9c t\u00ednh ro.boot.flash.locked. Th\u1eed ki\u1ec3m tra \u1edf Fastboot/Download Mode.";
+                    }
+                    return res;
+                }
+            }
+
+            // 2. Check via Fastboot (Xiaomi, OnePlus, Vivo, Nokia...)
+            if (!string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 2500);
+                if (!string.IsNullOrWhiteSpace(fbDev) && Regex.IsMatch(fbDev, @"\S+\s+fastboot\b", RegexOptions.IgnoreCase))
+                {
+                    string fbInfo = RunCmdCombined(tp.fastbootPath, "getvar unlocked", 3000) + "\n" +
+                                    RunCmdCombined(tp.fastbootPath, "oem device-info", 3000) + "\n" +
+                                    RunCmdCombined(tp.fastbootPath, "getvar product", 2500);
+                    Match mUnl = Regex.Match(fbInfo, @"(?:unlocked|Device unlocked)\s*:\s*(yes|true|no|false)", RegexOptions.IgnoreCase);
+                    Match mProd = Regex.Match(fbInfo, @"product\s*:\s*(\S+)", RegexOptions.IgnoreCase);
+
+                    res["connected"] = true;
+                    res["channel"] = "fastboot";
+                    if (mProd.Success) res["model"] = mProd.Groups[1].Value.Trim();
+
+                    if (mUnl.Success)
+                    {
+                        string v = mUnl.Groups[1].Value.ToLowerInvariant();
+                        bool isUnl = (v == "yes" || v == "true");
+                        res["status"] = isUnl ? "unlocked" : "locked";
+                        res["label"] = isUnl ? "\u0110\u00e3 Unlock Bootloader" : "\u0110ang Kh\u00f3a (Locked)";
+                        res["hint"] = isUnl
+                            ? "Fastboot x\u00e1c nh\u1eadn \u0111\u00e3 Unlock \u2014 n\u1ea1p \u0111\u01b0\u1ee3c m\u1ecdi ROM Fastboot (.tgz / Quốc tế / Nội địa)."
+                            : "Fastboot \u0111ang kh\u00f3a \u2014 c\u1ea7n m\u1edf kh\u00f3a Bootloader tr\u01b0\u1edbc khi n\u1ea1p ROM kh\u00e1c khu v\u1ef1c ho\u1eb7c c\u00e0i TWRP.";
+                    }
+                    else
+                    {
+                        res["status"] = "unknown";
+                        res["label"] = "Fastboot \u0111\u00e3 k\u1ebft n\u1ed1i";
+                        res["hint"] = "M\u00e1y \u0111ang \u1edf Fastboot nh\u01b0ng h\u00e3ng kh\u00f4ng tr\u1ea3 getvar unlocked (ki\u1ec3m tra tr\u1ef1c ti\u1ebfp tr\u00ean m\u00e0n h\u00ecnh Fastboot).";
+                    }
+                    return res;
+                }
+            }
+
+            // 3. Check Samsung Download Mode / Modem via WMI
+            try
+            {
+                ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    "SELECT Name, DeviceID, PNPClass FROM Win32_PnPEntity WHERE DeviceID LIKE '%VID_04E8%' AND Status='OK'"
+                );
+                bool hasSamUsb = false;
+                bool hasDlMode = false;
+                string modemCom = "";
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    hasSamUsb = true;
+                    string name = Convert.ToString(obj["Name"] ?? "");
+                    string devId = Convert.ToString(obj["DeviceID"] ?? "").ToUpperInvariant();
+                    string pnpClass = Convert.ToString(obj["PNPClass"] ?? "");
+                    if (devId.Contains("PID_685D") || devId.Contains("PID_68C3") ||
+                        name.IndexOf("Download Mode", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasDlMode = true;
+                    }
+                    else if (string.IsNullOrEmpty(modemCom))
+                    {
+                        Match mCom = Regex.Match(name, @"\((COM\d+)\)", RegexOptions.IgnoreCase);
+                        if (mCom.Success && (pnpClass.Equals("Modem", StringComparison.OrdinalIgnoreCase) ||
+                                             name.IndexOf("Modem", StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            modemCom = mCom.Groups[1].Value.ToUpperInvariant();
+                        }
+                    }
+                }
+                if (hasDlMode)
+                {
+                    res["connected"] = true;
+                    res["channel"] = "download_mode";
+                    res["status"] = "check_screen";
+                    res["label"] = "Xem tr\u00ean m\u00e0n h\u00ecnh Download Mode";
+                    res["hint"] = "\u0110\u1ecdc d\u00f2ng OEM LOCK (OFF (U) = m\u1edf kh\u00f3a, ON (L) = \u0111ang kh\u00f3a) v\u00e0 KG STATUS tr\u00ean m\u00e0n h\u00ecnh xanh c\u1ee7a m\u00e1y.";
+                    return res;
+                }
+                if (hasSamUsb)
+                {
+                    if (!string.IsNullOrEmpty(modemCom))
+                    {
+                        string atOut = ReadAtDevConInfo(modemCom);
+                        Match mLk = Regex.Match(atOut ?? "", @"LOCK\(([^)]+)\)");
+                        if (mLk.Success) res["lockTag"] = mLk.Groups[1].Value.Trim();
+                    }
+                    res["connected"] = true;
+                    res["channel"] = "usb";
+                    res["status"] = "unknown";
+                    res["label"] = "C\u1ea7n b\u1eadt G\u1ee1 l\u1ed7i USB (ADB)";
+                    res["hint"] = "\u0110\u00e3 th\u1ea5y c\u00e1p Samsung MTP/Modem nh\u01b0ng ch\u01b0a b\u1eadt ADB. B\u1eadt G\u1ee1 l\u1ed7i USB \u0111\u1ec3 \u0111\u1ecdc ch\u00ednh x\u00e1c Unlock Bootloader, OEM Unlock v\u00e0 Knox.";
+                    return res;
+                }
+            }
+            catch { }
+
+            return res;
         }
 
         private Dictionary<string, object> DetectSamsung()
@@ -902,6 +1113,10 @@ namespace TTMobileBridge
 
             if (!res.ContainsKey("csc") && res.ContainsKey("modelCode")) res["csc"] = "XXV";
             if (!res.ContainsKey("bat")) res["bat"] = "\u2014";
+            if ((bool)res["adbReady"] || (bool)res["inDownloadMode"])
+            {
+                try { res["bootloader"] = CheckBootloader(); } catch { }
+            }
             res["pnpDevices"] = pnpList;
             return res;
         }
@@ -1169,6 +1384,7 @@ namespace TTMobileBridge
             if (action == "reboot-download") args = "reboot download";
             else if (action == "reboot-fastboot") args = "reboot bootloader";
             else if (action == "reboot-system") args = "reboot";
+            else if (action == "check-bootloader") return CheckBootloader();
             else if (action == "info" || action == "scan")
             {
                 return DetectSamsung();
