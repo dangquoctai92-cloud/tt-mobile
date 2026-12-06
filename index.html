@@ -3346,6 +3346,9 @@ input:focus, select:focus, textarea:focus,
       <div class="nav-item" onclick="showPage('ticket-history')" id="nav-ticket-history">
         <span class="nav-ico"><i data-lucide="history"></i></span><span class="nav-txt">Lịch sử chỉnh sửa</span>
       </div>
+      <div class="nav-item" onclick="showPage('flash')" id="nav-flash">
+        <span class="nav-ico"><i data-lucide="cpu"></i></span><span class="nav-txt">Up ROM / Flash</span>
+      </div>
 
       <div class="nav-group-label">Hệ thống</div>
       <div class="nav-item" onclick="showPage('accounts')" id="nav-accounts">
@@ -4313,6 +4316,208 @@ input:focus, select:focus, textarea:focus,
       </div>
 
     </div>
+
+    <!-- PAGE: UP ROM / FLASH (HƯỚNG B: WEB UI + BRIDGE PC) -->
+    <div class="page" id="page-flash">
+      <div class="fl-top-bar">
+        <div>
+          <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash Thiết Bị</div>
+          <div class="page-sub">Giao diện nạp ROM đa hãng trên T&amp;T Mobile — Kết nối Bridge PC (<code style="font-family:var(--mono);font-size:11.5px;color:#7dd3fc">localhost</code>)</div>
+        </div>
+        <div class="fl-bridge-bar">
+          <div class="fl-bridge-pill is-offline" id="fl-bridge-badge">
+            <span class="fl-dot" aria-hidden="true"></span>
+            <span id="fl-bridge-text">Chưa bật Bridge PC</span>
+            <span class="fl-bridge-host" id="fl-bridge-host">127.0.0.1:47890</span>
+          </div>
+          <button type="button" class="btn btn-ghost" style="padding:8px 12px;font-size:12.5px" onclick="ttFlashPingBridge(true)">
+            <i data-lucide="refresh-cw" style="width:14px;height:14px"></i> Kiểm tra Bridge
+          </button>
+          <button type="button" class="btn btn-blue" style="padding:8px 12px;font-size:12.5px" onclick="ttFlashOpenBridgeModal()">
+            <i data-lucide="plug-zap" style="width:14px;height:14px"></i> Cấu hình Bridge PC
+          </button>
+        </div>
+      </div>
+
+      <!-- Strip thiết bị kết nối -->
+      <div class="fl-card fl-device-card">
+        <div class="fl-device-grid">
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Cổng kết nối</span>
+            <span class="fl-dev-val" id="fl-dev-port">Chưa kết nối</span>
+          </div>
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Chế độ hiện tại</span>
+            <span class="fl-dev-val"><span class="fl-mode-chip" id="fl-dev-mode">Chờ thiết bị</span></span>
+          </div>
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Model nhận diện</span>
+            <span class="fl-dev-val" id="fl-dev-model">—</span>
+          </div>
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Serial / IMEI</span>
+            <span class="fl-dev-val fl-mono" id="fl-dev-serial">—</span>
+          </div>
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Bootloader / Bit</span>
+            <span class="fl-dev-val" id="fl-dev-bl">—</span>
+          </div>
+          <div class="fl-dev-stat">
+            <span class="fl-dev-lbl">Pin</span>
+            <span class="fl-dev-val" id="fl-dev-bat">—</span>
+          </div>
+        </div>
+        <div class="fl-dev-actions">
+          <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('scan')">
+            <i data-lucide="search" style="width:13px;height:13px"></i> Quét thiết bị
+          </button>
+          <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('info')">
+            <i data-lucide="info" style="width:13px;height:13px"></i> Đọc Info
+          </button>
+          <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-download')">
+            <i data-lucide="download" style="width:13px;height:13px"></i> Reboot Download
+          </button>
+          <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-fastboot')">
+            <i data-lucide="terminal" style="width:13px;height:13px"></i> Reboot Fastboot
+          </button>
+          <button type="button" class="btn btn-ghost" onclick="ttFlashQuickAction('reboot-system')">
+            <i data-lucide="power" style="width:13px;height:13px"></i> Reboot Máy
+          </button>
+        </div>
+      </div>
+
+      <!-- Strip chọn hãng, model, phiếu sửa & hướng dẫn phím cứng -->
+      <div class="fl-card fl-brand-card">
+        <div class="fl-brand-tabs" id="fl-brand-tabs" role="tablist" aria-label="Chọn hãng điện thoại"></div>
+        <div class="fl-selector-row">
+          <div class="field">
+            <label for="fl-model-search">Lọc nhanh dòng máy</label>
+            <input type="text" id="fl-model-search" placeholder="Gõ tên máy (vd: S24, Note 13, A54, 15 Pro...)" oninput="ttFlashFilterModels()">
+          </div>
+          <div class="field">
+            <label for="fl-model-select">Dòng máy mục tiêu (<span id="fl-model-count">0</span>)</label>
+            <select id="fl-model-select" onchange="ttFlashOnModelChange()"></select>
+          </div>
+          <div class="field">
+            <label for="fl-ticket-select">Gắn vào phiếu sửa chữa</label>
+            <select id="fl-ticket-select" onchange="ttFlashOnTicketChange()"></select>
+          </div>
+        </div>
+        <div class="fl-key-guide" id="fl-key-guide"></div>
+      </div>
+
+      <!-- Không gian làm việc 2 cột -->
+      <div class="fl-workspace">
+        <!-- Cột trái: Chế độ, File ROM, Tùy chọn -->
+        <div class="fl-card fl-panel-left">
+          <div class="fl-sec-head">
+            <div class="fl-sec-title"><i data-lucide="layers" style="width:15px;height:15px"></i> Gói ROM &amp; Phân Vùng Nạp</div>
+            <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="ttFlashLoadSample()">
+              <i data-lucide="sparkles" style="width:13px;height:13px"></i> Nạp gói mẫu (Demo)
+            </button>
+          </div>
+
+          <div class="fl-mode-tabs" id="fl-mode-tabs"></div>
+
+          <div class="fl-dropzone" id="fl-dropzone" onclick="document.getElementById('fl-file-input').click()">
+            <input type="file" id="fl-file-input" multiple style="display:none" onchange="ttFlashHandleFiles(this.files)">
+            <div class="fl-drop-ico"><i data-lucide="folder-up" style="width:22px;height:22px"></i></div>
+            <div class="fl-drop-title">Kéo thả hoặc bấm chọn file ROM (.zip, .tar.md5, .tgz, .ofp, .ipsw, .img)</div>
+            <div class="fl-drop-sub" id="fl-drop-hint">Tự động nhận diện tiền tố BL_ / AP_ / CP_ / HOME_CSC_ / CSC_ mà không nạp toàn bộ file 10GB vào RAM</div>
+          </div>
+
+          <div class="fl-slots-list" id="fl-slots-container"></div>
+
+          <div class="fl-wipe-alert is-safe" id="fl-wipe-alert"></div>
+
+          <div class="fl-options-title">Tùy chọn an toàn &amp; cờ nạp</div>
+          <div class="fl-options-grid" id="fl-options-grid"></div>
+
+          <div class="fl-actions-bar">
+            <button type="button" class="btn btn-blue" id="fl-btn-start" onclick="ttFlashStartReal()">
+              <i data-lucide="zap" style="width:15px;height:15px"></i> Bắt đầu Up ROM
+            </button>
+            <button type="button" class="btn btn-indigo" id="fl-btn-demo" onclick="ttFlashStartDemo()">
+              <i data-lucide="play" style="width:14px;height:14px"></i> Chạy thử mô phỏng
+            </button>
+            <button type="button" class="btn btn-red" id="fl-btn-abort" onclick="ttFlashAbort()" disabled>
+              <i data-lucide="square" style="width:13px;height:13px"></i> Dừng khẩn cấp
+            </button>
+            <button type="button" class="btn btn-ghost" id="fl-btn-reset" onclick="ttFlashClearFiles()">
+              <i data-lucide="trash-2" style="width:13px;height:13px"></i> Xóa file chọn
+            </button>
+          </div>
+        </div>
+
+        <!-- Cột phải: Tiến trình & Terminal Console -->
+        <div class="fl-card fl-panel-right">
+          <div class="fl-hud-card">
+            <div class="fl-hud-top">
+              <div>
+                <div class="fl-hud-kicker">TIẾN TRÌNH NẠP FIRMWARE</div>
+                <div class="fl-hud-stage" id="fl-hud-stage">Chờ chọn ROM &amp; thiết bị</div>
+              </div>
+              <span class="fl-status-badge is-idle" id="fl-status-badge">SẴN SÀNG</span>
+            </div>
+            <div class="fl-progress-track">
+              <div class="fl-progress-fill" id="fl-progress-fill"></div>
+            </div>
+            <div class="fl-hud-metrics">
+              <span>Tiến độ: <strong id="fl-metric-pct">0%</strong></span>
+              <span>Tốc độ: <strong id="fl-metric-speed">0 MB/s</strong></span>
+              <span>Thời gian: <strong id="fl-metric-time">00:00</strong></span>
+            </div>
+          </div>
+
+          <div class="fl-sec-head" style="margin-top:14px">
+            <div class="fl-sec-title"><i data-lucide="list-checks" style="width:15px;height:15px"></i> Chuỗi phân vùng thực thi</div>
+          </div>
+          <div class="fl-part-list" id="fl-partitions-list"></div>
+
+          <div class="fl-sec-head" style="margin-top:14px">
+            <div class="fl-sec-title"><i data-lucide="terminal" style="width:15px;height:15px"></i> Nhật ký thực thi (Bridge Console)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost" style="padding:5px 9px;font-size:11.5px" onclick="ttFlashCopyLog()">Copy Log</button>
+              <button type="button" class="btn btn-ghost" style="padding:5px 9px;font-size:11.5px" onclick="ttFlashSaveToTicket()">Gắn vào phiếu</button>
+              <button type="button" class="btn btn-ghost" style="padding:5px 9px;font-size:11.5px" onclick="ttFlashClearLog()">Xóa Log</button>
+            </div>
+          </div>
+          <div class="fl-console" id="fl-console" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CẤU HÌNH BRIDGE PC (HƯỚNG B) -->
+<div class="modal-overlay" id="fl-bridge-modal" onclick="if(event.target===this) ttFlashCloseBridgeModal()">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <h2><i data-lucide="plug-zap" style="width:17px;height:17px;margin-right:7px;vertical-align:middle;color:var(--accent)"></i>Cấu hình &amp; Hướng dẫn Bridge PC</h2>
+      <button type="button" class="modal-close" onclick="ttFlashCloseBridgeModal()" aria-label="Đóng">×</button>
+    </div>
+    <div class="modal-body" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+      <div class="fl-bridge-explain">
+        <div class="fl-bridge-explain-title">Kiến trúc Hướng B (Web UI + Local Bridge PC)</div>
+        <p style="font-size:12.5px;color:var(--text2);line-height:1.55;margin:6px 0 0">
+          Trình duyệt T&amp;T Mobile điều khiển trực quan tại tiệm, còn dịch vụ nền nhẹ trên PC xử lý luồng file ROM 5–10GB qua công cụ gốc:
+          <strong>odin4</strong> (Samsung), <strong>adb / fastboot</strong> (Xiaomi, OnePlus, Vivo, Nokia), <strong>edl / mtkclient</strong> (Qualcomm 9008 / MTK BROM), và <strong>idevicerestore</strong> (iPhone/iPad).
+        </p>
+      </div>
+      <div class="field">
+        <label for="fl-bridge-url-input">Địa chỉ Bridge PC (Localhost / LAN trong tiệm)</label>
+        <input type="text" id="fl-bridge-url-input" placeholder="http://127.0.0.1:47890" value="http://127.0.0.1:47890">
+      </div>
+      <div class="fl-bridge-checklist">
+        <div><strong>1. Trình duyệt:</strong> Chrome hoặc Edge trên Windows/macOS/Linux (kết nối localhost không bị chặn CORS/HTTPS khi Bridge trả header hợp lệ).</div>
+        <div><strong>2. Driver theo hãng:</strong> Samsung USB Driver, Qualcomm HS-USB QDLoader 9008, MediaTek Preloader/BROM, Google/Xiaomi Fastboot Driver, hoặc Apple Mobile Device Support.</div>
+        <div><strong>3. Nguyên tắc an toàn:</strong> Luôn đọc PIT/Info trước khi ghi, mặc định giữ dữ liệu với <code style="font-family:var(--mono);color:#34d399">HOME_CSC</code> / <code style="font-family:var(--mono);color:#34d399">save_user_data</code>, không rút cáp khi đang chạy.</div>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:flex-end;gap:10px">
+      <button type="button" class="btn btn-ghost" onclick="ttFlashCloseBridgeModal()">Đóng</button>
+      <button type="button" class="btn btn-blue" onclick="ttFlashSaveBridgeConfig()">Lưu &amp; Kiểm tra kết nối</button>
+    </div>
   </div>
 </div>
 
@@ -4827,10 +5032,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-1620"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-1700"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-1620';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-1700';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -7259,9 +7464,12 @@ function toggleDesktopSidebar() {
 }
 
 function showPage(id) {
-  // Kiểm tra quyền — stats/settings/ticket-history chỉ admin
+  // Kiểm tra quyền — stats/settings/ticket-history chỉ admin; flash cho admin & kỹ thuật viên
   const role = AUTH.currentUser?.role || 'viewer';
   if ((id === 'settings' || id === 'stats' || id === 'ticket-history') && role !== 'admin') {
+    toast('Bạn không có quyền truy cập trang này!', 'error'); return;
+  }
+  if (id === 'flash' && role !== 'admin' && role !== 'manager') {
     toast('Bạn không có quyền truy cập trang này!', 'error'); return;
   }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -7278,6 +7486,7 @@ function showPage(id) {
   if (id === 'stats') renderStats();
   if (id === 'settings') loadSettingsForm();
   if (id === 'ticket-history') loadTicketEditHistory();
+  if (id === 'flash' && typeof window.ttFlashInitPage === 'function') window.ttFlashInitPage();
   if (id === 'accounts') { renderUserList(); updateMyAvatarPreview(); }
   if (id === 'notes') {
     renderPersonalNotes();
@@ -7591,7 +7800,7 @@ function normalizeBrand(brand, model) {
 }
 
 // ══════ SHARED DIALOG OPEN/CLOSE TRANSITION CONTROLLER ══════
-const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay'];
+const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal'];
 const ttDialogStateMap = new WeakMap();
 let ttPendingFormReturnFocus = null;
 function ttGetDialogState(el) {
@@ -7643,7 +7852,7 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
-    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal'].some(id => {
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal'].some(id => {
       const x = document.getElementById(id);
       return !!(x && x.classList.contains('open'));
     });
@@ -11886,6 +12095,8 @@ function applyRolePermissions() {
   if (navNotes) navNotes.style.display = '';
   const navPanic = document.getElementById('nav-panic');
   if (navPanic) navPanic.style.display = '';
+  const navFlash = document.getElementById('nav-flash');
+  if (navFlash) navFlash.style.display = (role === 'admin' || role === 'manager') ? '' : 'none';
   if (navHistory) navHistory.style.display = isAdmin ? '' : 'none';
   // Card kiểm tra dung lượng Drive trong Settings hiển thị cho mọi người
   if (entryHistory) entryHistory.style.display = '';
@@ -15894,6 +16105,580 @@ if ('serviceWorker' in navigator) {
     });
   })();
 </script>
+<style id="tt-flash-css">
+#page-flash {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.fl-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.fl-bridge-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fl-bridge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #141822;
+  border: 1px solid rgba(255,255,255,.10);
+  color: var(--text2);
+}
+.fl-bridge-pill .fl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+.fl-bridge-pill.is-online {
+  border-color: rgba(16,185,129,.42);
+  background: rgba(16,185,129,.11);
+  color: #6ee7b7;
+}
+.fl-bridge-pill.is-online .fl-dot { background: #10b981; }
+.fl-bridge-pill.is-checking .fl-dot { background: #38bdf8; }
+.fl-bridge-host {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  border-left: 1px solid rgba(255,255,255,.12);
+  padding-left: 8px;
+}
+.fl-card {
+  background: #131722;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.fl-device-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fl-device-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.fl-dev-stat {
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: 11px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+.fl-dev-lbl {
+  display: block;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--text3);
+  margin-bottom: 3px;
+}
+.fl-dev-val {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-mono { font-family: var(--mono); }
+.fl-mode-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(56,189,248,.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56,189,248,.28);
+}
+.fl-mode-chip.is-ready {
+  background: rgba(16,185,129,.16);
+  color: #6ee7b7;
+  border-color: rgba(16,185,129,.35);
+}
+.fl-dev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fl-dev-actions .btn {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.fl-brand-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+.fl-brand-pill {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text2);
+  cursor: pointer;
+  font-family: var(--font);
+  text-align: left;
+  transition: border-color .16s ease, background-color .16s ease, transform .16s ease, color .16s ease;
+}
+.fl-brand-pill:hover {
+  border-color: rgba(96,165,250,.40);
+  background: rgba(255,255,255,.055);
+  color: #fff;
+}
+.fl-brand-pill.active {
+  border-color: var(--fl-acc, #38bdf8);
+  background: rgba(56,189,248,.13);
+  color: #f8fafc;
+}
+.fl-brand-pill-name {
+  font-size: 13px;
+  font-weight: 750;
+}
+.fl-brand-pill-tag {
+  font-size: 10.5px;
+  color: var(--text3);
+}
+.fl-brand-pill.active .fl-brand-pill-tag {
+  color: #bae6fd;
+}
+.fl-selector-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.fl-key-guide {
+  margin-top: 12px;
+  padding: 10px 13px;
+  border-radius: 11px;
+  background: rgba(59,130,246,.08);
+  border: 1px solid rgba(96,165,250,.22);
+  font-size: 12.5px;
+  color: #dbeafe;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.fl-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 14px;
+  align-items: start;
+}
+.fl-workspace > .fl-card {
+  margin-bottom: 0;
+}
+.fl-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.fl-sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .55px;
+  text-transform: uppercase;
+  color: #cfe1ff;
+}
+.fl-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.fl-mode-tab {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.09);
+  background: rgba(255,255,255,.03);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 650;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.fl-mode-tab.active {
+  background: rgba(59,130,246,.18);
+  border-color: rgba(96,165,250,.55);
+  color: #e0f2fe;
+}
+.fl-dropzone {
+  border: 1.5px dashed rgba(96,165,250,.35);
+  border-radius: 13px;
+  padding: 16px 14px;
+  text-align: center;
+  background: rgba(59,130,246,.04);
+  cursor: pointer;
+  margin-bottom: 12px;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.fl-dropzone:hover, .fl-dropzone.dragover {
+  border-color: #38bdf8;
+  background: rgba(56,189,248,.10);
+}
+.fl-drop-ico {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 6px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(56,189,248,.14);
+  color: #7dd3fc;
+}
+.fl-drop-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.fl-drop-sub {
+  font-size: 11.5px;
+  color: var(--text3);
+  margin-top: 3px;
+}
+.fl-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fl-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.07);
+}
+.fl-slot-row.has-file {
+  border-color: rgba(56,189,248,.34);
+  background: rgba(56,189,248,.06);
+}
+.fl-slot-row.is-danger {
+  border-color: rgba(239,68,68,.38);
+  background: rgba(239,68,68,.07);
+}
+.fl-slot-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+.fl-slot-left input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.fl-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+.fl-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fl-slot-code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(56,189,248,.13);
+}
+.fl-slot-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+.fl-slot-file {
+  font-size: 11.5px;
+  color: var(--text3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.fl-slot-file.is-loaded {
+  color: #cbd5e1;
+  font-family: var(--mono);
+}
+.fl-slot-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fl-mini-btn {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.11);
+  background: rgba(255,255,255,.05);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+  font-family: var(--font);
+  cursor: pointer;
+}
+.fl-mini-btn:hover { background: rgba(255,255,255,.10); }
+.fl-wipe-alert {
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fl-wipe-alert.is-safe {
+  background: rgba(16,185,129,.10);
+  border: 1px solid rgba(16,185,129,.30);
+  color: #a7f3d0;
+}
+.fl-wipe-alert.is-wipe {
+  background: rgba(239,68,68,.12);
+  border: 1px solid rgba(239,68,68,.38);
+  color: #fecaca;
+}
+.fl-options-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--text3);
+  margin-bottom: 8px;
+}
+.fl-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.fl-opt-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.07);
+  font-size: 12px;
+  color: var(--text2);
+  cursor: pointer;
+  user-select: none;
+}
+.fl-opt-item.is-risky {
+  border-color: rgba(239,68,68,.38);
+  background: rgba(239,68,68,.09);
+  color: #fecaca;
+}
+.fl-opt-item input[type=checkbox] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.fl-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fl-hud-card {
+  background: #0e121b;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 13px;
+  padding: 13px 14px;
+}
+.fl-hud-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fl-hud-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  color: var(--text3);
+}
+.fl-hud-stage {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-top: 2px;
+}
+.fl-status-badge {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  flex-shrink: 0;
+}
+.fl-status-badge.is-idle { background: rgba(148,163,184,.16); color: #cbd5e1; }
+.fl-status-badge.is-running { background: rgba(56,189,248,.20); color: #7dd3fc; }
+.fl-status-badge.is-pass { background: rgba(16,185,129,.22); color: #6ee7b7; }
+.fl-status-badge.is-aborted { background: rgba(245,158,11,.20); color: #fcd34d; }
+.fl-status-badge.is-error { background: rgba(239,68,68,.22); color: #fca5a5; }
+.fl-progress-track {
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(255,255,255,.07);
+  overflow: hidden;
+  margin: 12px 0 9px;
+}
+.fl-progress-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #38bdf8, #3b82f6, #10b981);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform .16s ease-out;
+}
+.fl-hud-metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text3);
+}
+.fl-hud-metrics strong { color: var(--text); font-family: var(--mono); }
+.fl-part-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fl-part-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  background: rgba(255,255,255,.035);
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text3);
+}
+.fl-part-chip.is-active {
+  border-color: #38bdf8;
+  background: rgba(56,189,248,.15);
+  color: #e0f2fe;
+}
+.fl-part-chip.is-done {
+  border-color: rgba(16,185,129,.42);
+  background: rgba(16,185,129,.14);
+  color: #6ee7b7;
+}
+.fl-console {
+  background: #090c12;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+  padding: 11px 12px;
+  height: 230px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #cbd5e1;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.fl-log-line { margin-bottom: 2px; }
+.fl-log-ts { color: #64748b; margin-right: 6px; }
+.fl-log-ok { color: #34d399; }
+.fl-log-warn { color: #fbbf24; }
+.fl-log-err { color: #f87171; }
+.fl-log-cmd { color: #7dd3fc; }
+.fl-bridge-explain {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(59,130,246,.08);
+  border: 1px solid rgba(96,165,250,.22);
+}
+.fl-bridge-explain-title {
+  font-size: 13px;
+  font-weight: 750;
+  color: #dbeafe;
+}
+.fl-bridge-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.5;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid rgba(255,255,255,.07);
+}
+@media (max-width: 1180px) {
+  .fl-device-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 980px) {
+  .fl-workspace { grid-template-columns: 1fr; }
+  .fl-selector-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .fl-device-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-options-grid { grid-template-columns: 1fr; }
+  .fl-card { padding: 12px; }
+  .fl-slot-row { flex-direction: column; align-items: stretch; }
+  .fl-slot-btns { justify-content: flex-end; }
+  .fl-actions-bar .btn { flex: 1 1 46%; justify-content: center; }
+}
+</style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
   *, *::before, *::after {
@@ -16847,6 +17632,1073 @@ input:focus, select:focus, textarea:focus {
 }
 </style>
 
+<script id="tt-flash-js">
+(function() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  const BRIDGE_KEY = 'tt_flash_bridge_url';
+  const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
+
+  const FL_ICONS = {
+    key: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#7dd3fc"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    shieldOk: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#34d399"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>',
+    alert: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#f87171"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
+  };
+
+  const FLASH_BRANDS = [
+    {
+      id: 'samsung', name: 'Samsung', tagline: 'Odin4 / Download', accent: '#3b82f6', brandKeys: ['Samsung'],
+      keyGuide: 'Download Mode: Tắt nguồn → Giữ đồng thời Volume Up + Volume Down → Cắm cáp USB vào PC → Bấm Volume Up 1 lần để xác nhận.',
+      modes: [
+        { id: 'odin_zip', label: 'Gói ZIP (kiểu OdinWeb)' },
+        { id: 'odin_files', label: '4–5 File lẻ (BL/AP/CP/CSC)' },
+        { id: 'adb_info', label: 'ADB Info / Reboot' }
+      ],
+      slotsByMode: {
+        odin_zip: [
+          { id: 'ZIP', label: 'File ROM ZIP gốc Samsung', hint: 'SamFW / Frija (.zip chứa BL, AP, CP, CSC)', required: true },
+          { id: 'CSC_PREF', label: 'Ưu tiên HOME_CSC (giữ dữ liệu)', hint: 'Tự lọc HOME_CSC nếu có trong file ZIP', required: false, defaultOn: true }
+        ],
+        odin_files: [
+          { id: 'BL', label: 'BL (Bootloader)', hint: 'BL_...tar.md5' },
+          { id: 'AP', label: 'AP (System / Recovery / Boot)', hint: 'AP_...tar.md5 (nặng nhất)' },
+          { id: 'CP', label: 'CP (Modem / Baseband)', hint: 'CP_...tar.md5' },
+          { id: 'HOME_CSC', label: 'HOME_CSC (Giữ dữ liệu khách)', hint: 'Khuyên dùng khi sửa phần mềm giữ ảnh/Zalo', safeKeep: true },
+          { id: 'CSC', label: 'CSC (Xóa sạch toàn bộ máy)', hint: 'Dùng khi cần reset sạch 100% — MẤT DỮ LIỆU', wipeRisk: true },
+          { id: 'USERDATA', label: 'USERDATA (Tùy chọn nhà mạng)', hint: 'USERDATA_...tar.md5', defaultOn: false }
+        ],
+        adb_info: [
+          { id: 'ADB_TARGET', label: 'Đọc thông số / Đưa vào Download Mode', hint: 'Không cần nạp file ROM, chạy qua ADB USB', required: false, defaultOn: true }
+        ]
+      },
+      partitions: ['HANDSHAKE', 'PIT_VERIFY', 'BL (sboot/tz)', 'AP (boot/super)', 'CP (modem)', 'HOME_CSC / cache', 'REBOOT'],
+      sample: {
+        mode: 'odin_files',
+        device: { port: 'COM7 (Samsung Mobile USB Modem)', mode: 'Download Mode', model: 'SM-A546E (Galaxy A54)', serial: '350356673491546', bl: 'Binary U9 · KG Normal', bat: '76%' },
+        files: {
+          BL: { name: 'BL_A546EXXU9CXJ1_QB87421_REV00.tar.md5', size: 118 * 1024 * 1024 },
+          AP: { name: 'AP_A546EXXU9CXJ1_QB87421_REV00.tar.md5', size: 6140 * 1024 * 1024 },
+          CP: { name: 'CP_A546EDXU9CXJ1_QB87421_REV00.tar.md5', size: 96 * 1024 * 1024 },
+          HOME_CSC: { name: 'HOME_CSC_OLM_A546EOLM9CXJ1.tar.md5', size: 420 * 1024 * 1024 }
+        }
+      }
+    },
+    {
+      id: 'xiaomi', name: 'Xiaomi', tagline: 'Fastboot / EDL', accent: '#f97316', brandKeys: ['Xiaomi'],
+      keyGuide: 'Fastboot: Tắt nguồn → Giữ Volume Down + Nguồn đến khi hiện chữ FASTBOOT. (EDL 9008: Test Point hoặc cáp EDL khi mất Fastboot).',
+      modes: [
+        { id: 'mi_fastboot', label: 'Fastboot ROM (.tgz/.zip)' },
+        { id: 'mi_single', label: 'Nạp .img lẻ (Boot/Recovery)' },
+        { id: 'mi_edl', label: 'Qualcomm EDL (9008)' },
+        { id: 'mi_sideload', label: 'ADB Sideload / MiAssistant' }
+      ],
+      slotsByMode: {
+        mi_fastboot: [
+          { id: 'TGZ', label: 'Gói Fastboot ROM (.tgz / .zip)', hint: 'Chọn script giữ dữ liệu hoặc xóa sạch bên dưới', required: true },
+          { id: 'SAVE_DATA', label: 'Script: flash_all_except_storage (Giữ data)', hint: 'Giữ bộ nhớ trong của khách', safeKeep: true, defaultOn: true },
+          { id: 'CLEAN_ALL', label: 'Script: flash_all (Xóa sạch dữ liệu)', hint: 'Cảnh báo: Xóa trắng dữ liệu máy', wipeRisk: true, defaultOn: false }
+        ],
+        mi_single: [
+          { id: 'BOOT_IMG', label: 'boot.img / init_boot.img', hint: 'Sửa treo logo / root / cứu boot' },
+          { id: 'RECOVERY_IMG', label: 'recovery.img / twrp.img', hint: 'Phân vùng Recovery' }
+        ],
+        mi_edl: [
+          { id: 'FIREHOSE', label: 'Firehose (.elf / .mbn)', hint: 'prog_firehose_ddr.elf theo dòng chip' },
+          { id: 'RAWPROGRAM', label: 'rawprogram0.xml + patch0.xml', hint: 'Thư mục images của ROM Fastboot' }
+        ],
+        mi_sideload: [
+          { id: 'SIDELOAD_ZIP', label: 'Gói Recovery / OTA (.zip)', hint: 'Chế độ Connect with MiAssistant / ADB Sideload' }
+        ]
+      },
+      partitions: ['FASTBOOT_CHECK', 'ANTI_ROLLBACK', 'boot / dtbo', 'vbmeta', 'modem', 'super (sparse)', 'REBOOT'],
+      sample: {
+        mode: 'mi_fastboot',
+        device: { port: 'USB · Fastboot (18d1:d00d)', mode: 'Fastboot (Unlocked)', model: 'sapphire (Redmi Note 13)', serial: '8b4f21c90a', bl: 'Unlocked · ARB OK', bat: '82%' },
+        files: { TGZ: { name: 'sapphire_global_images_OS1.0.8.0.UNGMIXM_14.0.tgz', size: 4820 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'oppo', name: 'OPPO', tagline: 'OFP / MTK / 9008', accent: '#10b981', brandKeys: ['Oppo'],
+      keyGuide: 'BROM / EDL: Tắt hẳn máy → Giữ đồng thời Volume Up + Volume Down → Cắm cáp USB vào PC (một số đời chip mới cần xác thực Auth/Test Point).',
+      modes: [
+        { id: 'oppo_ofp', label: 'Gói OFP / Stock ROM' },
+        { id: 'oppo_mtk', label: 'MediaTek BROM' },
+        { id: 'oppo_edl', label: 'Qualcomm 9008' }
+      ],
+      slotsByMode: {
+        oppo_ofp: [
+          { id: 'OFP', label: 'File Firmware .ofp / .zip', hint: 'Giải mã & nạp qua Bridge PC (không tốn RAM trình duyệt)', required: true },
+          { id: 'KEEP_USER', label: 'Giữ phân vùng userdata (nếu hỗ trợ)', hint: 'Chống mất dữ liệu khi cứu treo logo', safeKeep: true, defaultOn: true }
+        ],
+        oppo_mtk: [
+          { id: 'SCATTER', label: 'Scatter / MTK Auth + DA', hint: 'MT6xxx_Android_scatter.txt' },
+          { id: 'ROM_DIR', label: 'Gói phân vùng preloader/super', hint: 'Chế độ MediaTek BROM' }
+        ],
+        oppo_edl: [
+          { id: 'FIREHOSE', label: 'Firehose Programmer', hint: 'Qualcomm HS-USB QDLoader 9008' },
+          { id: 'XML_PKG', label: 'rawprogram + patch XML', hint: 'ROM cứu brick 9008' }
+        ]
+      },
+      partitions: ['AUTH_HANDSHAKE', 'DA_DOWNLOAD', 'preloader / abl', 'boot / vendor_boot', 'super', 'userdata_check', 'REBOOT'],
+      sample: {
+        mode: 'oppo_ofp',
+        device: { port: 'MediaTek USB Port (COM12)', mode: 'MTK BROM', model: 'CPH2481 (OPPO Reno8 T)', serial: '0x0766 MT6789', bl: 'Auth Verified', bat: '64%' },
+        files: { OFP: { name: 'CPH2481export_11_C.24_20251012.ofp', size: 5420 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'vivo', name: 'Vivo', tagline: 'Fastboot / MTK / 9008', accent: '#38bdf8', brandKeys: ['Vivo'],
+      keyGuide: 'Fastboot: Tắt nguồn → Giữ Volume Up + Nguồn để vào Fastboot/Recovery. Vào BROM/9008: Tắt máy → Giữ cả 2 phím Volume + cắm cáp.',
+      modes: [
+        { id: 'vivo_rom', label: 'Gói ROM / Fastboot' },
+        { id: 'vivo_mtk', label: 'MediaTek BROM' },
+        { id: 'vivo_9008', label: 'Qualcomm 9008' }
+      ],
+      slotsByMode: {
+        vivo_rom: [
+          { id: 'VIVO_ZIP', label: 'Firmware .zip / .bin', hint: 'Gói ROM hãng Vivo / iQOO', required: true },
+          { id: 'VIVO_KEEP', label: 'Cập nhật giữ dữ liệu khách', hint: 'Không format userdata', safeKeep: true, defaultOn: true }
+        ],
+        vivo_mtk: [
+          { id: 'SCATTER', label: 'MTK Scatter Firmware', hint: 'Hỗ trợ dòng V / Y / S chạy MediaTek' }
+        ],
+        vivo_9008: [
+          { id: 'FIREHOSE', label: 'Firehose + XML 9008', hint: 'Dòng X / V / iQOO chạy Snapdragon' }
+        ]
+      },
+      partitions: ['HANDSHAKE', 'VERIFY_SIGN', 'boot', 'dtbo / vbmeta', 'super', 'oem', 'REBOOT'],
+      sample: {
+        mode: 'vivo_rom',
+        device: { port: 'Vivo Preloader VCOM (COM9)', mode: 'MTK Preloader', model: 'V2250 (Vivo V27 5G)', serial: '358821094412003', bl: 'Locked · Signed', bat: '71%' },
+        files: { VIVO_ZIP: { name: 'PD2269F_EX_A_14.2.9.8_vivo_qcom.zip', size: 4910 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'realme', name: 'Realme', tagline: 'OFP / MTK / 9008', accent: '#eab308', brandKeys: ['Realme'],
+      keyGuide: 'Fastboot: Giữ Volume Down + Nguồn. BROM/9008: Tắt nguồn hoàn toàn → Giữ Volume Up + Volume Down → Cắm cáp USB.',
+      modes: [
+        { id: 'rm_ofp', label: 'Gói OFP / OTA' },
+        { id: 'rm_mtk', label: 'MediaTek BROM' },
+        { id: 'rm_9008', label: 'Qualcomm 9008' }
+      ],
+      slotsByMode: {
+        rm_ofp: [
+          { id: 'OFP', label: 'Firmware .ofp / .zip', hint: 'Giải nén trực tiếp qua Bridge PC', required: true },
+          { id: 'RM_KEEP', label: 'Giữ dữ liệu người dùng', hint: 'Bỏ qua format userdata', safeKeep: true, defaultOn: true }
+        ],
+        rm_mtk: [{ id: 'SCATTER', label: 'Scatter MTK (C55/Narzo/GT...)', hint: 'MT6xxx_Android_scatter.txt' }],
+        rm_9008: [{ id: 'FIREHOSE', label: 'Firehose + XML 9008', hint: 'Gói cứu treo Snapdragon' }]
+      },
+      partitions: ['HANDSHAKE', 'DA_INIT', 'boot', 'my_product / super', 'modem', 'REBOOT'],
+      sample: {
+        mode: 'rm_ofp',
+        device: { port: 'COM14 (MTK USB Port)', mode: 'MTK BROM', model: 'RMX3710 (Realme C55)', serial: '864957070838764', bl: 'Verified', bat: '68%' },
+        files: { OFP: { name: 'RMX3710export_11_A.45_20250918.ofp', size: 4210 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'honor', name: 'Honor', tagline: 'Upgrade / Fastboot', accent: '#06b6d4', brandKeys: ['Honor'],
+      keyGuide: 'Upgrade Mode: Tắt máy → Giữ Volume Up + Volume Down + cắm cáp. Fastboot: Giữ Volume Down + cắm cáp USB vào PC.',
+      modes: [
+        { id: 'hn_upgrade', label: 'Upgrade Mode (.app/.zip)' },
+        { id: 'hn_fastboot', label: 'Fastboot / Rescue' },
+        { id: 'hn_9008', label: 'Qualcomm 9008' }
+      ],
+      slotsByMode: {
+        hn_upgrade: [{ id: 'UPDATE_APP', label: 'UPDATE.APP / dload package', hint: 'ROM hãng Honor MagicOS', required: true }],
+        hn_fastboot: [{ id: 'HN_FB', label: 'Gói Fastboot (.zip/.img)', hint: 'Nạp recovery_ramdisk / boot / super' }],
+        hn_9008: [{ id: 'FIREHOSE', label: 'Firehose + XML 9008', hint: 'Cứu brick dòng chip Snapdragon' }]
+      },
+      partitions: ['AUTH_BOARD', 'XLOADER', 'boot / vendor_boot', 'super', 'cust / preload', 'REBOOT'],
+      sample: {
+        mode: 'hn_upgrade',
+        device: { port: 'USB · Honor Upgrade (COM5)', mode: 'Upgrade Mode', model: 'ALI-NX1 (Honor X9b)', serial: 'AHN92340112', bl: 'Factory Signed', bat: '79%' },
+        files: { UPDATE_APP: { name: 'HONOR_ALI-NX1_MagicOS_8.0_dload.zip', size: 4680 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'oneplus', name: 'OnePlus', tagline: 'Fastboot / MSM', accent: '#ef4444', brandKeys: ['OnePlus'],
+      keyGuide: 'Fastboot: Tắt máy → Giữ Volume Up + Volume Down + Nguồn. EDL MSM: Tắt máy → Giữ Volume Up + Volume Down → Cắm cáp.',
+      modes: [
+        { id: 'op_fb', label: 'Fastboot / payload.bin' },
+        { id: 'op_msm', label: 'MSM / Qualcomm 9008' }
+      ],
+      slotsByMode: {
+        op_fb: [
+          { id: 'PAYLOAD', label: 'payload.bin / OxygenOS .zip', hint: 'Nạp qua fastbootd / payload-dumper trên Bridge PC', required: true },
+          { id: 'OP_KEEP', label: 'Giữ userdata (không chạy -w)', hint: 'Cứu hệ thống vẫn giữ ảnh khách', safeKeep: true, defaultOn: true }
+        ],
+        op_msm: [{ id: 'OP_OFP', label: 'Gói MSM / .ofp 9008', hint: 'Cứu hard-brick & relock bootloader', wipeRisk: true }]
+      },
+      partitions: ['FASTBOOTD', 'boot_a/b', 'init_boot_a/b', 'modem_a/b', 'super', 'REBOOT'],
+      sample: {
+        mode: 'op_fb',
+        device: { port: 'USB · Fastbootd (2a70:9011)', mode: 'Fastbootd', model: 'CPH2447 (OnePlus 11 5G)', serial: 'OP11A88310', bl: 'Unlocked · Slot A', bat: '85%' },
+        files: { PAYLOAD: { name: 'OnePlus11_CPH2447_OxygenOS14_payload.zip', size: 5180 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'nokia', name: 'Nokia', tagline: 'Fastboot / MTK', accent: '#818cf8', brandKeys: ['Nokia', 'Khác'],
+      keyGuide: 'Fastboot / Recovery: Tắt máy → Cắm cáp USB → Giữ Volume Down + Nguồn (hoặc ADB: adb reboot bootloader).',
+      modes: [
+        { id: 'nk_fb', label: 'Fastboot / .nb0 Stock' },
+        { id: 'nk_mtk', label: 'MediaTek BROM' },
+        { id: 'nk_sideload', label: 'ADB Sideload OTA' }
+      ],
+      slotsByMode: {
+        nk_fb: [{ id: 'NB0', label: 'Firmware .nb0 / .zip', hint: 'ROM gốc Nokia / HMD Global / Android thuần', required: true }],
+        nk_mtk: [{ id: 'SCATTER', label: 'Scatter MTK (Nokia G/C series)', hint: 'MT6xxx_Android_scatter.txt' }],
+        nk_sideload: [{ id: 'OTA', label: 'Gói OTA (.zip)', hint: 'Apply update from ADB' }]
+      },
+      partitions: ['BOOTLOADER', 'boot', 'vendor_boot', 'system / super', 'REBOOT'],
+      sample: {
+        mode: 'nk_fb',
+        device: { port: 'USB · Android Fastboot', mode: 'Fastboot', model: 'TA-1474 (Nokia G42 5G)', serial: 'NK42G901122', bl: 'Unlocked', bat: '73%' },
+        files: { NB0: { name: 'TA-1474_Android14_Stock_ROM.zip', size: 2890 * 1024 * 1024 } }
+      }
+    },
+    {
+      id: 'apple', name: 'iPhone / iPad', tagline: 'DFU / IPSW', accent: '#a855f7', brandKeys: ['iPhone', 'iPad'],
+      keyGuide: 'DFU (iPhone 8 trở lên): Bấm nhả Vol+ → Bấm nhả Vol- → Giữ Nguồn đến khi tắt màn → Giữ tiếp Nguồn + Vol- (5s) → Thả Nguồn giữ Vol- thêm 10s (màn hình tối đen là chuẩn DFU).',
+      modes: [
+        { id: 'ios_update', label: 'Cập nhật giữ dữ liệu (IPSW)' },
+        { id: 'ios_restore', label: 'Restore sạch máy (IPSW)' },
+        { id: 'ios_recovery', label: 'DFU / Thoát Recovery' }
+      ],
+      slotsByMode: {
+        ios_update: [
+          { id: 'IPSW', label: 'File Firmware .ipsw chính hãng', hint: 'Chế độ Update (-e): sửa lỗi iOS, treo táo giữ lại toàn bộ dữ liệu', safeKeep: true, required: true }
+        ],
+        ios_restore: [
+          { id: 'IPSW', label: 'File Firmware .ipsw chính hãng', hint: 'Chế độ Restore: xóa sạch 100% iPhone/iPad về gốc xuất xưởng', wipeRisk: true, required: true }
+        ],
+        ios_recovery: [
+          { id: 'DFU_HELPER', label: 'Lệnh thoát Recovery / Kiểm tra ECID', hint: 'Không cần chọn file .ipsw', defaultOn: true }
+        ]
+      },
+      partitions: ['TSS_SHSH_BLOB', 'iBEC / iBSS', 'RestoreRamDisk', 'RootFilesystem', 'Baseband / SEP', 'REBOOT'],
+      sample: {
+        mode: 'ios_update',
+        device: { port: 'Apple Mobile Device USB (ECID 0x1A84)', mode: 'Recovery / DFU Ready', model: 'iPhone 15 Pro Max (iPhone16,2)', serial: 'G6T92K10X9', bl: 'Signed TSS OK', bat: '88%' },
+        files: { IPSW: { name: 'iPhone16,2_18.3_22D63_Restore.ipsw', size: 7850 * 1024 * 1024 } }
+      }
+    }
+  ];
+
+  const FL_OPTIONS_DEF = [
+    { id: 'autoReboot', label: 'Tự khởi động lại (Auto Reboot)' },
+    { id: 'verifyHash', label: 'Kiểm tra MD5/SHA & khớp Model' },
+    { id: 'wakeLock', label: 'Chống ngủ màn hình (WakeLock)' },
+    { id: 'repartition', label: 'Re-Partition / NAND Erase', risky: true }
+  ];
+
+  const state = {
+    initialized: false,
+    brandId: 'samsung',
+    modeId: 'odin_files',
+    modelSearch: '',
+    model: '',
+    ticketId: '',
+    bridgeUrl: DEFAULT_BRIDGE,
+    bridgeStatus: 'offline', // offline | checking | online
+    device: { port: 'Chưa kết nối', mode: 'Chờ thiết bị', model: '—', serial: '—', bl: '—', bat: '—', ready: false },
+    slotFiles: {},   // key: brandId:modeId:slotId -> { name, size }
+    slotEnabled: {}, // key: brandId:modeId:slotId -> boolean
+    options: { autoReboot: true, verifyHash: true, wakeLock: true, repartition: false },
+    running: false,
+    demoTimer: 0,
+    elapsedTimer: 0,
+    startTime: 0,
+    wakeSentinel: null,
+    partStates: []
+  };
+
+  function getBrand() {
+    return FLASH_BRANDS.find(b => b.id === state.brandId) || FLASH_BRANDS[0];
+  }
+  function slotKey(bId, mId, sId) {
+    return bId + ':' + mId + ':' + sId;
+  }
+  function fmtBytes(bytes) {
+    if (!bytes || bytes <= 0) return '0 B';
+    if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.round(bytes / 1024) + ' KB';
+  }
+  function nowTime() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  }
+  function logLine(text, lvl) {
+    const box = document.getElementById('fl-console');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'fl-log-line' + (lvl ? ' fl-log-' + lvl : '');
+    const ts = document.createElement('span');
+    ts.className = 'fl-log-ts';
+    ts.textContent = '[' + nowTime() + ']';
+    row.appendChild(ts);
+    row.appendChild(document.createTextNode(text));
+    box.appendChild(row);
+    while (box.children.length > 160) box.firstElementChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderBridgeBadge() {
+    const badge = document.getElementById('fl-bridge-badge');
+    const txt = document.getElementById('fl-bridge-text');
+    const host = document.getElementById('fl-bridge-host');
+    if (badge) {
+      badge.classList.remove('is-online', 'is-offline', 'is-checking');
+      badge.classList.add('is-' + state.bridgeStatus);
+    }
+    if (txt) {
+      txt.textContent = state.bridgeStatus === 'online'
+        ? 'Đã kết nối Bridge PC'
+        : (state.bridgeStatus === 'checking' ? 'Đang dò Bridge PC...' : 'Chưa bật Bridge PC');
+    }
+    if (host) {
+      host.textContent = state.bridgeUrl.replace(/^https?:\/\//i, '');
+    }
+  }
+
+  function renderDeviceStrip() {
+    const d = state.device;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '—'; };
+    setTxt('fl-dev-port', d.port);
+    setTxt('fl-dev-model', d.model);
+    setTxt('fl-dev-serial', d.serial);
+    setTxt('fl-dev-bl', d.bl);
+    setTxt('fl-dev-bat', d.bat);
+    const modeEl = document.getElementById('fl-dev-mode');
+    if (modeEl) {
+      modeEl.textContent = d.mode || 'Chờ thiết bị';
+      modeEl.classList.toggle('is-ready', !!d.ready);
+    }
+  }
+
+  function renderBrandTabs() {
+    const wrap = document.getElementById('fl-brand-tabs');
+    if (!wrap) return;
+    const frag = document.createDocumentFragment();
+    FLASH_BRANDS.forEach(b => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fl-brand-pill' + (b.id === state.brandId ? ' active' : '');
+      btn.style.setProperty('--fl-acc', b.accent);
+      btn.dataset.brand = b.id;
+      const n = document.createElement('span');
+      n.className = 'fl-brand-pill-name';
+      n.textContent = b.name;
+      const t = document.createElement('span');
+      t.className = 'fl-brand-pill-tag';
+      t.textContent = b.tagline;
+      btn.append(n, t);
+      btn.addEventListener('click', () => selectBrand(b.id));
+      frag.appendChild(btn);
+    });
+    wrap.replaceChildren(frag);
+  }
+
+  function renderModelSelect() {
+    const brand = getBrand();
+    const sel = document.getElementById('fl-model-select');
+    const cnt = document.getElementById('fl-model-count');
+    if (!sel) return;
+    let models = [];
+    if (typeof BRANDS_MODELS === 'object' && BRANDS_MODELS) {
+      brand.brandKeys.forEach(k => {
+        if (Array.isArray(BRANDS_MODELS[k])) models = models.concat(BRANDS_MODELS[k]);
+      });
+    }
+    const q = (state.modelSearch || '').trim().toLowerCase();
+    const filtered = q ? models.filter(m => m.toLowerCase().includes(q)) : models;
+    const frag = document.createDocumentFragment();
+    if (!filtered.length) {
+      const o = document.createElement('option');
+      o.value = q || (brand.name + ' (Chung)');
+      o.textContent = q ? ('Dùng tên máy: ' + q) : (brand.name + ' — Chọn thủ công khi cắm cáp');
+      frag.appendChild(o);
+    } else {
+      filtered.forEach(m => {
+        const o = document.createElement('option');
+        o.value = m;
+        o.textContent = m;
+        frag.appendChild(o);
+      });
+    }
+    sel.replaceChildren(frag);
+    if (filtered.includes(state.model)) {
+      sel.value = state.model;
+    } else if (sel.options.length) {
+      state.model = sel.options[0].value;
+    }
+    if (cnt) cnt.textContent = String(filtered.length);
+  }
+
+  function renderTicketSelect() {
+    const sel = document.getElementById('fl-ticket-select');
+    if (!sel) return;
+    const frag = document.createDocumentFragment();
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = '-- Không gắn phiếu (chỉ chạy công cụ) --';
+    frag.appendChild(emptyOpt);
+    const list = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
+      ? DB.tickets.filter(t => t && t.status !== '__DELETED__').slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 60)
+      : [];
+    list.forEach(t => {
+      const o = document.createElement('option');
+      o.value = String(t.id);
+      o.textContent = `#${t.id} · ${t.customer_name || 'Khách'} · ${t.model || 'Máy'}`;
+      frag.appendChild(o);
+    });
+    sel.replaceChildren(frag);
+    if (state.ticketId) sel.value = state.ticketId;
+  }
+
+  function renderKeyGuide() {
+    const brand = getBrand();
+    const el = document.getElementById('fl-key-guide');
+    if (!el) return;
+    el.innerHTML = FL_ICONS.key + '<div><strong>Tổ hợp phím ' + brand.name + ':</strong> ' + escText(brand.keyGuide) + '</div>';
+  }
+  function escText(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderModes() {
+    const brand = getBrand();
+    const wrap = document.getElementById('fl-mode-tabs');
+    if (!wrap) return;
+    if (!brand.modes.some(m => m.id === state.modeId)) {
+      state.modeId = brand.modes[0].id;
+    }
+    const frag = document.createDocumentFragment();
+    brand.modes.forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fl-mode-tab' + (m.id === state.modeId ? ' active' : '');
+      b.textContent = m.label;
+      b.addEventListener('click', () => {
+        if (state.running) return;
+        state.modeId = m.id;
+        renderModes();
+        renderSlots();
+      });
+      frag.appendChild(b);
+    });
+    wrap.replaceChildren(frag);
+  }
+
+  function isSlotEnabled(slot) {
+    const k = slotKey(state.brandId, state.modeId, slot.id);
+    if (k in state.slotEnabled) return state.slotEnabled[k];
+    if (slot.wipeRisk) return false;
+    return slot.defaultOn !== false;
+  }
+
+  function renderSlots() {
+    const brand = getBrand();
+    const slots = brand.slotsByMode[state.modeId] || [];
+    const wrap = document.getElementById('fl-slots-container');
+    if (!wrap) return;
+    const frag = document.createDocumentFragment();
+
+    let wipeDanger = !!state.options.repartition;
+    let hasSafeKeep = false;
+
+    slots.forEach(slot => {
+      const k = slotKey(brand.id, state.modeId, slot.id);
+      const file = state.slotFiles[k];
+      const enabled = isSlotEnabled(slot);
+      if (enabled && slot.wipeRisk) wipeDanger = true;
+      if (enabled && slot.safeKeep) hasSafeKeep = true;
+
+      const row = document.createElement('div');
+      row.className = 'fl-slot-row' + (file ? ' has-file' : '') + (enabled && slot.wipeRisk ? ' is-danger' : '');
+
+      const left = document.createElement('div');
+      left.className = 'fl-slot-left';
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = enabled;
+      chk.addEventListener('change', () => {
+        state.slotEnabled[k] = chk.checked;
+        if (brand.id === 'samsung' && state.modeId === 'odin_files' && chk.checked) {
+          if (slot.id === 'CSC') state.slotEnabled[slotKey(brand.id, state.modeId, 'HOME_CSC')] = false;
+          if (slot.id === 'HOME_CSC') state.slotEnabled[slotKey(brand.id, state.modeId, 'CSC')] = false;
+        }
+        if (brand.id === 'xiaomi' && state.modeId === 'mi_fastboot' && chk.checked) {
+          if (slot.id === 'CLEAN_ALL') state.slotEnabled[slotKey(brand.id, state.modeId, 'SAVE_DATA')] = false;
+          if (slot.id === 'SAVE_DATA') state.slotEnabled[slotKey(brand.id, state.modeId, 'CLEAN_ALL')] = false;
+        }
+        renderSlots();
+      });
+
+      const info = document.createElement('div');
+      info.className = 'fl-slot-info';
+      const head = document.createElement('div');
+      head.className = 'fl-slot-head';
+      const code = document.createElement('span');
+      code.className = 'fl-slot-code';
+      code.textContent = slot.id;
+      const name = document.createElement('span');
+      name.className = 'fl-slot-name';
+      name.textContent = slot.label;
+      head.append(code, name);
+
+      const fileLbl = document.createElement('div');
+      fileLbl.className = 'fl-slot-file' + (file ? ' is-loaded' : '');
+      fileLbl.textContent = file ? `${file.name} (${fmtBytes(file.size)})` : slot.hint;
+      info.append(head, fileLbl);
+      left.append(chk, info);
+
+      const btns = document.createElement('div');
+      btns.className = 'fl-slot-btns';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'fl-mini-btn';
+      pick.textContent = file ? 'Đổi file' : 'Chọn file';
+      pick.addEventListener('click', () => {
+        const inp = document.getElementById('fl-file-input');
+        if (!inp) return;
+        inp.dataset.targetSlot = slot.id;
+        inp.click();
+      });
+      btns.appendChild(pick);
+      if (file) {
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'fl-mini-btn';
+        clr.textContent = '×';
+        clr.title = 'Gỡ file';
+        clr.addEventListener('click', () => {
+          delete state.slotFiles[k];
+          renderSlots();
+        });
+        btns.appendChild(clr);
+      }
+
+      row.append(left, btns);
+      frag.appendChild(row);
+    });
+    wrap.replaceChildren(frag);
+
+    const alertEl = document.getElementById('fl-wipe-alert');
+    if (alertEl) {
+      if (wipeDanger) {
+        alertEl.className = 'fl-wipe-alert is-wipe';
+        alertEl.innerHTML = FL_ICONS.alert + '<div><strong>Cảnh báo xóa sạch dữ liệu:</strong> Cấu hình hiện tại sẽ <strong>xóa trắng toàn bộ dữ liệu khách</strong> (ảnh, Zalo, app). Hãy kiểm tra kỹ trước khi bấm Nạp!</div>';
+      } else {
+        alertEl.className = 'fl-wipe-alert is-safe';
+        alertEl.innerHTML = FL_ICONS.shieldOk + '<div><strong>Chế độ an toàn dữ liệu:</strong> ' + (hasSafeKeep ? 'Đang ưu tiên giữ nguyên userdata của khách.' : 'Mặc định không bật tùy chọn xóa phân vùng nguy hiểm.') + '</div>';
+      }
+    }
+  }
+
+  function renderOptions() {
+    const wrap = document.getElementById('fl-options-grid');
+    if (!wrap) return;
+    const frag = document.createDocumentFragment();
+    FL_OPTIONS_DEF.forEach(opt => {
+      const lbl = document.createElement('label');
+      lbl.className = 'fl-opt-item' + (opt.risky && state.options[opt.id] ? ' is-risky' : '');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = !!state.options[opt.id];
+      chk.addEventListener('change', async () => {
+        if (opt.risky && chk.checked) {
+          const ok = typeof window.ttConfirm === 'function'
+            ? await window.ttConfirm({
+                title: 'Cảnh báo Re-Partition / NAND Erase',
+                message: 'Tùy chọn này xóa sạch bảng phân vùng & dữ liệu trên máy. Chỉ bật khi thật sự cần cứu brick và đã có PIT/ROM chuẩn.\n\nBạn có chắc chắn muốn bật?',
+                confirmText: 'Vẫn bật',
+                cancelText: 'Hủy',
+                variant: 'danger'
+              })
+            : false;
+          if (!ok) {
+            chk.checked = false;
+            return;
+          }
+        }
+        state.options[opt.id] = chk.checked;
+        renderOptions();
+        renderSlots();
+      });
+      const txt = document.createElement('span');
+      txt.textContent = opt.label;
+      lbl.append(chk, txt);
+      frag.appendChild(lbl);
+    });
+    wrap.replaceChildren(frag);
+  }
+
+  function renderPartitions() {
+    const brand = getBrand();
+    const parts = brand.partitions || [];
+    if (state.partStates.length !== parts.length) {
+      state.partStates = parts.map(() => 'pending');
+    }
+    const wrap = document.getElementById('fl-partitions-list');
+    if (!wrap) return;
+    const frag = document.createDocumentFragment();
+    parts.forEach((p, idx) => {
+      const st = state.partStates[idx] || 'pending';
+      const chip = document.createElement('span');
+      chip.className = 'fl-part-chip' + (st === 'active' ? ' is-active' : (st === 'done' ? ' is-done' : ''));
+      chip.textContent = (st === 'done' ? '✓ ' : (st === 'active' ? '▶ ' : '')) + p;
+      frag.appendChild(chip);
+    });
+    wrap.replaceChildren(frag);
+  }
+
+  function setProgressUi(pct, speedTxt, stageTxt, statusClass, statusLabel) {
+    const fill = document.getElementById('fl-progress-fill');
+    const pctEl = document.getElementById('fl-metric-pct');
+    const spdEl = document.getElementById('fl-metric-speed');
+    const stgEl = document.getElementById('fl-hud-stage');
+    const bdg = document.getElementById('fl-status-badge');
+    if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100)).toFixed(4)})`;
+    if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+    if (spdEl && speedTxt != null) spdEl.textContent = speedTxt;
+    if (stgEl && stageTxt) stgEl.textContent = stageTxt;
+    if (bdg && statusClass) {
+      bdg.className = 'fl-status-badge ' + statusClass;
+      bdg.textContent = statusLabel;
+    }
+  }
+
+  function updateElapsed() {
+    const el = document.getElementById('fl-metric-time');
+    if (!el || !state.startTime) return;
+    const sec = Math.max(0, Math.floor((Date.now() - state.startTime) / 1000));
+    el.textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }
+
+  function setRunningState(running) {
+    state.running = running;
+    const bStart = document.getElementById('fl-btn-start');
+    const bDemo = document.getElementById('fl-btn-demo');
+    const bAbort = document.getElementById('fl-btn-abort');
+    const bReset = document.getElementById('fl-btn-reset');
+    if (bStart) bStart.disabled = running;
+    if (bDemo) bDemo.disabled = running;
+    if (bAbort) bAbort.disabled = !running;
+    if (bReset) bReset.disabled = running;
+    if (running) {
+      if (state.options.wakeLock && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then(s => { state.wakeSentinel = s; }).catch(() => {});
+      }
+    } else if (state.wakeSentinel) {
+      try { state.wakeSentinel.release(); } catch (_) {}
+      state.wakeSentinel = null;
+    }
+  }
+
+  function selectBrand(brandId) {
+    if (state.running) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
+      return;
+    }
+    state.brandId = brandId;
+    const brand = getBrand();
+    state.modeId = brand.modes[0].id;
+    state.modelSearch = '';
+    const searchEl = document.getElementById('fl-model-search');
+    if (searchEl) searchEl.value = '';
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderBrandTabs();
+    renderModelSelect();
+    renderKeyGuide();
+    renderModes();
+    renderSlots();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', `Sẵn sàng nạp ${brand.name}`, 'is-idle', 'SẴN SÀNG');
+    logLine(`Đã chọn nền tảng ${brand.name} (${brand.tagline}).`, 'cmd');
+  }
+
+  function stopTimers() {
+    clearInterval(state.demoTimer); state.demoTimer = 0;
+    clearInterval(state.elapsedTimer); state.elapsedTimer = 0;
+  }
+
+  window.addEventListener('beforeunload', (e) => {
+    if (!state.running) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  window.ttFlashInitPage = function() {
+    if (!state.initialized) {
+      state.initialized = true;
+      try {
+        const savedUrl = localStorage.getItem(BRIDGE_KEY);
+        if (savedUrl && /^https?:\/\//i.test(savedUrl.trim())) state.bridgeUrl = savedUrl.trim().replace(/\/+$/, '');
+      } catch (_) {}
+      const drop = document.getElementById('fl-dropzone');
+      if (drop && !drop.dataset.bound) {
+        drop.dataset.bound = '1';
+        drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+        drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+        drop.addEventListener('drop', (e) => {
+          e.preventDefault();
+          drop.classList.remove('dragover');
+          if (e.dataTransfer && e.dataTransfer.files) window.ttFlashHandleFiles(e.dataTransfer.files);
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const m = document.getElementById('fl-bridge-modal');
+          if (m && m.classList.contains('open')) window.ttFlashCloseBridgeModal();
+        }
+      });
+      renderBridgeBadge();
+      renderDeviceStrip();
+      renderBrandTabs();
+      renderModelSelect();
+      renderKeyGuide();
+      renderModes();
+      renderSlots();
+      renderOptions();
+      renderPartitions();
+      setProgressUi(0, '0 MB/s', 'Chờ chọn ROM & thiết bị', 'is-idle', 'SẴN SÀNG');
+      logLine('Khởi tạo giao diện Up ROM / Flash (Hướng B — Bridge PC localhost).', 'cmd');
+      logLine('Mẹo: Nếu chưa cắm Bridge PC, bấm "Nạp gói mẫu (Demo)" → "Chạy thử mô phỏng" để xem luồng hoạt động.', 'info');
+      window.ttFlashPingBridge(false);
+    }
+    renderTicketSelect();
+  };
+
+  window.ttFlashFilterModels = function() {
+    const el = document.getElementById('fl-model-search');
+    state.modelSearch = el ? el.value : '';
+    renderModelSelect();
+  };
+  window.ttFlashOnModelChange = function() {
+    const el = document.getElementById('fl-model-select');
+    if (el) state.model = el.value;
+  };
+  window.ttFlashOnTicketChange = function() {
+    const el = document.getElementById('fl-ticket-select');
+    if (el) state.ticketId = el.value;
+  };
+
+  window.ttFlashPingBridge = async function(verbose) {
+    state.bridgeStatus = 'checking';
+    renderBridgeBadge();
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 1400) : 0;
+    try {
+      const res = await fetch(state.bridgeUrl + '/health', {
+        method: 'GET',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      clearTimeout(tid);
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        state.bridgeStatus = 'online';
+        renderBridgeBadge();
+        logLine(`Bridge PC phản hồi OK (${data.version || 'local'}) tại ${state.bridgeUrl}.`, 'ok');
+        if (verbose && typeof toast === 'function') toast('Đã kết nối Bridge PC!', 'success');
+        return true;
+      }
+    } catch (_) {
+      clearTimeout(tid);
+    }
+    state.bridgeStatus = 'offline';
+    renderBridgeBadge();
+    if (verbose) {
+      logLine(`Không thấy Bridge PC chạy tại ${state.bridgeUrl}. Chỉ đang ở chế độ UI / Demo.`, 'warn');
+      if (typeof toast === 'function') toast('Chưa phát hiện Bridge PC tại ' + state.bridgeUrl, 'warning');
+    }
+    return false;
+  };
+
+  window.ttFlashOpenBridgeModal = function() {
+    const inp = document.getElementById('fl-bridge-url-input');
+    if (inp) inp.value = state.bridgeUrl;
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(document.getElementById('fl-bridge-modal'));
+  };
+  window.ttFlashCloseBridgeModal = function() {
+    if (typeof ttCloseDialog === 'function') ttCloseDialog(document.getElementById('fl-bridge-modal'));
+  };
+  window.ttFlashSaveBridgeConfig = function() {
+    const inp = document.getElementById('fl-bridge-url-input');
+    const raw = (inp ? inp.value : '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[^\s]+$/i.test(raw)) {
+      if (typeof toast === 'function') toast('Địa chỉ Bridge không hợp lệ (ví dụ http://127.0.0.1:47890)', 'error');
+      return;
+    }
+    state.bridgeUrl = raw;
+    try { localStorage.setItem(BRIDGE_KEY, raw); } catch (_) {}
+    renderBridgeBadge();
+    window.ttFlashCloseBridgeModal();
+    window.ttFlashPingBridge(true);
+  };
+
+  window.ttFlashHandleFiles = function(fileList) {
+    if (!fileList || !fileList.length) return;
+    const inp = document.getElementById('fl-file-input');
+    const explicitSlot = inp && inp.dataset.targetSlot ? inp.dataset.targetSlot : '';
+    if (inp) inp.dataset.targetSlot = '';
+
+    const brand = getBrand();
+    const slots = brand.slotsByMode[state.modeId] || [];
+    let matched = 0;
+
+    Array.from(fileList).forEach(f => {
+      const upper = f.name.toUpperCase();
+      let slotId = explicitSlot;
+      if (!slotId) {
+        if (brand.id === 'samsung' && upper.endsWith('.ZIP')) {
+          if (brand.modes.some(m => m.id === 'odin_zip')) state.modeId = 'odin_zip';
+          slotId = 'ZIP';
+        } else if (brand.id === 'samsung') {
+          if (brand.modes.some(m => m.id === 'odin_files')) state.modeId = 'odin_files';
+          if (/^BL_/i.test(upper)) slotId = 'BL';
+          else if (/^AP_/i.test(upper)) slotId = 'AP';
+          else if (/^CP_/i.test(upper)) slotId = 'CP';
+          else if (/^HOME_CSC_/i.test(upper)) slotId = 'HOME_CSC';
+          else if (/^CSC_/i.test(upper)) slotId = 'CSC';
+          else if (/^USERDATA_/i.test(upper)) slotId = 'USERDATA';
+        } else if (upper.endsWith('.IPSW')) {
+          slotId = 'IPSW';
+        } else if (upper.endsWith('.OFP')) {
+          slotId = slots.some(s => s.id === 'OFP') ? 'OFP' : (slots[0] && slots[0].id);
+        } else if (upper.endsWith('.TGZ')) {
+          slotId = 'TGZ';
+        } else if (upper.includes('BOOT')) {
+          slotId = slots.some(s => s.id === 'BOOT_IMG') ? 'BOOT_IMG' : (slots[0] && slots[0].id);
+        } else if (upper.includes('RECOVERY') || upper.includes('TWRP')) {
+          slotId = slots.some(s => s.id === 'RECOVERY_IMG') ? 'RECOVERY_IMG' : (slots[0] && slots[0].id);
+        } else if (upper.includes('SCATTER')) {
+          slotId = 'SCATTER';
+        } else if (slots.length) {
+          slotId = slots[0].id;
+        }
+      }
+      if (slotId) {
+        const k = slotKey(brand.id, state.modeId, slotId);
+        state.slotFiles[k] = { name: f.name, size: f.size };
+        state.slotEnabled[k] = true;
+        if (brand.id === 'samsung' && slotId === 'CSC') {
+          state.slotEnabled[slotKey(brand.id, state.modeId, 'HOME_CSC')] = false;
+        } else if (brand.id === 'samsung' && slotId === 'HOME_CSC') {
+          state.slotEnabled[slotKey(brand.id, state.modeId, 'CSC')] = false;
+        }
+        matched++;
+        logLine(`Đã nhận file [${slotId}]: ${f.name} (${fmtBytes(f.size)})`, 'ok');
+      }
+    });
+    if (inp) inp.value = '';
+    if (matched) {
+      renderModes();
+      renderSlots();
+    }
+  };
+
+  window.ttFlashLoadSample = function() {
+    if (state.running) return;
+    const brand = getBrand();
+    const smp = brand.sample;
+    if (!smp) return;
+    state.modeId = smp.mode;
+    state.device = Object.assign({}, smp.device, { ready: true });
+    Object.keys(smp.files).forEach(sId => {
+      const k = slotKey(brand.id, state.modeId, sId);
+      state.slotFiles[k] = smp.files[sId];
+      state.slotEnabled[k] = true;
+    });
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderDeviceStrip();
+    renderModes();
+    renderSlots();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', `Đã nạp gói mẫu ${brand.name} — Sẵn sàng mô phỏng`, 'is-idle', 'SẴN SÀNG');
+    logLine(`Nạp gói mẫu & thiết bị giả lập cho ${brand.name}: ${smp.device.model}`, 'cmd');
+  };
+
+  window.ttFlashQuickAction = function(act) {
+    const map = {
+      'scan': 'Đang quét cổng USB/COM từ Bridge PC...',
+      'info': 'Gửi lệnh đọc thông số máy (Model / Serial / Bootloader)...',
+      'reboot-download': 'Gửi lệnh adb reboot download...',
+      'reboot-fastboot': 'Gửi lệnh adb reboot bootloader...',
+      'reboot-system': 'Gửi lệnh khởi động lại vào hệ điều hành...'
+    };
+    logLine(map[act] || ('Thao tác: ' + act), 'cmd');
+    if (state.bridgeStatus !== 'online') {
+      logLine('Bridge PC đang offline — hãy chạy dịch vụ Bridge PC (localhost) để điều khiển USB thật.', 'warn');
+      if (typeof toast === 'function') toast('Bridge PC chưa chạy! Dùng "Nạp gói mẫu (Demo)" để thử giao diện.', 'info');
+    }
+  };
+
+  window.ttFlashStartReal = async function() {
+    const brand = getBrand();
+    if (state.bridgeStatus !== 'online') {
+      const ok = typeof window.ttConfirm === 'function'
+        ? await window.ttConfirm({
+            title: 'Chưa kết nối Bridge PC (localhost)',
+            message: `Không tìm thấy Bridge PC tại ${state.bridgeUrl}.\n\nBạn có muốn chạy thử luồng mô phỏng trên giao diện để kiểm tra cấu hình ROM trước không?`,
+            confirmText: 'Chạy thử mô phỏng',
+            cancelText: 'Mở cấu hình Bridge',
+            variant: 'primary'
+          })
+        : false;
+      if (ok) window.ttFlashStartDemo();
+      else window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const okReal = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: `Xác nhận Up ROM ${brand.name}`,
+          message: `Chuẩn bị gửi lệnh nạp firmware cho ${state.model || brand.name} qua Bridge PC (${state.bridgeUrl}).\n\nKhông rút cáp USB hoặc đóng tab trong suốt quá trình nạp!`,
+          confirmText: 'Bắt đầu nạp',
+          cancelText: 'Kiểm tra lại',
+          variant: 'danger'
+        })
+      : false;
+    if (okReal) window.ttFlashStartDemo();
+  };
+
+  window.ttFlashStartDemo = function() {
+    if (state.running) return;
+    const brand = getBrand();
+    const slots = brand.slotsByMode[state.modeId] || [];
+    const hasAnyFile = slots.some(s => state.slotFiles[slotKey(brand.id, state.modeId, s.id)]);
+    if (!hasAnyFile) window.ttFlashLoadSample();
+
+    stopTimers();
+    const parts = brand.partitions || ['HANDSHAKE', 'FLASH', 'REBOOT'];
+    state.partStates = parts.map(() => 'pending');
+    state.startTime = Date.now();
+    setRunningState(true);
+    setProgressUi(2, '42.5 MB/s', `Bắt đầu chuỗi nạp ${brand.name}...`, 'is-running', 'ĐANG NẠP');
+    logLine(`=== BẮT ĐẦU MÔ PHỎNG UP ROM (${brand.name} · ${state.model || brand.name}) ===`, 'cmd');
+
+    state.elapsedTimer = setInterval(updateElapsed, 500);
+    let stepIdx = 0;
+    state.demoTimer = setInterval(() => {
+      if (!state.running) return;
+      if (stepIdx > 0 && stepIdx - 1 < state.partStates.length) {
+        state.partStates[stepIdx - 1] = 'done';
+      }
+      if (stepIdx >= parts.length) {
+        stopTimers();
+        setRunningState(false);
+        renderPartitions();
+        setProgressUi(100, '0 MB/s', `Hoàn tất nạp ROM ${brand.name} (Mô phỏng PASS!)`, 'is-pass', 'PASS!');
+        logLine(`PASS! Hoàn tất nạp toàn bộ ${parts.length} phân vùng cho ${state.model || brand.name}.`, 'ok');
+        if (typeof toast === 'function') toast(`Mô phỏng Up ROM ${brand.name} hoàn tất (PASS!)`, 'success');
+        return;
+      }
+      state.partStates[stepIdx] = 'active';
+      renderPartitions();
+      const pct = Math.min(96, Math.round(((stepIdx + 0.6) / parts.length) * 100));
+      const spd = (58 + Math.round((stepIdx * 19) % 45)) + '.' + ((stepIdx * 7) % 9) + ' MB/s';
+      const pName = parts[stepIdx];
+      setProgressUi(pct, spd, `Đang nạp phân vùng: ${pName}`, 'is-running', 'ĐANG NẠP');
+      logLine(`→ Streaming [${pName}] (${spd}) — OK`, stepIdx === 0 ? 'cmd' : 'info');
+      stepIdx++;
+    }, 360);
+  };
+
+  window.ttFlashAbort = function() {
+    if (!state.running) return;
+    stopTimers();
+    setRunningState(false);
+    setProgressUi(0, '0 MB/s', 'Đã dừng khẩn cấp theo yêu cầu người dùng', 'is-aborted', 'ĐÃ DỪNG');
+    logLine('ĐÃ DỪNG! Người dùng hủy tiến trình nạp.', 'warn');
+  };
+
+  window.ttFlashClearFiles = function() {
+    if (state.running) return;
+    const brand = getBrand();
+    const slots = brand.slotsByMode[state.modeId] || [];
+    slots.forEach(s => { delete state.slotFiles[slotKey(brand.id, state.modeId, s.id)]; });
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderSlots();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', 'Đã xóa danh sách file ROM đang chọn', 'is-idle', 'SẴN SÀNG');
+    logLine('Đã xóa các file ROM đã chọn trong chế độ hiện tại.', 'info');
+  };
+
+  window.ttFlashCopyLog = function() {
+    const box = document.getElementById('fl-console');
+    if (!box) return;
+    const text = Array.from(box.querySelectorAll('.fl-log-line')).map(el => el.textContent).join('\n');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        if (typeof toast === 'function') toast('Đã copy nhật ký Up ROM!', 'success');
+      }).catch(() => {});
+    }
+  };
+
+  window.ttFlashClearLog = function() {
+    const box = document.getElementById('fl-console');
+    if (box) box.replaceChildren();
+    logLine('Đã làm sạch nhật ký console.', 'info');
+  };
+
+  window.ttFlashSaveToTicket = async function() {
+    if (!state.ticketId) {
+      if (typeof toast === 'function') toast('Hãy chọn 1 phiếu sửa chữa ở mục "Gắn vào phiếu sửa chữa" trước.', 'warning');
+      return;
+    }
+    const ticket = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
+      ? DB.tickets.find(t => String(t.id) === String(state.ticketId))
+      : null;
+    if (!ticket) {
+      if (typeof toast === 'function') toast('Không tìm thấy phiếu đã chọn.', 'error');
+      return;
+    }
+    const brand = getBrand();
+    const summaryLine = `[Up ROM ${nowTime()}] ${brand.name} · ${state.model || ticket.model || ''} · Chế độ ${state.modeId}`;
+    const ok = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: `Gắn nhật ký vào phiếu #${ticket.id}`,
+          message: `Sẽ thêm dòng tóm tắt sau vào Ghi chú nội bộ của phiếu #${ticket.id} (${ticket.customer_name || ''}):\n\n"${summaryLine}"`,
+          confirmText: 'Lưu vào phiếu',
+          cancelText: 'Hủy',
+          variant: 'primary'
+        })
+      : false;
+    if (!ok) return;
+    try {
+      if (typeof ttAssertCompatWritable === 'function') ttAssertCompatWritable('Cập nhật ghi chú Up ROM');
+      const base = JSON.parse(JSON.stringify(ticket));
+      const edited = JSON.parse(JSON.stringify(ticket));
+      edited.notes = (edited.notes ? edited.notes.trim() + '\n' : '') + summaryLine;
+      const merged = typeof mergeLocalImages === 'function' ? mergeLocalImages(ticket) : ticket;
+      const imgSnap = { before_images: [], after_images: [], condition_images: [], repair_images: [] };
+      ['before_images', 'after_images', 'condition_images', 'repair_images'].forEach(attr => {
+        try { imgSnap[attr] = merged[attr] ? JSON.parse(merged[attr]) : []; } catch (_) { imgSnap[attr] = []; }
+      });
+      await TTCandidateData.commitTicket({
+        id: ticket.id,
+        base,
+        edited,
+        imageStore: imgSnap,
+        imageBase: JSON.parse(JSON.stringify(imgSnap)),
+        actor: (AUTH && AUTH.currentUser && AUTH.currentUser.username) || 'system',
+        operationId: crypto.randomUUID()
+      });
+      if (typeof ttSyncViewFromCanonical === 'function') ttSyncViewFromCanonical();
+      if (typeof renderTable === 'function') renderTable(DB.tickets);
+      if (typeof ttScheduleOutboxSync === 'function') void ttScheduleOutboxSync();
+      logLine(`Đã lưu tóm tắt vào ghi chú phiếu #${ticket.id}.`, 'ok');
+      if (typeof toast === 'function') toast(`Đã gắn nhật ký vào phiếu #${ticket.id}`, 'success');
+    } catch (err) {
+      logLine(`Lỗi khi lưu vào phiếu #${ticket.id}: ${err && err.message ? err.message : err}`, 'err');
+      if (typeof toast === 'function') toast('Không lưu được vào phiếu: ' + (err && err.message ? err.message : err), 'error');
+    }
+  };
+})();
+</script>
+
 <script id="tt-luxe-motion-js">
 (function() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -17200,7 +19052,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   // 7. Zero-Double-Blink Directional Spatial Page Transitions + Glider Sync
-  const PAGE_ORDER = { list: 0, stats: 1, notes: 2, chat: 3, 'ticket-history': 4, accounts: 5, settings: 6 };
+  const PAGE_ORDER = { list: 0, stats: 1, notes: 2, chat: 3, 'ticket-history': 4, flash: 5, accounts: 6, settings: 7 };
   let lastPageId = 'list';
 
   let curtainTimer = 0;
@@ -17248,6 +19100,8 @@ input:focus, select:focus, textarea:focus {
       window.ttAnimateCascade(targetPage, '.section-card', 8);
     } else if (id === 'accounts' && targetPage) {
       window.ttAnimateCascade(targetPage, '.user-card, .section-card', 10);
+    } else if (id === 'flash' && targetPage) {
+      window.ttAnimateCascade(targetPage, '.fl-card', 6);
     }
   };
 

@@ -1,0 +1,6 @@
+.specify/
+specs/
+.agents/
+.agent/
+node_modules/
+.wrangler/
