@@ -25,6 +25,7 @@ using System.IO.Ports;
 using System.Management;
 using System.Net;
 using System.Net.Sockets;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -1534,6 +1535,1081 @@ namespace TTMobileBridge
         }
     }
 
+    public static class FirmwareTgzExtractor
+    {
+        private static string ReadAsciiZ(byte[] buf, int offset, int len)
+        {
+            int end = offset;
+            int max = offset + len;
+            while (end < max && buf[end] != 0) end++;
+            return Encoding.UTF8.GetString(buf, offset, end - offset).Trim();
+        }
+
+        private static long ParseTarSize(byte[] hdr, int offset, int len)
+        {
+            if ((hdr[offset] & 0x80) != 0)
+            {
+                // GNU base-256 positive integer encoding for files > 8GB
+                long val = hdr[offset] & 0x7F;
+                for (int i = 1; i < len; i++)
+                {
+                    val = (val << 8) | hdr[offset + i];
+                }
+                return val < 0 ? 0 : val;
+            }
+            string s = ReadAsciiZ(hdr, offset, len);
+            if (string.IsNullOrEmpty(s)) return 0;
+            try { return Convert.ToInt64(s, 8); }
+            catch { return 0; }
+        }
+
+        private static bool IsAllZero(byte[] buf, int len)
+        {
+            for (int i = 0; i < len; i++) if (buf[i] != 0) return false;
+            return true;
+        }
+
+        private static int ReadExactOrEof(Stream s, byte[] buf, int count)
+        {
+            int tot = 0;
+            while (tot < count)
+            {
+                int n = s.Read(buf, tot, count - tot);
+                if (n <= 0) break;
+                tot += n;
+            }
+            return tot;
+        }
+
+        private static void SkipStreamBytes(Stream s, long count)
+        {
+            if (count <= 0) return;
+            byte[] tmp = new byte[65536];
+            long rem = count;
+            while (rem > 0)
+            {
+                int toRead = (int)Math.Min(tmp.Length, rem);
+                int n = s.Read(tmp, 0, toRead);
+                if (n <= 0) break;
+                rem -= n;
+            }
+        }
+
+        private static string ParsePaxValue(byte[] paxData, string targetKey)
+        {
+            string txt = Encoding.UTF8.GetString(paxData);
+            string[] lines = txt.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int sp = lines[i].IndexOf(' ');
+                if (sp < 0) continue;
+                string kv = lines[i].Substring(sp + 1);
+                int eq = kv.IndexOf('=');
+                if (eq > 0 && kv.Substring(0, eq) == targetKey)
+                {
+                    return kv.Substring(eq + 1);
+                }
+            }
+            return "";
+        }
+
+        public static string FindExtractedRoot(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return "";
+            if (File.Exists(Path.Combine(dir, "flash_all.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_storage.bat")) || File.Exists(Path.Combine(dir, "flash_all_except_data_storage.bat")))
+            {
+                return dir;
+            }
+            try
+            {
+                string[] subs = Directory.GetDirectories(dir);
+                for (int i = 0; i < subs.Length; i++)
+                {
+                    if (File.Exists(Path.Combine(subs[i], "flash_all.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_storage.bat")) || File.Exists(Path.Combine(subs[i], "flash_all_except_data_storage.bat")))
+                    {
+                        return subs[i];
+                    }
+                }
+            }
+            catch { }
+            return dir;
+        }
+
+        public static bool ExtractWithProgress(string tgzPath, string destDir, Action<long, long, string> onProgress, Func<bool> isAborted)
+        {
+            if (!File.Exists(tgzPath)) throw new FileNotFoundException("Khong tim thay file .tgz.", tgzPath);
+            if (!Directory.Exists(destDir)) Directory.CreateDirectory(destDir);
+
+            FileInfo srcInfo = new FileInfo(tgzPath);
+            string okMarker = Path.Combine(destDir, ".tt_tgz_ok.txt");
+            string stamp = srcInfo.Length + "|" + srcInfo.LastWriteTimeUtc.Ticks;
+            try
+            {
+                if (File.Exists(okMarker) && File.ReadAllText(okMarker, Encoding.UTF8).Trim() == stamp)
+                {
+                    string existingRoot = FindExtractedRoot(destDir);
+                    if (Directory.Exists(Path.Combine(existingRoot, "images")))
+                    {
+                        if (onProgress != null) onProgress(srcInfo.Length, srcInfo.Length, "Da co san ROM giai nen");
+                        return true;
+                    }
+                }
+            }
+            catch { }
+
+            string fullDestRoot = Path.GetFullPath(destDir);
+            if (!fullDestRoot.EndsWith("\\")) fullDestRoot += "\\";
+            byte[] hdr = new byte[512];
+            byte[] buf = new byte[262144];
+            DateTime lastUi = DateTime.MinValue;
+            string pendingLongName = "";
+            string pendingPaxPath = "";
+            long pendingPaxSize = -1;
+
+            using (FileStream fs = new FileStream(tgzPath, FileMode.Open, FileAccess.Read, FileShare.Read, 262144))
+            using (GZipStream gz = new GZipStream(fs, CompressionMode.Decompress))
+            {
+                while (true)
+                {
+                    if (isAborted != null && isAborted()) return false;
+                    int r = ReadExactOrEof(gz, hdr, 512);
+                    if (r < 512 || IsAllZero(hdr, 512)) break;
+
+                    string name = ReadAsciiZ(hdr, 0, 100);
+                    string prefix = ReadAsciiZ(hdr, 345, 155);
+                    if (!string.IsNullOrEmpty(prefix)) name = prefix + "/" + name;
+                    char typeFlag = (char)hdr[156];
+                    long size = ParseTarSize(hdr, 124, 12);
+                    long pad = (512 - (size % 512)) % 512;
+
+                    if (typeFlag == 'L')
+                    {
+                        byte[] lb = new byte[(int)Math.Min(size, 65536)];
+                        int lr = ReadExactOrEof(gz, lb, lb.Length);
+                        pendingLongName = Encoding.UTF8.GetString(lb, 0, lr).TrimEnd('\0', '\r', '\n');
+                        if (size > lb.Length) SkipStreamBytes(gz, size - lb.Length);
+                        SkipStreamBytes(gz, pad);
+                        continue;
+                    }
+                    if (typeFlag == 'x')
+                    {
+                        byte[] pb = new byte[(int)Math.Min(size, 65536)];
+                        int pr = ReadExactOrEof(gz, pb, pb.Length);
+                        if (pr > 0)
+                        {
+                            byte[] trimmed = new byte[pr];
+                            Array.Copy(pb, trimmed, pr);
+                            string pxPath = ParsePaxValue(trimmed, "path");
+                            if (!string.IsNullOrEmpty(pxPath)) pendingPaxPath = pxPath;
+                            string pxSize = ParsePaxValue(trimmed, "size");
+                            long parsedPx;
+                            if (!string.IsNullOrEmpty(pxSize) && long.TryParse(pxSize, out parsedPx)) pendingPaxSize = parsedPx;
+                        }
+                        if (size > pb.Length) SkipStreamBytes(gz, size - pb.Length);
+                        SkipStreamBytes(gz, pad);
+                        continue;
+                    }
+
+                    if (!string.IsNullOrEmpty(pendingPaxPath)) { name = pendingPaxPath; pendingPaxPath = ""; }
+                    else if (!string.IsNullOrEmpty(pendingLongName)) { name = pendingLongName; pendingLongName = ""; }
+                    if (pendingPaxSize >= 0) { size = pendingPaxSize; pad = (512 - (size % 512)) % 512; pendingPaxSize = -1; }
+
+                    string rel = (name ?? "").Replace('/', '\\').TrimStart('\\');
+                    if (string.IsNullOrEmpty(rel) || rel == "." || rel == "./" || rel.StartsWith("pax_global_header"))
+                    {
+                        SkipStreamBytes(gz, size + pad);
+                        continue;
+                    }
+
+                    string outPath = Path.GetFullPath(Path.Combine(fullDestRoot, rel));
+                    if (!outPath.StartsWith(fullDestRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        SkipStreamBytes(gz, size + pad);
+                        continue;
+                    }
+
+                    if (typeFlag == '5' || name.EndsWith("/"))
+                    {
+                        if (!Directory.Exists(outPath)) Directory.CreateDirectory(outPath);
+                        SkipStreamBytes(gz, size + pad);
+                        continue;
+                    }
+
+                    if (typeFlag != '\0' && typeFlag != '0')
+                    {
+                        SkipStreamBytes(gz, size + pad);
+                        continue;
+                    }
+
+                    string parentDir = Path.GetDirectoryName(outPath);
+                    if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir)) Directory.CreateDirectory(parentDir);
+
+                    string fileLabel = Path.GetFileName(outPath);
+                    using (FileStream outFs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+                    {
+                        long rem = size;
+                        while (rem > 0)
+                        {
+                            if (isAborted != null && isAborted()) return false;
+                            int toRead = (int)Math.Min(buf.Length, rem);
+                            int nr = gz.Read(buf, 0, toRead);
+                            if (nr <= 0) throw new EndOfStreamException("File .tgz bi hong hoac thieu du lieu o " + fileLabel);
+                            outFs.Write(buf, 0, nr);
+                            rem -= nr;
+                            DateTime now = DateTime.UtcNow;
+                            if (onProgress != null && (now - lastUi).TotalMilliseconds >= 45)
+                            {
+                                lastUi = now;
+                                onProgress(fs.Position, srcInfo.Length, fileLabel);
+                            }
+                        }
+                    }
+                    SkipStreamBytes(gz, pad);
+                    if (onProgress != null) onProgress(fs.Position, srcInfo.Length, fileLabel);
+                }
+            }
+
+            if (isAborted != null && isAborted()) return false;
+            try { File.WriteAllText(okMarker, stamp, Encoding.UTF8); } catch { }
+            return true;
+        }
+    }
+
+    public class XiaomiFirmwareEntry
+    {
+        public string Codename = "";
+        public string BaseCodename = "";
+        public string Region = "MI";
+        public string Name = "";
+        public string Method = "";
+        public string Branch = "";
+        public string Version = "";
+        public string Android = "";
+        public string Size = "";
+        public string Md5 = "";
+        public string Link = "";
+        public string Date = "";
+        public string FileName = "";
+    }
+
+    public class XiaomiFirmwareCatalog
+    {
+        private readonly string _cacheFile;
+        private readonly object _lock = new object();
+        private List<XiaomiFirmwareEntry> _entries = null;
+        private DateTime _loadedUtc = DateTime.MinValue;
+
+        private static readonly string[] RegionSuffixes = new[] {
+            "_eea_global", "_id_global", "_tw_global", "_in_global",
+            "_ru_global", "_tr_global", "_jp_global", "_kr_global", "_global"
+        };
+        private static readonly string[] RegionCodes = new[] {
+            "EU", "ID", "TW", "IN", "RU", "TR", "JP", "KR", "MI"
+        };
+
+        public XiaomiFirmwareCatalog(string cacheDir)
+        {
+            try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch { }
+            _cacheFile = Path.Combine(cacheDir, "mi_latest.yml");
+        }
+
+        public static string StripRegionSuffix(string rawCodename, out string regionCode)
+        {
+            string c = (rawCodename ?? "").Trim().ToLowerInvariant();
+            for (int i = 0; i < RegionSuffixes.Length; i++)
+            {
+                if (c.EndsWith(RegionSuffixes[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    regionCode = RegionCodes[i];
+                    return c.Substring(0, c.Length - RegionSuffixes[i].Length);
+                }
+            }
+            regionCode = "CN";
+            return c;
+        }
+
+        public static string RegionLabel(string code)
+        {
+            switch ((code ?? "").ToUpperInvariant())
+            {
+                case "MI": return "Qu\u1ed1c t\u1ebf (Global MI)";
+                case "EU": return "Ch\u00e2u \u00c2u (EEA EU)";
+                case "CN": return "N\u1ed9i \u0111\u1ecba Trung Qu\u1ed1c (CN)";
+                case "ID": return "Indonesia (ID)";
+                case "TW": return "\u0110\u00e0i Loan (TW)";
+                case "IN": return "\u1ea4n \u0110\u1ed9 (IN)";
+                case "RU": return "Nga (RU)";
+                case "TR": return "Th\u1ed5 Nh\u0129 K\u1ef3 (TR)";
+                case "JP": return "Nh\u1eadt B\u1ea3n (JP)";
+                case "KR": return "H\u00e0n Qu\u1ed1c (KR)";
+                default: return code;
+            }
+        }
+
+        public static string CleanCommercialName(string raw)
+        {
+            string s = (raw ?? "").Trim();
+            s = Regex.Replace(s, @"\s+(Global|EEA|China|India|Indonesia|Taiwan|Russia|Turkey|Japan|Korea)$", "", RegexOptions.IgnoreCase).Trim();
+            return s;
+        }
+
+        public static List<XiaomiFirmwareEntry> ParseLatestYaml(string yamlText)
+        {
+            List<XiaomiFirmwareEntry> list = new List<XiaomiFirmwareEntry>();
+            if (string.IsNullOrEmpty(yamlText)) return list;
+            XiaomiFirmwareEntry cur = null;
+            string[] lines = yamlText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                bool isNew = line.StartsWith("- ");
+                string clean = isNew ? line.Substring(2).Trim() : line.Trim();
+                int colon = clean.IndexOf(':');
+                if (colon <= 0) continue;
+                string key = clean.Substring(0, colon).Trim().ToLowerInvariant();
+                string val = clean.Substring(colon + 1).Trim();
+                if ((val.StartsWith("'") && val.EndsWith("'")) || (val.StartsWith("\"") && val.EndsWith("\"")))
+                {
+                    if (val.Length >= 2) val = val.Substring(1, val.Length - 2);
+                }
+                if (val == "null") val = "";
+
+                if (isNew)
+                {
+                    if (cur != null && !string.IsNullOrEmpty(cur.Codename)) list.Add(cur);
+                    cur = new XiaomiFirmwareEntry();
+                }
+                if (cur == null) continue;
+
+                switch (key)
+                {
+                    case "android": cur.Android = val; break;
+                    case "branch": cur.Branch = val; break;
+                    case "codename":
+                        cur.Codename = val;
+                        string rgn;
+                        cur.BaseCodename = StripRegionSuffix(val, out rgn);
+                        cur.Region = rgn;
+                        break;
+                    case "date": cur.Date = val; break;
+                    case "link":
+                        cur.Link = val;
+                        if (!string.IsNullOrEmpty(val))
+                        {
+                            int sl = val.LastIndexOf('/');
+                            cur.FileName = sl >= 0 ? val.Substring(sl + 1) : "";
+                        }
+                        break;
+                    case "md5": cur.Md5 = val; break;
+                    case "method": cur.Method = val; break;
+                    case "name": cur.Name = val; break;
+                    case "size": cur.Size = val; break;
+                    case "version": cur.Version = val; break;
+                }
+            }
+            if (cur != null && !string.IsNullOrEmpty(cur.Codename)) list.Add(cur);
+            return list;
+        }
+
+        public List<XiaomiFirmwareEntry> GetEntries(bool forceRefresh)
+        {
+            lock (_lock)
+            {
+                if (!forceRefresh && _entries != null && (DateTime.UtcNow - _loadedUtc).TotalHours < 6)
+                {
+                    return _entries;
+                }
+            }
+
+            string yaml = "";
+            bool cacheFresh = false;
+            try
+            {
+                if (!forceRefresh && File.Exists(_cacheFile))
+                {
+                    FileInfo fi = new FileInfo(_cacheFile);
+                    if (fi.Length > 50000 && (DateTime.UtcNow - fi.LastWriteTimeUtc).TotalHours < 6)
+                    {
+                        yaml = File.ReadAllText(_cacheFile, Encoding.UTF8);
+                        cacheFresh = true;
+                    }
+                }
+            }
+            catch { }
+
+            if (!cacheFresh)
+            {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://raw.githubusercontent.com/XiaomiFirmwareUpdater/miui-updates-tracker/master/data/latest.yml");
+                    req.Method = "GET";
+                    req.UserAgent = "TT-Mobile-Bridge/2.3";
+                    req.Timeout = 15000;
+                    req.ReadWriteTimeout = 15000;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        yaml = sr.ReadToEnd();
+                    }
+                    if (!string.IsNullOrEmpty(yaml) && yaml.Length > 50000)
+                    {
+                        try { File.WriteAllText(_cacheFile, yaml, Encoding.UTF8); } catch { }
+                    }
+                }
+                catch
+                {
+                    try
+                    {
+                        if (File.Exists(_cacheFile)) yaml = File.ReadAllText(_cacheFile, Encoding.UTF8);
+                    }
+                    catch { }
+                }
+            }
+
+            List<XiaomiFirmwareEntry> parsed = ParseLatestYaml(yaml);
+            if (parsed.Count > 0)
+            {
+                lock (_lock)
+                {
+                    _entries = parsed;
+                    _loadedUtc = DateTime.UtcNow;
+                }
+            }
+            lock (_lock)
+            {
+                return _entries ?? new List<XiaomiFirmwareEntry>();
+            }
+        }
+
+        public string LookupCommercialName(string codenameRaw)
+        {
+            string unused;
+            string target = StripRegionSuffix(codenameRaw, out unused);
+            if (string.IsNullOrEmpty(target)) return "";
+            List<XiaomiFirmwareEntry> all = GetEntries(false);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.Equals(all[i].BaseCodename, target, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(all[i].Name))
+                {
+                    return CleanCommercialName(all[i].Name);
+                }
+            }
+            return "";
+        }
+
+        public List<XiaomiFirmwareEntry> FindByCodename(string codenameRaw)
+        {
+            string unused;
+            string target = StripRegionSuffix(codenameRaw, out unused);
+            List<XiaomiFirmwareEntry> result = new List<XiaomiFirmwareEntry>();
+            if (string.IsNullOrEmpty(target)) return result;
+            List<XiaomiFirmwareEntry> all = GetEntries(false);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.Equals(all[i].BaseCodename, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(all[i]);
+                }
+            }
+            if (result.Count == 0 && target.Length > 4 && (target.EndsWith("n") || target.EndsWith("_4g")))
+            {
+                string alt = target.EndsWith("n") ? target.Substring(0, target.Length - 1) : target;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (string.Equals(all[i].BaseCodename, alt, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Add(all[i]);
+                    }
+                }
+            }
+            return result;
+        }
+    }
+
+    public static class MiOtaValidator
+    {
+        private static readonly byte[] AesKey = Encoding.ASCII.GetBytes("miuiotavalided11");
+        private static readonly byte[] AesIv = Encoding.ASCII.GetBytes("0102030405060708");
+        private const string RsaModHex = "B375FF78C539E8E11CE5BBAF7E75DE0FEF57E312AC22663B43763E158FF171D44822FCA928F8EAC60A95E78F3E55FFC7D951DE517B0C82269E02A6E6340C0F054D077B4A74625504399F41927E9D2A78AE11EF46ECF78BDEDC7AAA39DFF98E5A72D7FB2302414C625E7DAEF0B7E399E2934205F80F1E44D6FB7546962A0FF2B1DB9CBC99F7C05D371AEF70BA891C24DB970A2685547AE2CCAA3F5FDE54EA8404A7874FE2244D71590331151A16B41722A00707044FFF39D735BDDC58A20B51D8A6E6CB4A22B572B6ED0D52B6868E33356CC708F7C07CA4109F556A5ED862C314D9DB98B81586EEC92C19EF17D786A27070B2AEC4DF6E4421C11BC295F55E53EF";
+
+        private static byte[] HexToBytes(string hex)
+        {
+            byte[] res = new byte[hex.Length / 2];
+            for (int i = 0; i < res.Length; i++)
+            {
+                res[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+            }
+            return res;
+        }
+
+        private static BigInteger BigIntFromUnsignedBigEndian(byte[] bigEndian)
+        {
+            byte[] le = new byte[bigEndian.Length + 1];
+            for (int i = 0; i < bigEndian.Length; i++)
+            {
+                le[bigEndian.Length - 1 - i] = bigEndian[i];
+            }
+            le[bigEndian.Length] = 0;
+            return new BigInteger(le);
+        }
+
+        public static string EncryptAesBase64(string plainJson)
+        {
+            using (AesManaged aes = new AesManaged())
+            {
+                aes.KeySize = 128;
+                aes.Key = AesKey;
+                aes.IV = AesIv;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                byte[] plain = Encoding.UTF8.GetBytes(plainJson);
+                using (ICryptoTransform enc = aes.CreateEncryptor())
+                {
+                    byte[] cipher = enc.TransformFinalBlock(plain, 0, plain.Length);
+                    return Convert.ToBase64String(cipher);
+                }
+            }
+        }
+
+        public static string DecryptAesBase64(string b64Cipher)
+        {
+            using (AesManaged aes = new AesManaged())
+            {
+                aes.KeySize = 128;
+                aes.Key = AesKey;
+                aes.IV = AesIv;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                byte[] cipher = Convert.FromBase64String((b64Cipher ?? "").Trim());
+                using (ICryptoTransform dec = aes.CreateDecryptor())
+                {
+                    byte[] plain = dec.TransformFinalBlock(cipher, 0, cipher.Length);
+                    return Encoding.UTF8.GetString(plain);
+                }
+            }
+        }
+
+        public static Dictionary<string, object> DecryptValidateToken(string validateBase64)
+        {
+            byte[] encBytes = Convert.FromBase64String((validateBase64 ?? "").Trim());
+            BigInteger mod = BigIntFromUnsignedBigEndian(HexToBytes(RsaModHex));
+            BigInteger exp = new BigInteger(65537);
+            BigInteger c = BigIntFromUnsignedBigEndian(encBytes);
+            BigInteger m = BigInteger.ModPow(c, exp, mod);
+            byte[] mLe = m.ToByteArray();
+            byte[] decBe = new byte[256];
+            int copyLen = Math.Min(mLe.Length, 256);
+            for (int i = 0; i < copyLen; i++)
+            {
+                decBe[255 - i] = mLe[i];
+            }
+            if (decBe[0] != 0x00 || decBe[1] != 0x01)
+            {
+                throw new InvalidOperationException("Validate token sai dinh dang PKCS#1.");
+            }
+            int sep = -1;
+            for (int i = 2; i < decBe.Length; i++)
+            {
+                if (decBe[i] == 0x00) { sep = i; break; }
+            }
+            if (sep < 0) throw new InvalidOperationException("Khong tim thay diem tach payload Validate.");
+            string jsonStr = Encoding.UTF8.GetString(decBe, sep + 1, decBe.Length - sep - 1).Replace("}{", ",");
+            JavaScriptSerializer js = new JavaScriptSerializer();
+            return js.Deserialize<Dictionary<string, object>>(jsonStr);
+        }
+
+        public static Dictionary<string, object> RequestOta(Dictionary<string, string> info, string md5)
+        {
+            int zoneVal = 2;
+            string rz;
+            if (info.TryGetValue("romzone", out rz)) int.TryParse((rz ?? "").Trim(), out zoneVal);
+            Dictionary<string, object> opt = new Dictionary<string, object>();
+            opt["zone"] = zoneVal;
+
+            Dictionary<string, object> payload = new Dictionary<string, object>();
+            payload["d"] = info.ContainsKey("device") ? info["device"] : "";
+            payload["v"] = info.ContainsKey("version") ? info["version"] : "";
+            payload["c"] = info.ContainsKey("codebase") ? info["codebase"] : "";
+            payload["b"] = info.ContainsKey("branch") ? info["branch"] : "";
+            payload["sn"] = info.ContainsKey("sn") ? info["sn"] : "";
+            payload["l"] = "en-US";
+            payload["f"] = "1";
+            payload["options"] = opt;
+            payload["pkg"] = md5 ?? "";
+
+            JavaScriptSerializer js = new JavaScriptSerializer();
+            string encB64 = EncryptAesBase64(js.Serialize(payload));
+            string body = "q=" + Uri.EscapeDataString(encB64) + "&t=&s=1";
+            byte[] postBytes = Encoding.ASCII.GetBytes(body);
+
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://update.miui.com/updates/miotaV3.php");
+            req.Method = "POST";
+            req.UserAgent = "MiTunes_UserAgent_v3.0";
+            req.ContentType = "application/x-www-form-urlencoded";
+            req.Timeout = 15000;
+            req.ReadWriteTimeout = 15000;
+            req.ContentLength = postBytes.Length;
+            using (Stream rs = req.GetRequestStream())
+            {
+                rs.Write(postBytes, 0, postBytes.Length);
+            }
+            string rawResp = "";
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                rawResp = sr.ReadToEnd();
+            }
+            string decJson = DecryptAesBase64(rawResp);
+            return js.Deserialize<Dictionary<string, object>>(decJson);
+        }
+
+        public static List<Dictionary<string, object>> ExtractAllowedPackages(object root)
+        {
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            WalkNode(root, list, seen);
+            return list;
+        }
+
+        private static void WalkNode(object node, List<Dictionary<string, object>> list, HashSet<string> seen)
+        {
+            if (node is Dictionary<string, object>)
+            {
+                Dictionary<string, object> d = (Dictionary<string, object>)node;
+                if (d.ContainsKey("Validate"))
+                {
+                    string md5 = d.ContainsKey("md5") ? Convert.ToString(d["md5"] ?? "") : "";
+                    if (!seen.Contains(md5))
+                    {
+                        seen.Add(md5);
+                        list.Add(d);
+                    }
+                }
+                foreach (KeyValuePair<string, object> kv in d)
+                {
+                    WalkNode(kv.Value, list, seen);
+                }
+            }
+            else if (node is System.Collections.IEnumerable && !(node is string))
+            {
+                foreach (object item in (System.Collections.IEnumerable)node)
+                {
+                    WalkNode(item, list, seen);
+                }
+            }
+        }
+    }
+
+    public static class MiAssistantAdbClient
+    {
+        private static int ReadExact(NetworkStream ns, byte[] buf, int count)
+        {
+            int tot = 0;
+            while (tot < count)
+            {
+                int n = ns.Read(buf, tot, count - tot);
+                if (n <= 0) break;
+                tot += n;
+            }
+            return tot;
+        }
+
+        private static void SendAdbService(NetworkStream ns, string svc)
+        {
+            byte[] payload = Encoding.UTF8.GetBytes(svc);
+            string hdr = payload.Length.ToString("x4") + Encoding.UTF8.GetString(payload);
+            byte[] raw = Encoding.UTF8.GetBytes(hdr);
+            ns.Write(raw, 0, raw.Length);
+            ns.Flush();
+
+            byte[] st = new byte[4];
+            if (ReadExact(ns, st, 4) < 4) throw new IOException("ADB daemon khong phan hoi.");
+            string tag = Encoding.ASCII.GetString(st);
+            if (tag == "OKAY") return;
+            if (tag == "FAIL")
+            {
+                byte[] lenBuf = new byte[4];
+                string msg = "ADB FAIL";
+                if (ReadExact(ns, lenBuf, 4) == 4)
+                {
+                    int mLen = 0;
+                    if (int.TryParse(Encoding.ASCII.GetString(lenBuf), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out mLen) && mLen > 0 && mLen < 4096)
+                    {
+                        byte[] mb = new byte[mLen];
+                        int mr = ReadExact(ns, mb, mLen);
+                        msg = Encoding.UTF8.GetString(mb, 0, mr);
+                    }
+                }
+                throw new InvalidOperationException(msg);
+            }
+            throw new IOException("Trang thai ADB khong hop le: " + tag);
+        }
+
+        public static string QueryCommand(string serial, string cmd, int timeoutMs)
+        {
+            using (TcpClient client = new TcpClient())
+            {
+                client.ReceiveTimeout = timeoutMs;
+                client.SendTimeout = timeoutMs;
+                client.Connect("127.0.0.1", 5037);
+                using (NetworkStream ns = client.GetStream())
+                {
+                    SendAdbService(ns, "host:transport:" + serial);
+                    SendAdbService(ns, cmd);
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        byte[] buf = new byte[4096];
+                        while (true)
+                        {
+                            int n = ns.Read(buf, 0, buf.Length);
+                            if (n <= 0) break;
+                            ms.Write(buf, 0, n);
+                        }
+                        return Encoding.UTF8.GetString(ms.ToArray()).Trim();
+                    }
+                }
+            }
+        }
+
+        public static Dictionary<string, string> ReadDeviceInfo(string serial)
+        {
+            string[] fields = new[] { "device", "version", "codebase", "branch", "region", "romzone", "language", "sn", "carrier", "recoveryversion" };
+            Dictionary<string, string> info = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                try
+                {
+                    info[fields[i]] = QueryCommand(serial, "get" + fields[i] + ":", 3500);
+                }
+                catch
+                {
+                    info[fields[i]] = "";
+                }
+            }
+            return info;
+        }
+
+        public static bool RunSideload(
+            string serial,
+            string zipPath,
+            string validateToken,
+            Func<bool> isAborted,
+            Action<int, double, long, long, string, string> onProgress,
+            Action<string> onLog)
+        {
+            const int ChunkSize = 65536;
+            FileInfo fi = new FileInfo(zipPath);
+            long fileSize = fi.Length;
+            long totalBlocks = Math.Max(1L, (fileSize + ChunkSize - 1L) / ChunkSize);
+            HashSet<long> pass1 = new HashSet<long>();
+            HashSet<long> pass2 = new HashSet<long>();
+            int phase = 1;
+            bool nearEnd = false;
+            byte[] blockBuf = new byte[ChunkSize];
+            byte[] reqBuf = new byte[32];
+
+            using (TcpClient client = new TcpClient())
+            {
+                client.ReceiveTimeout = 120000;
+                client.SendTimeout = 30000;
+                client.NoDelay = true;
+                client.Connect("127.0.0.1", 5037);
+                using (NetworkStream ns = client.GetStream())
+                using (FileStream fs = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkSize))
+                {
+                    SendAdbService(ns, "host:transport:" + serial);
+                    string svc = string.Format("sideload-host:{0}:{1}:{2}:0", fileSize, ChunkSize, validateToken ?? "");
+                    SendAdbService(ns, svc);
+                    if (onLog != null) onLog("Da mo kenh Mi Assistant sideload-host (" + FirmwareZipExtractor.FormatSize(fileSize) + ").");
+
+                    DateTime winStart = DateTime.UtcNow;
+                    long winBytes = 0;
+                    DateTime lastUi = DateTime.MinValue;
+                    string lastSpeed = "0 MB/s";
+
+                    while (true)
+                    {
+                        if (isAborted != null && isAborted()) return false;
+
+                        int n = 0;
+                        try { n = ns.Read(reqBuf, 0, 8); }
+                        catch (Exception ex)
+                        {
+                            if (nearEnd)
+                            {
+                                if (onLog != null) onLog("Thiet bi da thoat che do Sideload de khoi dong lai sau khi nap ~100%.");
+                                return true;
+                            }
+                            throw new IOException("Mat ket noi khi dang truyen Mi Assistant: " + ex.Message);
+                        }
+
+                        if (n <= 0)
+                        {
+                            if (nearEnd) return true;
+                            throw new IOException("Ket noi Mi Assistant bi dong dot ngot.");
+                        }
+
+                        string tok = Encoding.ASCII.GetString(reqBuf, 0, n).Trim();
+                        if (tok.StartsWith("DONEDONE", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                        if (tok.StartsWith("FAIL", StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidOperationException("Mi Recovery tu choi goi ROM (FAIL): " + tok);
+                        }
+
+                        Match dm = Regex.Match(tok, @"^\d+");
+                        if (!dm.Success)
+                        {
+                            throw new InvalidOperationException("Phan hoi Mi Assistant khong mong doi: " + tok);
+                        }
+
+                        long block = long.Parse(dm.Value);
+                        long offset = block * ChunkSize;
+                        if (offset >= fileSize)
+                        {
+                            if (nearEnd) return true;
+                            break;
+                        }
+                        int toSend = (int)Math.Min((long)ChunkSize, fileSize - offset);
+                        if (fs.Position != offset) fs.Seek(offset, SeekOrigin.Begin);
+                        int got = 0;
+                        while (got < toSend)
+                        {
+                            int r = fs.Read(blockBuf, got, toSend - got);
+                            if (r <= 0) break;
+                            got += r;
+                        }
+                        ns.Write(blockBuf, 0, got);
+                        winBytes += got;
+
+                        if (!pass1.Contains(block)) pass1.Add(block);
+                        else if (!pass2.Contains(block)) pass2.Add(block);
+
+                        if (phase == 1 && pass1.Count >= totalBlocks)
+                        {
+                            phase = 2;
+                            if (onLog != null) onLog("Da truyen 100% goi ROM — dang xac thuc & cai dat tren dien thoai...");
+                        }
+
+                        DateTime now = DateTime.UtcNow;
+                        double ws = (now - winStart).TotalSeconds;
+                        if (ws >= 0.45)
+                        {
+                            lastSpeed = FirmwareZipExtractor.FormatSize((long)(winBytes / ws)) + "/s";
+                            winStart = now;
+                            winBytes = 0;
+                        }
+
+                        if ((now - lastUi).TotalMilliseconds >= 80)
+                        {
+                            lastUi = now;
+                            if (phase == 1)
+                            {
+                                double pct = Math.Min(49.9, (pass1.Count * 50.0) / totalBlocks);
+                                if (onProgress != null) onProgress(1, pct, (long)pass1.Count * ChunkSize, fileSize, lastSpeed, "Dang truyen goi ROM sang dien thoai...");
+                            }
+                            else
+                            {
+                                double pct = Math.Min(99.0, 50.0 + ((pass2.Count * 49.0) / totalBlocks));
+                                if (pct >= 98.0) nearEnd = true;
+                                if (onProgress != null) onProgress(2, pct, (long)pass2.Count * ChunkSize, fileSize, lastSpeed, "Dang giai nen & cai dat HyperOS/MIUI...");
+                            }
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    public class XiaomiFastbootStep
+    {
+        public string RawArgs = "";
+        public string DisplayLabel = "";
+        public string Partition = "";
+        public string ImagePath = "";
+        public long ByteSize = 0;
+        public bool IsLockCommand = false;
+        public bool IsReboot = false;
+    }
+
+    public class XiaomiFastbootPlan
+    {
+        public string BatPath = "";
+        public string BatDir = "";
+        public string ExpectedProductPattern = "";
+        public int RomAntiVersion = -1;
+        public long TotalBytes = 0;
+        public List<XiaomiFastbootStep> Steps = new List<XiaomiFastbootStep>();
+    }
+
+    public static class XiaomiFastbootScriptParser
+    {
+        public static string FindScriptPath(string dir, string dataMode)
+        {
+            string root = FirmwareTgzExtractor.FindExtractedRoot(dir);
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return "";
+
+            string[] candidates;
+            if (dataMode == "wipe_lock")
+            {
+                candidates = new[] { "flash_all_lock.bat" };
+            }
+            else if (dataMode == "wipe")
+            {
+                candidates = new[] { "flash_all.bat" };
+            }
+            else
+            {
+                candidates = new[] { "flash_all_except_data_storage.bat", "flash_all_except_storage.bat" };
+            }
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                string p = Path.Combine(root, candidates[i]);
+                if (File.Exists(p)) return p;
+            }
+            return "";
+        }
+
+        private static List<string> TokenizeArgs(string cmdLine)
+        {
+            List<string> args = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            bool inQuote = false;
+            for (int i = 0; i < cmdLine.Length; i++)
+            {
+                char ch = cmdLine[i];
+                if (ch == '"')
+                {
+                    inQuote = !inQuote;
+                    continue;
+                }
+                if (!inQuote && char.IsWhiteSpace(ch))
+                {
+                    if (cur.Length > 0) { args.Add(cur.ToString()); cur.Length = 0; }
+                }
+                else
+                {
+                    cur.Append(ch);
+                }
+            }
+            if (cur.Length > 0) args.Add(cur.ToString());
+            return args;
+        }
+
+        public static XiaomiFastbootPlan Parse(string batPath, string dataMode, bool confirmLock)
+        {
+            if (string.IsNullOrEmpty(batPath) || !File.Exists(batPath))
+            {
+                throw new FileNotFoundException("Khong tim thay kich ban nap Xiaomi (.bat).", batPath);
+            }
+            XiaomiFastbootPlan plan = new XiaomiFastbootPlan();
+            plan.BatPath = batPath;
+            plan.BatDir = Path.GetDirectoryName(batPath) ?? "";
+            string batDirSlash = plan.BatDir.EndsWith("\\") ? plan.BatDir : (plan.BatDir + "\\");
+
+            string[] lines = File.ReadAllLines(batPath, Encoding.UTF8);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string raw = (lines[i] ?? "").Trim();
+                if (string.IsNullOrEmpty(raw)) continue;
+
+                Match mAnti = Regex.Match(raw, @"CURRENT_ANTI_VER\s*=\s*(\d+)", RegexOptions.IgnoreCase);
+                if (mAnti.Success)
+                {
+                    int av;
+                    if (int.TryParse(mAnti.Groups[1].Value, out av)) plan.RomAntiVersion = av;
+                }
+
+                if (raw.IndexOf("getvar", StringComparison.OrdinalIgnoreCase) >= 0 && raw.IndexOf("product", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Match mProd = Regex.Match(raw, @"\^product:\s*\*?([A-Za-z0-9_\-\|]+)");
+                    if (mProd.Success)
+                    {
+                        plan.ExpectedProductPattern = mProd.Groups[1].Value.Trim();
+                    }
+                    else
+                    {
+                        MatchCollection mMulti = Regex.Matches(raw, @"/c:""\^product:\s*\*?([A-Za-z0-9_\-]+)""");
+                        if (mMulti.Count > 0)
+                        {
+                            List<string> pList = new List<string>();
+                            for (int mi = 0; mi < mMulti.Count; mi++) pList.Add(mMulti[mi].Groups[1].Value.Trim());
+                            plan.ExpectedProductPattern = string.Join("|", pList.ToArray());
+                        }
+                    }
+                    continue;
+                }
+
+                string lower = raw.ToLowerInvariant();
+                if (!lower.StartsWith("fastboot")) continue;
+                if (lower.Contains(" getvar ") || lower.Contains(" || exit") && lower.Contains("findstr")) continue;
+
+                int orIdx = raw.IndexOf("||");
+                if (orIdx > 0) raw = raw.Substring(0, orIdx).Trim();
+                int andIdx = raw.IndexOf("&&");
+                if (andIdx > 0) raw = raw.Substring(0, andIdx).Trim();
+
+                string clean = Regex.Replace(raw, @"^fastboot(\.exe)?\s+", "", RegexOptions.IgnoreCase).Trim();
+                clean = clean.Replace("%*", "").Trim();
+                clean = Regex.Replace(clean, @"%~dp0", batDirSlash.Replace("$", "$$"), RegexOptions.IgnoreCase);
+
+                List<string> toks = TokenizeArgs(clean);
+                if (toks.Count == 0) continue;
+
+                string verb = toks[0].ToLowerInvariant();
+                if (verb == "getvar") continue;
+
+                bool isLockCmd = (verb == "oem" && toks.Count > 1 && toks[1].Equals("lock", StringComparison.OrdinalIgnoreCase)) ||
+                                 (verb == "flashing" && toks.Count > 1 && toks[1].Equals("lock", StringComparison.OrdinalIgnoreCase));
+
+                if (isLockCmd && (dataMode != "wipe_lock" || !confirmLock))
+                {
+                    continue;
+                }
+
+                XiaomiFastbootStep step = new XiaomiFastbootStep();
+                step.IsLockCommand = isLockCmd;
+                step.IsReboot = (verb == "reboot");
+
+                List<string> quoted = new List<string>();
+                for (int ti = 0; ti < toks.Count; ti++)
+                {
+                    string t = toks[ti];
+                    quoted.Add(t.Contains(" ") ? ("\"" + t + "\"") : t);
+                }
+                step.RawArgs = string.Join(" ", quoted.ToArray());
+
+                if (verb == "flash" && toks.Count >= 3)
+                {
+                    step.Partition = toks[1];
+                    string img = toks[2].Replace('/', '\\');
+                    step.ImagePath = img;
+                    toks[2] = img;
+                    quoted[2] = img.Contains(" ") ? ("\"" + img + "\"") : img;
+                    step.RawArgs = string.Join(" ", quoted.ToArray());
+                    if (!File.Exists(img))
+                    {
+                        throw new FileNotFoundException("Thieu file anh trong goi ROM Fastboot: " + Path.GetFileName(img), img);
+                    }
+                    long sz = new FileInfo(img).Length;
+                    step.ByteSize = sz;
+                    plan.TotalBytes += sz;
+                    step.DisplayLabel = "flash " + step.Partition + " (" + Path.GetFileName(img) + ")";
+                }
+                else
+                {
+                    step.DisplayLabel = string.Join(" ", toks.ToArray());
+                }
+                plan.Steps.Add(step);
+            }
+            return plan;
+        }
+    }
+
     public class BridgeServer
     {
         private readonly int _port;
@@ -1555,6 +2631,11 @@ namespace TTMobileBridge
         private FlashJobState _flash = new FlashJobState();
         private readonly object _dlLock = new object();
         private DownloadJobState _dl = new DownloadJobState();
+        private readonly object _miFlashLock = new object();
+        private FlashJobState _miFlash = new FlashJobState();
+        private readonly object _miDlLock = new object();
+        private DownloadJobState _miDl = new DownloadJobState();
+        private XiaomiFirmwareCatalog _miCatalog = null;
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
@@ -1572,6 +2653,8 @@ namespace TTMobileBridge
             _fwDir = Path.Combine(baseDir, "Firmware");
             _workDir = string.IsNullOrEmpty(localApp) ? Path.Combine(baseDir, "work") : Path.Combine(localApp, @"TT-Mobile-Bridge\work");
             try { if (!Directory.Exists(_workDir)) Directory.CreateDirectory(_workDir); } catch { }
+            string miCacheDir = string.IsNullOrEmpty(localApp) ? Path.Combine(baseDir, "cache") : Path.Combine(localApp, @"TT-Mobile-Bridge\cache");
+            _miCatalog = new XiaomiFirmwareCatalog(miCacheDir);
             _logPath = Path.Combine(baseDir, "bridge.log");
             string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             _downloadsDir = string.IsNullOrEmpty(prof) ? _fwDir : Path.Combine(prof, "Downloads");
@@ -2334,6 +3417,67 @@ namespace TTMobileBridge
             {
                 return RunDeviceAction(GetStr(body, "action"));
             }
+            if (path == "/api/xiaomi/detect")
+            {
+                return DetectXiaomi();
+            }
+            if (path == "/api/xiaomi/fw-check")
+            {
+                string xc; query.TryGetValue("codename", out xc);
+                string xr; query.TryGetValue("region", out xr);
+                string xct; query.TryGetValue("connType", out xct);
+                return CheckXiaomiFw(xc, xr, xct);
+            }
+            if (path == "/api/xiaomi/local-fw")
+            {
+                string xc; query.TryGetValue("codename", out xc);
+                string xv; query.TryGetValue("version", out xv);
+                string xm; query.TryGetValue("method", out xm);
+                string xd; query.TryGetValue("saveDir", out xd);
+                string xp; query.TryGetValue("path", out xp);
+                return FindXiaomiLocalFirmware(xc, xv, xm, xd, xp);
+            }
+            if (path == "/api/xiaomi/pick-file" && method == "POST")
+            {
+                return PickXiaomiFirmwareFile();
+            }
+            if (path == "/api/xiaomi/pick-save-path" && method == "POST")
+            {
+                return PickSaveLocation(GetStr(body, "suggestedName"));
+            }
+            if (path == "/api/xiaomi/download" && method == "POST")
+            {
+                return StartXiaomiDownload(body);
+            }
+            if (path == "/api/xiaomi/download-status")
+            {
+                return GetMiDownloadStatus();
+            }
+            if (path == "/api/xiaomi/download-abort" && method == "POST")
+            {
+                return AbortMiDownload();
+            }
+            if (path == "/api/xiaomi/flash" && method == "POST")
+            {
+                return StartXiaomiFlash(body);
+            }
+            if (path == "/api/xiaomi/flash-status")
+            {
+                return GetMiFlashStatus();
+            }
+            if (path == "/api/xiaomi/abort" && method == "POST")
+            {
+                return AbortMiFlash();
+            }
+            if (path == "/api/xiaomi/flash-clear" && method == "POST")
+            {
+                return ClearMiFlashState();
+            }
+            if (path == "/api/xiaomi/action" && method == "POST")
+            {
+                bool cnf = body.ContainsKey("confirm") && (body["confirm"] is bool) && (bool)body["confirm"];
+                return RunXiaomiAction(GetStr(body, "action"), cnf);
+            }
             if (path == "/api/tools/setup-adb" && method == "POST")
             {
                 return StartSetupAdb();
@@ -2461,6 +3605,7 @@ namespace TTMobileBridge
             d["samsungDetail"] = samsungDetail;
             d["qualcomm9008"] = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" });
             d["mtk"] = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" });
+            d["androidUsb"] = HasDriverStoreMatch(new[] { "android_winusb", "winusb", "miusb", "xiaomi" });
             return d;
         }
 
@@ -2473,6 +3618,8 @@ namespace TTMobileBridge
             tools["odin"] = true;
             tools["odinBuiltin"] = true;
             tools["odinEngine"] = "Odin/Loke v3/v4 (Native C#)";
+            tools["xiaomiBuiltin"] = true;
+            tools["xiaomiEngine"] = "Fastboot + Mi Assistant (Native C#)";
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
             tools["fusDirect"] = true;
@@ -2482,7 +3629,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.2.2";
+            res["version"] = "2.3.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -3403,7 +4550,9 @@ namespace TTMobileBridge
             {
                 rawName = rawName.Replace(badChars[i], '_');
             }
-            if (!rawName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) rawName += ".zip";
+            bool isTgz = rawName.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) || rawName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+            bool isBat = rawName.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            if (!isTgz && !isBat && !rawName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) rawName += ".zip";
 
             string chosenPath = "";
             Exception uiErr = null;
@@ -3416,8 +4565,10 @@ namespace TTMobileBridge
                     using (Form owner = CreateForegroundDialogOwner())
                     using (SaveFileDialog dlg = new SaveFileDialog())
                     {
-                        dlg.Title = "Chon noi luu tru Firmware Samsung";
-                        dlg.Filter = "Firmware Samsung (*.zip)|*.zip|Tat ca file (*.*)|*.*";
+                        dlg.Title = isTgz ? "Chon noi luu tru Firmware Xiaomi (.tgz)" : "Chon noi luu tru Firmware";
+                        dlg.Filter = isTgz
+                            ? "Firmware Xiaomi Fastboot (*.tgz)|*.tgz|Tat ca file (*.*)|*.*"
+                            : "Firmware (*.zip)|*.zip|Tat ca file (*.*)|*.*";
                         dlg.FileName = rawName;
                         dlg.InitialDirectory = (!string.IsNullOrEmpty(_customSaveDir) && Directory.Exists(_customSaveDir))
                             ? _customSaveDir
@@ -4535,6 +5686,1237 @@ namespace TTMobileBridge
             res["ok"] = true;
             return res;
         }
+
+        // ==================== XIAOMI ENGINE & ENDPOINTS (v2.3.0) ====================
+
+        private string InferXiaomiRegionFromString(string raw)
+        {
+            string s = (raw ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(s)) return "";
+            if (s.Contains("EUXM") || s.Contains("EEA") || s == "EU" || s == "EEA") return "EU";
+            if (s.Contains("IDXM") || s == "ID") return "ID";
+            if (s.Contains("TWXM") || s == "TW") return "TW";
+            if (s.Contains("INXM") || s == "IN" || s == "INDIA") return "IN";
+            if (s.Contains("RUXM") || s == "RU") return "RU";
+            if (s.Contains("TRXM") || s == "TR") return "TR";
+            if (s.Contains("JPXM") || s == "JP") return "JP";
+            if (s.Contains("KRXM") || s == "KR") return "KR";
+            if (s.Contains("CNXM") || s == "CN" || s == "CHINA") return "CN";
+            if (s.Contains("MIXM") || s == "MI" || s == "GLOBAL" || s == "GL") return "MI";
+            return "";
+        }
+
+        private Dictionary<string, object> DetectXiaomi()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["connected"] = false;
+            res["connType"] = "";
+            res["inFastboot"] = false;
+            res["inSideload"] = false;
+            res["adbReady"] = false;
+
+            ToolPaths tp = LocateTools();
+
+            // 1. Check Fastboot
+            if (!string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 2500);
+                Match fm = Regex.Match(fbDev ?? "", @"^(\S+)\s+fastboot\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (fm.Success)
+                {
+                    string fbSerial = fm.Groups[1].Value.Trim();
+                    string infoTxt = RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar product", 2500) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar unlocked", 2500) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar anti", 2500) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar current-slot", 2000) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar hw_country", 2000);
+
+                    string prod = "";
+                    Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mp.Success) prod = mp.Groups[1].Value.Trim().ToLowerInvariant();
+
+                    bool? blUnlocked = null;
+                    Match mu = Regex.Match(infoTxt, @"unlocked:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mu.Success)
+                    {
+                        string uv = mu.Groups[1].Value.Trim().ToLowerInvariant();
+                        if (uv == "yes" || uv == "true" || uv == "1") blUnlocked = true;
+                        else if (uv == "no" || uv == "false" || uv == "0") blUnlocked = false;
+                    }
+
+                    int antiVal = -1;
+                    Match ma = Regex.Match(infoTxt, @"anti:\s*(\d+)", RegexOptions.IgnoreCase);
+                    if (ma.Success) int.TryParse(ma.Groups[1].Value, out antiVal);
+
+                    string slot = "";
+                    Match ms = Regex.Match(infoTxt, @"current-slot:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (ms.Success) slot = ms.Groups[1].Value.Trim();
+
+                    string hwCountry = "";
+                    Match mc = Regex.Match(infoTxt, @"hw_country:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mc.Success) hwCountry = mc.Groups[1].Value.Trim();
+
+                    string rgn = InferXiaomiRegionFromString(hwCountry);
+                    string cName = !string.IsNullOrEmpty(prod) ? _miCatalog.LookupCommercialName(prod) : "";
+
+                    res["connected"] = true;
+                    res["connType"] = "fastboot";
+                    res["inFastboot"] = true;
+                    res["serial"] = fbSerial;
+                    res["codename"] = prod;
+                    res["commercialName"] = string.IsNullOrEmpty(cName) ? ("Xiaomi " + prod) : cName;
+                    res["bootloaderUnlocked"] = blUnlocked;
+                    res["anti"] = antiVal;
+                    res["slot"] = slot;
+                    res["regionHint"] = string.IsNullOrEmpty(rgn) ? "MI" : rgn;
+                    res["port"] = "Fastboot (" + fbSerial + ")";
+                    res["mode"] = "Fastboot USB";
+                    return res;
+                }
+            }
+
+            // 2 & 3. Check ADB (Sideload Mi Assistant or normal Android ADB)
+            if (!string.IsNullOrEmpty(tp.adbPath))
+            {
+                string devList = RunCmd(tp.adbPath, "devices -l", 3000);
+                string sideloadSerial = "";
+                string adbSerial = "";
+                string[] dlLines = (devList ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < dlLines.Length; i++)
+                {
+                    string ln = dlLines[i].Trim();
+                    if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                    Match mSide = Regex.Match(ln, @"^(\S+)\s+sideload\b", RegexOptions.IgnoreCase);
+                    if (mSide.Success && string.IsNullOrEmpty(sideloadSerial))
+                    {
+                        sideloadSerial = mSide.Groups[1].Value.Trim();
+                        continue;
+                    }
+                    Match mDev = Regex.Match(ln, @"^(\S+)\s+device\b", RegexOptions.IgnoreCase);
+                    if (mDev.Success && string.IsNullOrEmpty(adbSerial))
+                    {
+                        adbSerial = mDev.Groups[1].Value.Trim();
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(sideloadSerial))
+                {
+                    Dictionary<string, string> miInfo = MiAssistantAdbClient.ReadDeviceInfo(sideloadSerial);
+                    string rawDev = miInfo.ContainsKey("device") ? miInfo["device"] : "";
+                    if (!string.IsNullOrEmpty(rawDev))
+                    {
+                        string rgn;
+                        string baseCode = XiaomiFirmwareCatalog.StripRegionSuffix(rawDev, out rgn);
+                        string ver = miInfo.ContainsKey("version") ? miInfo["version"] : "";
+                        string inferVer = InferXiaomiRegionFromString(ver);
+                        if (!string.IsNullOrEmpty(inferVer)) rgn = inferVer;
+                        string cName = _miCatalog.LookupCommercialName(baseCode);
+
+                        res["connected"] = true;
+                        res["connType"] = "sideload";
+                        res["inSideload"] = true;
+                        res["serial"] = miInfo.ContainsKey("sn") && !string.IsNullOrEmpty(miInfo["sn"]) ? miInfo["sn"] : sideloadSerial;
+                        res["adbSerial"] = sideloadSerial;
+                        res["codename"] = baseCode;
+                        res["rawDevice"] = rawDev;
+                        res["commercialName"] = string.IsNullOrEmpty(cName) ? ("Xiaomi " + baseCode) : cName;
+                        res["currentBuild"] = ver;
+                        res["codebase"] = miInfo.ContainsKey("codebase") ? miInfo["codebase"] : "";
+                        res["branch"] = miInfo.ContainsKey("branch") ? miInfo["branch"] : "";
+                        res["romzone"] = miInfo.ContainsKey("romzone") ? miInfo["romzone"] : "2";
+                        res["regionHint"] = string.IsNullOrEmpty(rgn) ? "MI" : rgn;
+                        res["bootloaderUnlocked"] = null;
+                        res["port"] = "Mi Assistant (" + sideloadSerial + ")";
+                        res["mode"] = "Recovery Sideload (Ho tro ca khoa BL)";
+                        return res;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(adbSerial))
+                {
+                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.miui.ui.version.name; getprop ro.product.device; getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.incremental; getprop ro.boot.flash.locked; getprop ro.boot.hwc; dumpsys battery\"", 3500);
+                    string[] pl = (props ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.None);
+                    string mfr = pl.Length > 0 ? pl[0].Trim().ToLowerInvariant() : "";
+                    string brd = pl.Length > 1 ? pl[1].Trim().ToLowerInvariant() : "";
+                    string miuiVer = pl.Length > 2 ? pl[2].Trim() : "";
+                    bool isXiaomiBrand = mfr.Contains("xiaomi") || brd.Contains("xiaomi") || brd.Contains("redmi") || brd.Contains("poco") || brd.Contains("blackshark") || !string.IsNullOrEmpty(miuiVer);
+                    if (isXiaomiBrand)
+                    {
+                        string devCode = pl.Length > 3 ? pl[3].Trim().ToLowerInvariant() : "";
+                        string mktName = pl.Length > 4 ? pl[4].Trim() : "";
+                        string mdlName = pl.Length > 5 ? pl[5].Trim() : "";
+                        string incVer = pl.Length > 6 ? pl[6].Trim() : "";
+                        string flashLocked = pl.Length > 7 ? pl[7].Trim() : "";
+                        string hwc = pl.Length > 8 ? pl[8].Trim() : "";
+
+                        bool? blUnlocked = null;
+                        if (flashLocked == "0") blUnlocked = true;
+                        else if (flashLocked == "1") blUnlocked = false;
+
+                        string bat = "\u2014";
+                        Match mb = Regex.Match(props ?? "", @"level:\s*(\d+)");
+                        if (mb.Success) bat = mb.Groups[1].Value + "%";
+
+                        string unusedRgn;
+                        string baseCode = XiaomiFirmwareCatalog.StripRegionSuffix(devCode, out unusedRgn);
+                        string rgn = InferXiaomiRegionFromString(incVer);
+                        if (string.IsNullOrEmpty(rgn)) rgn = InferXiaomiRegionFromString(hwc);
+                        if (string.IsNullOrEmpty(rgn)) rgn = "MI";
+                        string cName = !string.IsNullOrEmpty(mktName) ? mktName : _miCatalog.LookupCommercialName(baseCode);
+                        if (string.IsNullOrEmpty(cName)) cName = string.IsNullOrEmpty(mdlName) ? ("Xiaomi " + baseCode) : mdlName;
+
+                        res["connected"] = true;
+                        res["connType"] = "adb";
+                        res["adbReady"] = true;
+                        res["serial"] = adbSerial;
+                        res["codename"] = baseCode;
+                        res["commercialName"] = cName;
+                        res["currentBuild"] = incVer;
+                        res["bootloaderUnlocked"] = blUnlocked;
+                        res["bat"] = bat;
+                        res["regionHint"] = rgn;
+                        res["port"] = "ADB (" + adbSerial + ")";
+                        res["mode"] = "Android ADB";
+                        return res;
+                    }
+                }
+            }
+
+            // 4. Detect Qualcomm EDL 9008 or MediaTek BROM/Preloader via PnP
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT Name, DeviceID FROM Win32_PnPEntity WHERE Name LIKE '%9008%' OR DeviceID LIKE '%PID_9008%' OR Name LIKE '%MediaTek%' OR DeviceID LIKE '%VID_0E8D%'"))
+                {
+                    foreach (ManagementObject mo in s.Get())
+                    {
+                        string name = Convert.ToString(mo["Name"] ?? "");
+                        string devId = Convert.ToString(mo["DeviceID"] ?? "").ToUpperInvariant();
+                        Match cm = Regex.Match(name, @"\(COM(\d+)\)");
+                        string com = cm.Success ? ("COM" + cm.Groups[1].Value) : "USB";
+
+                        if (devId.Contains("PID_9008") || name.IndexOf("9008", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            res["connected"] = true;
+                            res["connType"] = "edl9008";
+                            res["codename"] = "";
+                            res["commercialName"] = "Xiaomi Qualcomm EDL 9008";
+                            res["port"] = com + " (QDLoader 9008)";
+                            res["mode"] = "Qualcomm EDL 9008";
+                            res["edlAuthWarning"] = "Thiet bi dang o Qualcomm EDL 9008 — HyperOS/MIUI doi moi can Xiaomi Auth Server (tai khoan uy quyen hoac box dich vu), khong the nap mien phi qua USB thuong.";
+                            return res;
+                        }
+                        if (devId.Contains("VID_0E8D") && (devId.Contains("PID_0003") || devId.Contains("PID_2000") || name.IndexOf("PreLoader", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("USB Port", StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            res["connected"] = true;
+                            res["connType"] = "mtk_brom";
+                            res["codename"] = "";
+                            res["commercialName"] = "Xiaomi MediaTek BROM / Preloader";
+                            res["port"] = com + " (MTK BROM)";
+                            res["mode"] = "MediaTek BROM";
+                            res["edlAuthWarning"] = "Thiet bi dang o cong MTK BROM/Preloader — neu khong vao duoc Fastboot/Recovery, viec nap sau co the can Auth/MTK bypass chuyen dung.";
+                            return res;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return res;
+        }
+
+        private Dictionary<string, object> CheckXiaomiFw(string codenameRaw, string regionRaw, string connType)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            string unused;
+            string baseCode = XiaomiFirmwareCatalog.StripRegionSuffix(codenameRaw, out unused);
+            res["ok"] = true;
+            res["codename"] = baseCode;
+            res["regions"] = new object[0];
+            if (string.IsNullOrEmpty(baseCode)) return res;
+
+            List<XiaomiFirmwareEntry> list = _miCatalog.FindByCodename(baseCode);
+            Dictionary<string, XiaomiFirmwareEntry[]> byRegion = new Dictionary<string, XiaomiFirmwareEntry[]>(StringComparer.OrdinalIgnoreCase);
+            string commName = "";
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                XiaomiFirmwareEntry e = list[i];
+                if (string.IsNullOrEmpty(commName) && !string.IsNullOrEmpty(e.Name))
+                {
+                    commName = XiaomiFirmwareCatalog.CleanCommercialName(e.Name);
+                }
+                if (!byRegion.ContainsKey(e.Region))
+                {
+                    byRegion[e.Region] = new XiaomiFirmwareEntry[2];
+                }
+                bool isStable = string.Equals(e.Branch, "Stable", StringComparison.OrdinalIgnoreCase);
+                int slot = string.Equals(e.Method, "Fastboot", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                XiaomiFirmwareEntry existing = byRegion[e.Region][slot];
+                if (existing == null || (isStable && !string.Equals(existing.Branch, "Stable", StringComparison.OrdinalIgnoreCase)))
+                {
+                    byRegion[e.Region][slot] = e;
+                }
+            }
+
+            List<Dictionary<string, object>> regionsOut = new List<Dictionary<string, object>>();
+            string[] order = new[] { "MI", "EU", "ID", "TW", "CN", "IN", "RU", "TR", "JP", "KR" };
+            List<string> keys = new List<string>();
+            for (int i = 0; i < order.Length; i++) if (byRegion.ContainsKey(order[i])) keys.Add(order[i]);
+            foreach (string k in byRegion.Keys) if (!keys.Contains(k)) keys.Add(k);
+
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string rk = keys[i];
+                XiaomiFirmwareEntry[] pair = byRegion[rk];
+                Dictionary<string, object> ro = new Dictionary<string, object>();
+                ro["code"] = rk;
+                ro["label"] = XiaomiFirmwareCatalog.RegionLabel(rk);
+                ro["fastboot"] = pair[0] != null ? EntryToDict(pair[0]) : null;
+                ro["recovery"] = pair[1] != null ? EntryToDict(pair[1]) : null;
+                regionsOut.Add(ro);
+            }
+
+            string selRegion = (regionRaw ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(selRegion) || !byRegion.ContainsKey(selRegion))
+            {
+                selRegion = keys.Count > 0 ? keys[0] : "MI";
+            }
+
+            res["commercialName"] = string.IsNullOrEmpty(commName) ? ("Xiaomi " + baseCode) : commName;
+            res["regions"] = regionsOut.ToArray();
+            res["selectedRegion"] = selRegion;
+            res["recommendedMethod"] = (string.Equals(connType, "sideload", StringComparison.OrdinalIgnoreCase)) ? "Recovery" : "Fastboot";
+
+            XiaomiFirmwareEntry recCheck = null;
+            if (byRegion.ContainsKey(selRegion))
+            {
+                recCheck = (Convert.ToString(res["recommendedMethod"]) == "Recovery")
+                    ? (byRegion[selRegion][1] ?? byRegion[selRegion][0])
+                    : (byRegion[selRegion][0] ?? byRegion[selRegion][1]);
+            }
+            if (recCheck != null)
+            {
+                Dictionary<string, object> lf = FindXiaomiLocalFirmware(baseCode, recCheck.Version, recCheck.Method, "", "");
+                object lfObj;
+                if (lf.TryGetValue("localFile", out lfObj) && lfObj != null)
+                {
+                    res["localFile"] = lfObj;
+                }
+            }
+            if (string.Equals(connType, "sideload", StringComparison.OrdinalIgnoreCase))
+            {
+                List<Dictionary<string, object>> allowed = new List<Dictionary<string, object>>();
+                try
+                {
+                    ToolPaths tp = LocateTools();
+                    if (!string.IsNullOrEmpty(tp.adbPath))
+                    {
+                        string dl = RunCmd(tp.adbPath, "devices", 2000);
+                        Match ms = Regex.Match(dl ?? "", @"^(\S+)\s+sideload\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                        if (ms.Success)
+                        {
+                            Dictionary<string, string> miInfo = MiAssistantAdbClient.ReadDeviceInfo(ms.Groups[1].Value.Trim());
+                            if (miInfo.ContainsKey("device") && !string.IsNullOrEmpty(miInfo["device"]))
+                            {
+                                Dictionary<string, object> ota = MiOtaValidator.RequestOta(miInfo, "");
+                                List<Dictionary<string, object>> pkgs = MiOtaValidator.ExtractAllowedPackages(ota);
+                                for (int pi = 0; pi < pkgs.Count; pi++)
+                                {
+                                    Dictionary<string, object> pItem = new Dictionary<string, object>();
+                                    string verStr = pkgs[pi].ContainsKey("version") ? Convert.ToString(pkgs[pi]["version"] ?? "") : "";
+                                    string fnStr = pkgs[pi].ContainsKey("filename") ? Convert.ToString(pkgs[pi]["filename"] ?? "") : "";
+                                    pItem["md5"] = pkgs[pi].ContainsKey("md5") ? Convert.ToString(pkgs[pi]["md5"] ?? "") : "";
+                                    pItem["version"] = verStr;
+                                    pItem["fileName"] = fnStr;
+                                    pItem["erase"] = pkgs[pi].ContainsKey("Erase") ? Convert.ToString(pkgs[pi]["Erase"] ?? "") : "";
+                                    if (!string.IsNullOrEmpty(verStr) && !string.IsNullOrEmpty(fnStr))
+                                    {
+                                        pItem["link"] = "https://bigota.d.miui.com/" + verStr + "/" + fnStr;
+                                    }
+                                    allowed.Add(pItem);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+                res["miotaAllowed"] = allowed.ToArray();
+            }
+            return res;
+        }
+
+        private Dictionary<string, object> EntryToDict(XiaomiFirmwareEntry e)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["codename"] = e.Codename;
+            d["region"] = e.Region;
+            d["method"] = e.Method;
+            d["branch"] = e.Branch;
+            d["version"] = e.Version;
+            d["android"] = e.Android;
+            d["size"] = e.Size;
+            d["md5"] = e.Md5;
+            d["link"] = e.Link;
+            d["date"] = e.Date;
+            d["fileName"] = e.FileName;
+            return d;
+        }
+
+        private Dictionary<string, object> FindXiaomiLocalFirmware(string codenameRaw, string version, string method, string extraDir, string exactPath)
+        {
+            string unused;
+            string code = XiaomiFirmwareCatalog.StripRegionSuffix(codenameRaw, out unused);
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["codename"] = code;
+            res["downloading"] = false;
+
+            if (!string.IsNullOrEmpty(exactPath))
+            {
+                bool exists = false;
+                try
+                {
+                    if (File.Exists(exactPath))
+                    {
+                        FileInfo efi = new FileInfo(exactPath);
+                        if (efi.Length > 0)
+                        {
+                            exists = true;
+                            Dictionary<string, object> elf = new Dictionary<string, object>();
+                            elf["path"] = efi.FullName;
+                            elf["name"] = efi.Name;
+                            elf["size"] = efi.Length;
+                            res["localFile"] = elf;
+                        }
+                    }
+                }
+                catch { }
+                res["exactExists"] = exists;
+                return res;
+            }
+
+            if (string.IsNullOrEmpty(code)) return res;
+
+            List<string> dirs = new List<string>();
+            if (!string.IsNullOrEmpty(extraDir)) dirs.Add(extraDir);
+            if (!string.IsNullOrEmpty(_customSaveDir)) dirs.Add(_customSaveDir);
+            dirs.Add(_fwDir);
+            dirs.Add(_downloadsDir);
+            try
+            {
+                string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (!string.IsNullOrEmpty(desk)) dirs.Add(desk);
+            }
+            catch { }
+
+            string verUp = (version ?? "").Trim().ToUpperInvariant();
+            string codeUp = code.ToUpperInvariant();
+            bool wantZip = string.Equals(method, "Recovery", StringComparison.OrdinalIgnoreCase);
+            bool wantTgz = string.Equals(method, "Fastboot", StringComparison.OrdinalIgnoreCase);
+            FileInfo best = null;
+
+            for (int dIdx = 0; dIdx < dirs.Count; dIdx++)
+            {
+                string dir = dirs[dIdx];
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                try
+                {
+                    string[] files = Directory.GetFiles(dir, "*.*", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string fp = files[i];
+                        string fn = Path.GetFileName(fp);
+                        string upper = fn.ToUpperInvariant();
+                        if (!upper.Contains(codeUp) && (string.IsNullOrEmpty(verUp) || !upper.Contains(verUp))) continue;
+
+                        if (upper.EndsWith(".CRDOWNLOAD") || upper.EndsWith(".PART") || upper.EndsWith(".TMP"))
+                        {
+                            res["downloading"] = true;
+                            res["downloadingName"] = fn;
+                            continue;
+                        }
+                        bool isTgz = upper.EndsWith(".TGZ") || upper.EndsWith(".TAR.GZ");
+                        bool isZip = upper.EndsWith(".ZIP");
+                        if (!isTgz && !isZip) continue;
+                        if (wantTgz && !isTgz) continue;
+                        if (wantZip && !isZip) continue;
+                        if (!string.IsNullOrEmpty(verUp) && !upper.Contains(verUp)) continue;
+
+                        FileInfo fi = new FileInfo(fp);
+                        if (fi.Length > 200L * 1024L * 1024L)
+                        {
+                            if (best == null || fi.LastWriteTimeUtc > best.LastWriteTimeUtc) best = fi;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (best != null)
+            {
+                Dictionary<string, object> lf = new Dictionary<string, object>();
+                lf["path"] = best.FullName;
+                lf["name"] = best.Name;
+                lf["size"] = best.Length;
+                res["localFile"] = lf;
+            }
+            return res;
+        }
+
+        private Dictionary<string, object> PickXiaomiFirmwareFile()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            res["cancelled"] = false;
+
+            string selectedPath = "";
+            Exception uiErr = null;
+            ManualResetEvent done = new ManualResetEvent(false);
+
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    using (Form owner = CreateForegroundDialogOwner())
+                    using (OpenFileDialog dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = "Chon goi ROM Xiaomi (.tgz, .zip hoac flash_all*.bat)";
+                        dlg.Filter = "Xiaomi ROM (*.tgz;*.tar.gz;*.zip;*.bat)|*.tgz;*.tar.gz;*.zip;*.bat|Tat ca file (*.*)|*.*";
+                        dlg.InitialDirectory = (!string.IsNullOrEmpty(_customSaveDir) && Directory.Exists(_customSaveDir))
+                            ? _customSaveDir
+                            : (Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir);
+                        dlg.Multiselect = false;
+                        if (dlg.ShowDialog(owner) == DialogResult.OK) selectedPath = dlg.FileName;
+                    }
+                }
+                catch (Exception ex) { uiErr = ex; }
+                finally { done.Set(); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            done.WaitOne(120000);
+
+            if (uiErr != null) { res["error"] = uiErr.Message; return res; }
+            if (string.IsNullOrEmpty(selectedPath)) { res["cancelled"] = true; return res; }
+            FileInfo fi = new FileInfo(selectedPath);
+            res["ok"] = true;
+            res["path"] = fi.FullName;
+            res["name"] = fi.Name;
+            res["size"] = fi.Length;
+            res["isBatScript"] = fi.Name.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            return res;
+        }
+
+        private Dictionary<string, object> StartXiaomiDownload(Dictionary<string, object> body)
+        {
+            string url = GetStr(body, "url");
+            string fileName = GetStr(body, "fileName");
+            string savePath = GetStr(body, "savePath");
+            string saveDir = GetStr(body, "saveDir");
+            if (string.IsNullOrEmpty(url))
+            {
+                Dictionary<string, object> err = new Dictionary<string, object>();
+                err["ok"] = false;
+                err["error"] = "Thieu URL tai ROM Xiaomi.";
+                return err;
+            }
+            lock (_miDlLock)
+            {
+                if (_miDl.running)
+                {
+                    Dictionary<string, object> busy = new Dictionary<string, object>();
+                    busy["ok"] = true;
+                    busy["alreadyRunning"] = true;
+                    return busy;
+                }
+                string cleanName = string.IsNullOrEmpty(fileName) ? Path.GetFileName(new Uri(url).AbsolutePath) : fileName;
+                string target = !string.IsNullOrEmpty(savePath) ? savePath : Path.Combine(string.IsNullOrEmpty(saveDir) ? _downloadsDir : saveDir, cleanName);
+                _miDl = new DownloadJobState();
+                _miDl.running = true;
+                _miDl.stage = "Dang ket noi may chu Xiaomi CDN...";
+                _miDl.fileName = Path.GetFileName(target);
+                _miDl.targetPath = target;
+                _miDl.fallbackUrl = url;
+                _miDl.updatedAtMs = NowUnixMs();
+            }
+            string finalTarget;
+            lock (_miDlLock) finalTarget = _miDl.targetPath;
+
+            Task.Run(delegate { ExecuteXiaomiDownload(url, finalTarget); });
+            Dictionary<string, object> ok = new Dictionary<string, object>();
+            ok["ok"] = true;
+            ok["targetPath"] = finalTarget;
+            return ok;
+        }
+
+        private void ExecuteXiaomiDownload(string url, string targetPath)
+        {
+            string partPath = targetPath + ".part";
+            try
+            {
+                string dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "Mozilla/5.0";
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 30000;
+                lock (_miDlLock) _miDl.activeReq = req;
+
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream netIn = resp.GetResponseStream())
+                using (FileStream fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+                {
+                    long total = resp.ContentLength;
+                    lock (_miDlLock)
+                    {
+                        _miDl.totalBytes = total;
+                        _miDl.stage = "Dang tai Firmware Xiaomi...";
+                    }
+                    byte[] buf = new byte[262144];
+                    long doneBytes = 0;
+                    long winBytes = 0;
+                    DateTime winStart = DateTime.UtcNow;
+                    DateTime lastUi = DateTime.MinValue;
+                    string lastSpd = "0 MB/s";
+
+                    while (true)
+                    {
+                        lock (_miDlLock)
+                        {
+                            if (_miDl.aborted) throw new OperationCanceledException();
+                        }
+                        int nr = netIn.Read(buf, 0, buf.Length);
+                        if (nr <= 0) break;
+                        fs.Write(buf, 0, nr);
+                        doneBytes += nr;
+                        winBytes += nr;
+
+                        DateTime now = DateTime.UtcNow;
+                        double ws = (now - winStart).TotalSeconds;
+                        if (ws >= 0.45)
+                        {
+                            lastSpd = FirmwareZipExtractor.FormatSize((long)(winBytes / ws)) + "/s";
+                            winStart = now;
+                            winBytes = 0;
+                        }
+                        if ((now - lastUi).TotalMilliseconds >= 80)
+                        {
+                            lastUi = now;
+                            double p = total > 0 ? Math.Min(99.9, (doneBytes * 100.0) / total) : 0;
+                            lock (_miDlLock)
+                            {
+                                _miDl.downloadedBytes = doneBytes;
+                                _miDl.pctExact = Math.Round(p, 1);
+                                _miDl.pct = (int)Math.Round(p);
+                                _miDl.speed = lastSpd;
+                                _miDl.updatedAtMs = NowUnixMs();
+                            }
+                        }
+                    }
+                }
+
+                lock (_miDlLock)
+                {
+                    if (_miDl.aborted) throw new OperationCanceledException();
+                }
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+                File.Move(partPath, targetPath);
+
+                FileInfo finalFi = new FileInfo(targetPath);
+                lock (_miDlLock)
+                {
+                    _miDl.running = false;
+                    _miDl.done = true;
+                    _miDl.ok = true;
+                    _miDl.pct = 100;
+                    _miDl.pctExact = 100;
+                    _miDl.downloadedBytes = finalFi.Length;
+                    _miDl.totalBytes = finalFi.Length;
+                    _miDl.speed = "0 MB/s";
+                    _miDl.stage = "Da tai xong Firmware Xiaomi!";
+                    _miDl.updatedAtMs = NowUnixMs();
+                    _miDl.activeReq = null;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                lock (_miDlLock)
+                {
+                    _miDl.running = false;
+                    _miDl.done = true;
+                    _miDl.ok = false;
+                    _miDl.aborted = true;
+                    _miDl.stage = "Da huy tai Firmware Xiaomi";
+                    _miDl.speed = "0 MB/s";
+                    _miDl.activeReq = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                lock (_miDlLock)
+                {
+                    _miDl.running = false;
+                    _miDl.done = true;
+                    _miDl.ok = false;
+                    _miDl.error = ex.Message;
+                    _miDl.stage = "Loi tai: " + ex.Message;
+                    _miDl.speed = "0 MB/s";
+                    _miDl.activeReq = null;
+                }
+            }
+        }
+
+        private Dictionary<string, object> GetMiDownloadStatus()
+        {
+            lock (_miDlLock)
+            {
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["running"] = _miDl.running;
+                d["done"] = _miDl.done;
+                d["ok"] = _miDl.ok;
+                d["aborted"] = _miDl.aborted;
+                d["error"] = _miDl.error;
+                d["stage"] = _miDl.stage;
+                d["pct"] = _miDl.pct;
+                d["pctExact"] = _miDl.pctExact;
+                d["downloadedBytes"] = _miDl.downloadedBytes;
+                d["totalBytes"] = _miDl.totalBytes;
+                d["speed"] = _miDl.speed;
+                d["fileName"] = _miDl.fileName;
+                d["targetPath"] = _miDl.targetPath;
+                d["fallbackUrl"] = _miDl.fallbackUrl;
+                d["updatedAtMs"] = _miDl.updatedAtMs;
+                return d;
+            }
+        }
+
+        private Dictionary<string, object> AbortMiDownload()
+        {
+            string partPath = "";
+            lock (_miDlLock)
+            {
+                _miDl.aborted = true;
+                if (!string.IsNullOrEmpty(_miDl.targetPath)) partPath = _miDl.targetPath + ".part";
+                if (_miDl.activeReq != null) { try { _miDl.activeReq.Abort(); } catch { } }
+            }
+            Task.Run(delegate {
+                Thread.Sleep(250);
+                try { if (!string.IsNullOrEmpty(partPath) && File.Exists(partPath)) File.Delete(partPath); } catch { }
+            });
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            return res;
+        }
+
+        private Dictionary<string, object> RunXiaomiAction(string action, bool confirm)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            ToolPaths tp = LocateTools();
+            Dictionary<string, object> cur = DetectXiaomi();
+            string connType = cur.ContainsKey("connType") ? Convert.ToString(cur["connType"]) : "";
+            string ser = cur.ContainsKey("adbSerial") ? Convert.ToString(cur["adbSerial"]) : (cur.ContainsKey("serial") ? Convert.ToString(cur["serial"]) : "");
+
+            if (action == "reboot-fastboot")
+            {
+                if (connType == "sideload") MiAssistantAdbClient.QueryCommand(ser, "reboot:bootloader", 4000);
+                else if (connType == "fastboot") RunCmdCombined(tp.fastbootPath, "-s " + ser + " reboot bootloader", 4000);
+                else if (!string.IsNullOrEmpty(tp.adbPath)) RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot bootloader", 4000);
+                res["ok"] = true; return res;
+            }
+            if (action == "reboot-recovery")
+            {
+                if (connType == "sideload") MiAssistantAdbClient.QueryCommand(ser, "reboot:recovery", 4000);
+                else if (connType == "fastboot") RunCmdCombined(tp.fastbootPath, "-s " + ser + " reboot recovery", 4000);
+                else if (!string.IsNullOrEmpty(tp.adbPath)) RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot recovery", 4000);
+                res["ok"] = true; return res;
+            }
+            if (action == "reboot-system")
+            {
+                if (connType == "sideload") MiAssistantAdbClient.QueryCommand(ser, "reboot:", 4000);
+                else if (connType == "fastboot") RunCmdCombined(tp.fastbootPath, "-s " + ser + " reboot", 4000);
+                else if (!string.IsNullOrEmpty(tp.adbPath)) RunCmd(tp.adbPath, (string.IsNullOrEmpty(ser) ? "" : ("-s " + ser + " ")) + "reboot", 4000);
+                res["ok"] = true; return res;
+            }
+            if (action == "format-data")
+            {
+                if (!confirm) { res["ok"] = false; res["error"] = "Can xac nhan truoc khi Format Data."; return res; }
+                if (connType != "sideload") { res["ok"] = false; res["error"] = "Can dua may vao Recovery -> Connect with MIAssistant de Format Data."; return res; }
+                string outTxt = MiAssistantAdbClient.QueryCommand(ser, "format-data:", 15000);
+                res["ok"] = true; res["output"] = outTxt; return res;
+            }
+            res["ok"] = false;
+            res["error"] = "Lenh Xiaomi khong ho tro: " + action;
+            return res;
+        }
+
+        private void AddMiFlashLog(string msg)
+        {
+            lock (_miFlashLock)
+            {
+                _miFlash.logs.Add(msg);
+                if (_miFlash.logs.Count > 250) _miFlash.logs.RemoveAt(0);
+            }
+            LogLine("[XIAOMI] " + msg);
+        }
+
+        private void SetMiFlashProgress(int stage, int part, double pctExact, string spd, string msg, string detail, long bytesDone, long bytesTotal)
+        {
+            if (pctExact < 0) pctExact = 0;
+            if (pctExact > 100) pctExact = 100;
+            lock (_miFlashLock)
+            {
+                _miFlash.stageIdx = stage;
+                _miFlash.partIdx = part;
+                _miFlash.pctExact = Math.Round(pctExact, 1);
+                _miFlash.pct = (int)Math.Round(pctExact);
+                _miFlash.speed = spd;
+                _miFlash.stageMsg = msg;
+                _miFlash.detail = detail ?? "";
+                _miFlash.bytesDone = bytesDone;
+                _miFlash.bytesTotal = bytesTotal;
+                _miFlash.updatedAtMs = NowUnixMs();
+            }
+        }
+
+        private void FailMiFlash(string err)
+        {
+            lock (_miFlashLock)
+            {
+                _miFlash.running = false;
+                _miFlash.done = true;
+                _miFlash.pass = false;
+                _miFlash.error = err;
+                _miFlash.stageMsg = err;
+                _miFlash.finishedAtMs = NowUnixMs();
+                _miFlash.updatedAtMs = _miFlash.finishedAtMs;
+            }
+            AddMiFlashLog("LOI: " + err);
+        }
+
+        private bool IsMiAborted()
+        {
+            lock (_miFlashLock) return _miFlash.aborted;
+        }
+
+        private Dictionary<string, object> StartXiaomiFlash(Dictionary<string, object> body)
+        {
+            string codename = GetStr(body, "codename");
+            string build = GetStr(body, "build");
+            string dataMode = GetStr(body, "dataMode");
+            string localPath = GetStr(body, "localPath");
+            string flashKind = GetStr(body, "flashKind");
+            bool confirmLock = body.ContainsKey("confirmLock") && (body["confirmLock"] is bool) && (bool)body["confirmLock"];
+
+            if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
+            {
+                Dictionary<string, object> err = new Dictionary<string, object>();
+                err["ok"] = false;
+                err["error"] = "Chua chon file ROM Xiaomi hop le tren PC.";
+                return err;
+            }
+            if (string.IsNullOrEmpty(flashKind))
+            {
+                string low = localPath.ToLowerInvariant();
+                flashKind = (low.EndsWith(".zip") && !low.EndsWith(".tgz")) ? "sideload" : "fastboot";
+            }
+
+            lock (_miFlashLock)
+            {
+                if (_miFlash.running)
+                {
+                    Dictionary<string, object> busy = new Dictionary<string, object>();
+                    busy["ok"] = false;
+                    busy["error"] = "Dang chay tien trinh Up ROM Xiaomi.";
+                    return busy;
+                }
+                _miFlash = new FlashJobState();
+                _miFlash.running = true;
+                _miFlash.model = codename;
+                _miFlash.build = build;
+                _miFlash.dataMode = string.IsNullOrEmpty(dataMode) ? "keep" : dataMode;
+                _miFlash.stageIdx = 0;
+                _miFlash.startedAtMs = NowUnixMs();
+                _miFlash.updatedAtMs = _miFlash.startedAtMs;
+                _miFlash.stageMsg = "Dang kiem tra thiet bi & goi ROM Xiaomi...";
+            }
+
+            Task.Run(delegate { ExecuteXiaomiFlashPipeline(codename, build, string.IsNullOrEmpty(dataMode) ? "keep" : dataMode, localPath, flashKind, confirmLock); });
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            return res;
+        }
+
+        private void ExecuteXiaomiFlashPipeline(string codename, string build, string dataMode, string localPath, string flashKind, bool confirmLock)
+        {
+            try
+            {
+                if (flashKind == "sideload")
+                {
+                    ExecuteXiaomiSideloadPipeline(codename, localPath);
+                }
+                else
+                {
+                    ExecuteXiaomiFastbootPipeline(codename, dataMode, localPath, confirmLock);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                lock (_miFlashLock)
+                {
+                    _miFlash.running = false;
+                    _miFlash.done = true;
+                    _miFlash.pass = false;
+                    _miFlash.error = "Da dung theo yeu cau nguoi dung.";
+                    _miFlash.stageMsg = "Da dung tien trinh";
+                    _miFlash.finishedAtMs = NowUnixMs();
+                    _miFlash.updatedAtMs = _miFlash.finishedAtMs;
+                }
+            }
+            catch (Exception ex)
+            {
+                FailMiFlash(ex.Message);
+            }
+        }
+
+        private void ExecuteXiaomiSideloadPipeline(string codename, string zipPath)
+        {
+            SetMiFlashProgress(0, 0, 2, "0 MB/s", "Dang kiem tra thiet bi Mi Assistant...", Path.GetFileName(zipPath), 0, 0);
+            Dictionary<string, object> cur = DetectXiaomi();
+            if (!Convert.ToBoolean(cur["connected"]) || !Convert.ToBoolean(cur["inSideload"]))
+            {
+                throw new InvalidOperationException("Chua thay may Xiaomi o che do Recovery -> Connect with MIAssistant.");
+            }
+            string ser = Convert.ToString(cur.ContainsKey("adbSerial") ? cur["adbSerial"] : cur["serial"]);
+            Dictionary<string, string> info = MiAssistantAdbClient.ReadDeviceInfo(ser);
+
+            FileInfo fi = new FileInfo(zipPath);
+            AddMiFlashLog("Tinh MD5/SHA1 file Recovery ROM (" + FirmwareZipExtractor.FormatSize(fi.Length) + ")...");
+            string md5Hex = "", sha1Hex = "";
+            using (MD5 md5 = MD5.Create())
+            using (SHA1 sha1 = SHA1.Create())
+            using (FileStream fs = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1048576))
+            {
+                byte[] buf = new byte[1048576];
+                long done = 0;
+                DateTime lastUi = DateTime.MinValue;
+                while (true)
+                {
+                    if (IsMiAborted()) throw new OperationCanceledException();
+                    int n = fs.Read(buf, 0, buf.Length);
+                    if (n <= 0) break;
+                    md5.TransformBlock(buf, 0, n, null, 0);
+                    sha1.TransformBlock(buf, 0, n, null, 0);
+                    done += n;
+                    DateTime now = DateTime.UtcNow;
+                    if ((now - lastUi).TotalMilliseconds >= 80)
+                    {
+                        lastUi = now;
+                        SetMiFlashProgress(0, 0, 2 + (done * 6.0 / Math.Max(1L, fi.Length)), "0 MB/s", "Dang tinh ma kiem tra MD5/SHA1...", FirmwareZipExtractor.FormatSize(done) + " / " + FirmwareZipExtractor.FormatSize(fi.Length), done, fi.Length);
+                    }
+                }
+                md5.TransformFinalBlock(new byte[0], 0, 0);
+                sha1.TransformFinalBlock(new byte[0], 0, 0);
+                md5Hex = BitConverter.ToString(md5.Hash).Replace("-", "").ToLowerInvariant();
+                sha1Hex = BitConverter.ToString(sha1.Hash).Replace("-", "").ToLowerInvariant();
+            }
+
+            SetMiFlashProgress(0, 0, 9, "0 MB/s", "Dang xac thuc goi ROM voi may chu Xiaomi...", "miotaV3 validate", fi.Length, fi.Length);
+            Dictionary<string, object> ota = MiOtaValidator.RequestOta(info, md5Hex);
+            string validateTok = "";
+            if (ota != null && ota.ContainsKey("PkgRom") && ota["PkgRom"] is Dictionary<string, object>)
+            {
+                Dictionary<string, object> pr = (Dictionary<string, object>)ota["PkgRom"];
+                if (pr.ContainsKey("Validate")) validateTok = Convert.ToString(pr["Validate"] ?? "");
+            }
+            if (!string.IsNullOrEmpty(validateTok))
+            {
+                Dictionary<string, object> claims = MiOtaValidator.DecryptValidateToken(validateTok);
+                string svSha = claims.ContainsKey("SHA1") ? Convert.ToString(claims["SHA1"] ?? "").ToLowerInvariant() : "";
+                if (!string.IsNullOrEmpty(svSha) && svSha != sha1Hex)
+                {
+                    throw new InvalidOperationException("SHA1 file ROM khong khop chu ky server Xiaomi.");
+                }
+            }
+            else
+            {
+                Dictionary<string, object> otaList = MiOtaValidator.RequestOta(info, "");
+                List<Dictionary<string, object>> pkgs = MiOtaValidator.ExtractAllowedPackages(otaList);
+                for (int i = 0; i < pkgs.Count; i++)
+                {
+                    string vt = pkgs[i].ContainsKey("Validate") ? Convert.ToString(pkgs[i]["Validate"] ?? "") : "";
+                    if (string.IsNullOrEmpty(vt)) continue;
+                    try
+                    {
+                        Dictionary<string, object> cl = MiOtaValidator.DecryptValidateToken(vt);
+                        string svSha = cl.ContainsKey("SHA1") ? Convert.ToString(cl["SHA1"] ?? "").ToLowerInvariant() : "";
+                        if (svSha == sha1Hex) { validateTok = vt; break; }
+                    }
+                    catch { }
+                }
+                if (string.IsNullOrEmpty(validateTok))
+                {
+                    throw new InvalidOperationException("May chu Xiaomi tu choi file ROM nay cho may khoa BL (sai vung ROM, thap phien ban, hoac khong phai Recovery ROM chinh hang).");
+                }
+            }
+
+            AddMiFlashLog("Xac thuc Xiaomi miotaV3 thanh cong! Bat dau nap qua Mi Assistant...");
+            bool ok = MiAssistantAdbClient.RunSideload(
+                ser,
+                zipPath,
+                validateTok,
+                IsMiAborted,
+                delegate(int phase, double pct, long doneB, long totB, string spd, string msg)
+                {
+                    int stgIdx = phase == 1 ? 1 : 2;
+                    int pIdx = phase == 1 ? 1 : 3;
+                    SetMiFlashProgress(stgIdx, pIdx, pct, spd, msg, FirmwareZipExtractor.FormatSize(doneB) + " / " + FirmwareZipExtractor.FormatSize(totB), doneB, totB);
+                },
+                AddMiFlashLog
+            );
+            if (!ok || IsMiAborted()) throw new OperationCanceledException();
+
+            lock (_miFlashLock)
+            {
+                _miFlash.running = false;
+                _miFlash.done = true;
+                _miFlash.pass = true;
+                _miFlash.stageIdx = 3;
+                _miFlash.partIdx = 5;
+                _miFlash.pct = 100;
+                _miFlash.pctExact = 100;
+                _miFlash.speed = "0 MB/s";
+                _miFlash.stageMsg = "Hoan tat nap ROM Xiaomi qua Mi Assistant (PASS!)";
+                _miFlash.detail = "Thiet bi dang tu khoi dong lai";
+                _miFlash.finishedAtMs = NowUnixMs();
+                _miFlash.updatedAtMs = _miFlash.finishedAtMs;
+            }
+            AddMiFlashLog("PASS! Nap Mi Assistant thanh cong.");
+        }
+
+        private void ExecuteXiaomiFastbootPipeline(string codenameHint, string dataMode, string localPath, bool confirmLock)
+        {
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                throw new InvalidOperationException("Chua co fastboot.exe trong Bridge PC. Bam 'Cai ADB / Fastboot' truoc.");
+            }
+            SetMiFlashProgress(0, 0, 2, "0 MB/s", "Dang kiem tra Fastboot, Bootloader & Anti-Rollback...", Path.GetFileName(localPath), 0, 0);
+            Dictionary<string, object> cur = DetectXiaomi();
+            if (!Convert.ToBoolean(cur["connected"]) || !Convert.ToBoolean(cur["inFastboot"]))
+            {
+                throw new InvalidOperationException("Chua thay thiet bi Xiaomi o che do FASTBOOT.");
+            }
+            if (cur["bootloaderUnlocked"] == null || !Convert.ToBoolean(cur["bootloaderUnlocked"]))
+            {
+                throw new InvalidOperationException("Bootloader dang KHOA! Khong the nap ROM Fastboot (.tgz). Hay Unlock Bootloader hoac dung che do Mi Assistant Recovery (.zip).");
+            }
+
+            string fbSerial = Convert.ToString(cur["serial"]);
+            string devProduct = Convert.ToString(cur["codename"] ?? "").ToLowerInvariant();
+            int devAnti = cur.ContainsKey("anti") ? Convert.ToInt32(cur["anti"]) : -1;
+
+            string workRoot = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+                ? (Path.GetDirectoryName(localPath) ?? "")
+                : Path.Combine(_workDir, "mi_" + Path.GetFileNameWithoutExtension(localPath).Replace(".tar", ""));
+
+            if (localPath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) || localPath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+            {
+                DateTime winStart = DateTime.UtcNow;
+                long prevB = 0;
+                string lastSpd = "0 MB/s";
+                AddMiFlashLog("Giai nen goi Fastboot (.tgz) ra " + workRoot + "...");
+                bool exOk = FirmwareTgzExtractor.ExtractWithProgress(localPath, workRoot, delegate(long doneB, long totB, string curFile) {
+                    double pct = totB > 0 ? (2.0 + (doneB * 23.0 / totB)) : 10.0;
+                    DateTime now = DateTime.UtcNow;
+                    double ds = (now - winStart).TotalSeconds;
+                    if (ds >= 0.45 && doneB >= prevB)
+                    {
+                        lastSpd = FirmwareZipExtractor.FormatSize((long)((doneB - prevB) / ds)) + "/s";
+                        prevB = doneB;
+                        winStart = now;
+                    }
+                    SetMiFlashProgress(1, 0, pct, lastSpd, "Dang giai nen goi Fastboot ROM (.tgz)...", curFile + " · " + FirmwareZipExtractor.FormatSize(doneB) + " / " + FirmwareZipExtractor.FormatSize(totB), doneB, totB);
+                }, IsMiAborted);
+                if (!exOk || IsMiAborted()) throw new OperationCanceledException();
+            }
+            else if (localPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("File .zip la Recovery ROM — vui long dua may vao Mi Assistant hoac chon file Fastboot .tgz/.bat.");
+            }
+
+            string batPath = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+                ? localPath
+                : XiaomiFastbootScriptParser.FindScriptPath(workRoot, dataMode);
+            if (string.IsNullOrEmpty(batPath))
+            {
+                throw new InvalidOperationException(dataMode == "keep"
+                    ? "Goi ROM khong co kich ban giu du lieu (flash_all_except_storage.bat). Khong tu chuyen sang xoa sach de bao ve du lieu khach!"
+                    : "Khong tim thay kich ban nap .bat phu hop trong goi ROM Fastboot.");
+            }
+
+            XiaomiFastbootPlan plan = XiaomiFastbootScriptParser.Parse(batPath, dataMode, confirmLock);
+            if (!string.IsNullOrEmpty(plan.ExpectedProductPattern) && !string.IsNullOrEmpty(devProduct))
+            {
+                bool prodOk = Regex.IsMatch(devProduct, "^(" + plan.ExpectedProductPattern + ")$", RegexOptions.IgnoreCase);
+                if (!prodOk)
+                {
+                    throw new InvalidOperationException(string.Format("Sai ma may! Thiet bi la '{0}' nhung ROM nay danh cho '{1}'.", devProduct, plan.ExpectedProductPattern));
+                }
+            }
+            if (devAnti >= 0 && plan.RomAntiVersion >= 0 && devAnti > plan.RomAntiVersion)
+            {
+                throw new InvalidOperationException(string.Format("CHAN HA CAP ANTI-ROLLBACK (ARB)! May dang o anti={0} > ROM anti={1}. Nap vao se gay hard-brick!", devAnti, plan.RomAntiVersion));
+            }
+            if (plan.Steps.Count == 0)
+            {
+                throw new InvalidOperationException("Kich ban nap .bat khong co lenh fastboot nao hop le.");
+            }
+
+            AddMiFlashLog(string.Format("Bat dau nap {0} buoc tu {1} (tong {2})...", plan.Steps.Count, Path.GetFileName(batPath), FirmwareZipExtractor.FormatSize(plan.TotalBytes)));
+            long bytesFlashed = 0;
+            long totalBytes = Math.Max(1L, plan.TotalBytes);
+
+            for (int si = 0; si < plan.Steps.Count; si++)
+            {
+                if (IsMiAborted()) throw new OperationCanceledException();
+                XiaomiFastbootStep step = plan.Steps[si];
+                double basePct = 26.0 + ((double)bytesFlashed * 71.0 / totalBytes);
+                int partUiIdx = step.IsReboot ? 5 : (step.Partition.Contains("super") ? 4 : (step.Partition.Contains("modem") ? 3 : (step.Partition.Contains("boot") || step.Partition.Contains("vbmeta") ? 2 : 1)));
+                SetMiFlashProgress(2, partUiIdx, basePct, "Fastboot", "Dang chay (" + (si + 1) + "/" + plan.Steps.Count + "): " + step.DisplayLabel, Path.GetFileName(batPath), bytesFlashed, totalBytes);
+                AddMiFlashLog("[" + (si + 1) + "/" + plan.Steps.Count + "] fastboot " + step.DisplayLabel);
+
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = tp.fastbootPath;
+                psi.Arguments = "-s " + fbSerial + " " + step.RawArgs;
+                psi.WorkingDirectory = plan.BatDir;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.CreateNoWindow = true;
+
+                StringBuilder errBuf = new StringBuilder();
+                using (Process p = Process.Start(psi))
+                {
+                    lock (_miFlashLock) _miFlash.activeProc = p;
+                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    {
+                        if (!string.IsNullOrWhiteSpace(e.Data)) errBuf.AppendLine(e.Data);
+                    };
+                    p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    {
+                        if (string.IsNullOrWhiteSpace(e.Data)) return;
+                        errBuf.AppendLine(e.Data);
+                        Match ms = Regex.Match(e.Data, @"\((\d+)/(\d+)\)");
+                        if (ms.Success && step.ByteSize > 0)
+                        {
+                            long curChunk, totChunk;
+                            if (long.TryParse(ms.Groups[1].Value, out curChunk) && long.TryParse(ms.Groups[2].Value, out totChunk) && totChunk > 0)
+                            {
+                                long approx = bytesFlashed + (long)((double)step.ByteSize * Math.Min(curChunk, totChunk) / totChunk);
+                                double pNow = 26.0 + ((double)approx * 71.0 / totalBytes);
+                                SetMiFlashProgress(2, partUiIdx, pNow, "Fastboot", "Dang nap " + step.Partition + " (" + curChunk + "/" + totChunk + ")...", FirmwareZipExtractor.FormatSize(approx) + " / " + FirmwareZipExtractor.FormatSize(totalBytes), approx, totalBytes);
+                            }
+                        }
+                    };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    while (!p.WaitForExit(250))
+                    {
+                        if (IsMiAborted())
+                        {
+                            try { p.Kill(); } catch { }
+                            throw new OperationCanceledException();
+                        }
+                    }
+                    p.WaitForExit();
+                    lock (_miFlashLock) _miFlash.activeProc = null;
+                    if (p.ExitCode != 0)
+                    {
+                        throw new InvalidOperationException("Lenh Fastboot that bai o buoc '" + step.DisplayLabel + "': " + errBuf.ToString().Trim());
+                    }
+                }
+                bytesFlashed += step.ByteSize;
+            }
+
+            lock (_miFlashLock)
+            {
+                _miFlash.running = false;
+                _miFlash.done = true;
+                _miFlash.pass = true;
+                _miFlash.stageIdx = 3;
+                _miFlash.partIdx = 6;
+                _miFlash.pct = 100;
+                _miFlash.pctExact = 100;
+                _miFlash.speed = "0 MB/s";
+                _miFlash.stageMsg = "Hoan tat nap ROM Fastboot Xiaomi (PASS!)";
+                _miFlash.detail = "Da nap xong 100% — thiet bi dang khoi dong lai";
+                _miFlash.finishedAtMs = NowUnixMs();
+                _miFlash.updatedAtMs = _miFlash.finishedAtMs;
+            }
+            AddMiFlashLog("PASS! Hoan tat nap ROM Fastboot Xiaomi.");
+        }
+
+        private Dictionary<string, object> GetMiFlashStatus()
+        {
+            lock (_miFlashLock)
+            {
+                Dictionary<string, object> res = new Dictionary<string, object>();
+                res["running"] = _miFlash.running;
+                res["done"] = _miFlash.done;
+                res["pass"] = _miFlash.pass;
+                res["error"] = _miFlash.error;
+                res["model"] = _miFlash.model;
+                res["build"] = _miFlash.build;
+                res["dataMode"] = _miFlash.dataMode;
+                res["stageIdx"] = _miFlash.stageIdx;
+                res["partIdx"] = _miFlash.partIdx;
+                res["pct"] = _miFlash.pct;
+                res["pctExact"] = _miFlash.pctExact;
+                res["speed"] = _miFlash.speed;
+                res["stageMsg"] = _miFlash.stageMsg;
+                res["detail"] = _miFlash.detail;
+                res["bytesDone"] = _miFlash.bytesDone;
+                res["bytesTotal"] = _miFlash.bytesTotal;
+                res["startedAtMs"] = _miFlash.startedAtMs;
+                res["finishedAtMs"] = _miFlash.finishedAtMs;
+                res["updatedAtMs"] = _miFlash.updatedAtMs;
+                res["logs"] = _miFlash.logs.ToArray();
+                return res;
+            }
+        }
+
+        private Dictionary<string, object> AbortMiFlash()
+        {
+            lock (_miFlashLock)
+            {
+                _miFlash.aborted = true;
+                if (_miFlash.activeProc != null) { try { _miFlash.activeProc.Kill(); } catch { } }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            return res;
+        }
+
+        private Dictionary<string, object> ClearMiFlashState()
+        {
+            bool cleared = false;
+            lock (_miFlashLock)
+            {
+                if (!_miFlash.running)
+                {
+                    _miFlash = new FlashJobState();
+                    cleared = true;
+                }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["cleared"] = cleared;
+            return res;
+        }
     }
 }
 '@
@@ -4548,7 +6930,8 @@ Add-Type -TypeDefinition $csharpSource -ReferencedAssemblies @(
   'System.Drawing.dll',
   'System.Xml.dll',
   'System.IO.Compression.dll',
-  'System.IO.Compression.FileSystem.dll'
+  'System.IO.Compression.FileSystem.dll',
+  'System.Numerics.dll'
 )
 
 $srv = New-Object TTMobileBridge.BridgeServer($Port, $baseDir)

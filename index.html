@@ -4540,6 +4540,218 @@ input:focus, select:focus, textarea:focus,
         </div>
       </div>
 
+      <!-- BƯỚC 2A-MI: XIAOMI / REDMI / POCO AUTO-PILOT 1 CHẠM -->
+      <div id="fl-view-xiaomi" style="display:none">
+        <div class="fl-ws-topbar">
+          <div class="fl-ws-left">
+            <button type="button" class="btn btn-ghost fl-back-btn" onclick="ttFlashGoHome()">← Đổi hãng</button>
+            <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
+          </div>
+          <div class="fl-ws-right">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.3.0 cho Windows">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Tải App PC</span>
+            </a>
+            <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-mi" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
+              <span class="fl-dot" aria-hidden="true"></span>
+              <span class="fl-bridge-label">Chưa bật Bridge PC</span>
+              <span class="fl-bridge-host">127.0.0.1:47890</span>
+            </button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttMiSwitchManual()">Thủ công</button>
+          </div>
+        </div>
+
+        <!-- THANH MÔI TRƯỜNG XIAOMI -->
+        <div class="sam-env-bar" id="mi-driver-bar" aria-label="Trạng thái Driver và Công cụ Xiaomi">
+          <div class="sam-drv-list">
+            <div class="sam-drv-chip is-idle" id="mi-drv-adb-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="mi-drv-adb-txt">ADB / Fastboot: Chờ App PC</span>
+              <button type="button" class="sam-drv-action is-accent" id="mi-drv-adb-btn" onclick="ttFlashSetupAdb()" style="display:none">⬇ Cài ADB</button>
+            </div>
+            <div class="sam-drv-chip is-idle" id="mi-drv-edl-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="mi-drv-edl-txt">Qualcomm 9008 / MTK: Chờ App PC</span>
+            </div>
+            <div class="sam-drv-chip is-idle" id="mi-drv-engine-item">
+              <span class="sam-drv-dot" aria-hidden="true"></span>
+              <span id="mi-drv-engine-txt">Lõi nạp Xiaomi: Chờ App PC</span>
+              <button type="button" class="sam-drv-action" id="mi-drv-engine-btn" onclick="ttFlashDownloadBridge()" style="display:none">Cập nhật App PC</button>
+            </div>
+          </div>
+          <button type="button" class="sam-drv-refresh" onclick="ttFlashPingBridge(true)" title="Kiểm tra lại Driver và Bridge PC">↻ Kiểm tra</button>
+        </div>
+
+        <div class="sam-steps-stack">
+          <!-- BƯỚC 01: TỰ NHẬN DIỆN THIẾT BỊ XIAOMI -->
+          <section class="sam-step-card is-active" id="mi-step-1">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">01</span>
+                <div>
+                  <h3 class="sam-step-title">Tự nhận diện thiết bị Xiaomi / Redmi / POCO</h3>
+                  <div class="sam-step-sub">Cắm cáp USB — tự đọc Codename, Bootloader Unlock/Khóa, Anti-Rollback (ARB) &amp; EDL 9008</div>
+                </div>
+              </div>
+              <span class="sam-step-badge is-wait" id="mi-s1-badge">Đang chờ cắm cáp</span>
+            </div>
+
+            <div id="mi-detect-waiting">
+              <div class="sam-wait-row">
+                <div class="sam-wait-msg">Đang lắng nghe Fastboot (Vol Down + Nguồn) · Mi Assistant (Recovery) · ADB · 9008...</div>
+                <div class="sam-wait-actions">
+                  <button type="button" class="btn btn-blue" style="padding:7px 12px;font-size:12px" onclick="ttMiScanDevice(true)">Quét lại</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="mi-detect-ready" style="display:none">
+              <div class="sam-detected-bar">
+                <div class="sam-detected-main">
+                  <div class="sam-detected-name" id="mi-det-name">—</div>
+                  <div class="sam-detected-pills" id="mi-det-pills"></div>
+                </div>
+                <div class="sam-detected-actions" id="mi-det-actions">
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="mi-act-fastboot" onclick="ttMiAction('reboot-fastboot')">Vào Fastboot</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="mi-act-recovery" onclick="ttMiAction('reboot-recovery')">Vào Recovery</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none;color:#fca5a5" id="mi-act-format" onclick="ttMiAction('format-data')">Format Data</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px;display:none" id="mi-act-reboot" onclick="ttMiAction('reboot-system')">Khởi động lại</button>
+                  <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttMiResetDevice()">Đổi máy</button>
+                </div>
+              </div>
+            </div>
+            <div class="mi-edl-card" id="mi-edl-card" style="display:none"></div>
+          </section>
+
+          <!-- BƯỚC 02: FIRMWARE CHUẨN XIAOMI & TẢI VỀ -->
+          <section class="sam-step-card is-locked" id="mi-step-2">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">02</span>
+                <div>
+                  <h3 class="sam-step-title">Bản HyperOS / MIUI chuẩn &amp; Tải về</h3>
+                  <div class="sam-step-sub">Tự khớp đúng Codename, chọn vùng ROM &amp; định dạng Fastboot (.tgz) / Mi Assistant (.zip)</div>
+                </div>
+              </div>
+              <span class="sam-step-badge is-idle" id="mi-s2-badge">Chờ bước 01</span>
+            </div>
+
+            <div id="mi-fw-empty" class="sam-empty-note">
+              Hoàn tất Bước 01 để hệ thống tự động tra cứu bản HyperOS / MIUI chính hãng cho máy.
+            </div>
+
+            <div id="mi-fw-ready-box" style="display:none">
+              <div class="mi-region-bar" id="mi-region-pills"></div>
+              <div class="sam-fw-summary">
+                <div>
+                  <div class="sam-fw-build-row">
+                    <span class="sam-fw-build" id="mi-fw-build">—</span>
+                    <span class="sam-match-tag" id="mi-fw-tag">✓ Khớp đúng Codename</span>
+                  </div>
+                  <div class="sam-fw-meta" id="mi-fw-meta">—</div>
+                </div>
+                <a class="sam-fw-link" id="mi-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Mở XM Firmware ↗</a>
+              </div>
+
+              <div class="sam-dl-actions">
+                <button type="button" class="btn btn-blue sam-btn-primary" id="mi-btn-download" onclick="ttMiDownloadFw()">
+                  ⬇ Tải Firmware
+                </button>
+                <button type="button" class="btn btn-ghost sam-local-pick" id="mi-btn-pick-local" onclick="ttMiPickLocalFile()">
+                  Đã có file trên PC? Chọn file...
+                </button>
+                <input type="file" id="mi-local-file-input" accept=".tgz,.tar.gz,.zip,.bat" style="display:none" onchange="ttMiUseLocalFiles(this.files)">
+              </div>
+
+              <div id="mi-dl-progress-wrap" style="display:none;margin-top:12px">
+                <div class="fl-progress-track" style="margin:0 0 6px">
+                  <div class="fl-progress-fill" id="mi-dl-fill"></div>
+                </div>
+                <div class="fl-hud-metrics">
+                  <span id="mi-dl-file">—</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px">
+                    <span><strong id="mi-dl-pct">0%</strong> · <strong id="mi-dl-spd">0 MB/s</strong></span>
+                    <button type="button" class="fl-mini-btn" id="mi-btn-cancel-dl" onclick="ttMiAbortDownload()" style="display:none;padding:2px 8px;font-size:11px">Hủy tải</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 03: BẮT ĐẦU UP ROM TỰ ĐỘNG XIAOMI -->
+          <section class="sam-step-card is-locked" id="mi-step-3">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">03</span>
+                <div>
+                  <h3 class="sam-step-title">Bắt đầu Up ROM tự động</h3>
+                  <div class="sam-step-sub">Kiểm tra Codename &amp; Anti-Rollback (ARB), giải nén / xác thực miotaV3 &amp; nạp trực tiếp</div>
+                </div>
+              </div>
+              <div class="sam-step3-right">
+                <span class="sam-step-badge is-idle" id="mi-s3-badge">Chờ Firmware</span>
+              </div>
+            </div>
+
+            <div class="sam-pipeline" id="mi-pipeline"></div>
+
+            <div class="sam-data-choice mi-mode-grid" id="mi-mode-grid">
+              <button type="button" class="sam-choice-btn is-keep active" id="mi-mode-keep" onclick="ttMiSetDataMode('keep')">
+                <strong>Giữ nguyên dữ liệu</strong>
+                <span>flash_all_except_storage — giữ ảnh/app</span>
+              </button>
+              <button type="button" class="sam-choice-btn is-wipe" id="mi-mode-wipe" onclick="ttMiSetDataMode('wipe')">
+                <strong>Xóa sạch (giữ BL mở)</strong>
+                <span>flash_all — xóa sạch máy, giữ Unlock BL</span>
+              </button>
+              <button type="button" class="sam-choice-btn is-danger" id="mi-mode-lock" onclick="ttMiSetDataMode('wipe_lock')">
+                <strong>Xóa sạch &amp; Khóa lại BL</strong>
+                <span>Chỉ dùng khi ROM đúng vùng gốc máy!</span>
+              </button>
+            </div>
+
+            <div class="mi-sideload-notice" id="mi-sideload-notice" style="display:none">
+              Chế độ <strong>Mi Assistant Recovery Sideload</strong>: hoạt động kể cả khi máy đang khóa Bootloader; máy sẽ xác thực gói Recovery ROM <code>.zip</code> chính hãng đúng vùng qua máy chủ Xiaomi (<code>miotaV3</code>).
+            </div>
+
+            <div class="sam-run-row">
+              <button type="button" class="btn btn-green sam-btn-go" id="mi-btn-start" onclick="ttMiStartAutoFlash()" disabled>
+                ▶ Bắt đầu
+              </button>
+              <button type="button" class="btn btn-red" id="mi-btn-abort" onclick="ttMiAbort()" style="display:none">
+                Dừng khẩn cấp
+              </button>
+            </div>
+
+            <div class="sam-flash-hud" id="mi-flash-hud">
+              <div class="fl-progress-track" style="margin:0 0 8px">
+                <div class="fl-progress-fill" id="mi-flash-fill"></div>
+              </div>
+              <div class="fl-hud-metrics">
+                <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="mi-flash-stage">Chờ sẵn sàng Firmware từ Bước 02</span></span>
+                <span><strong id="mi-flash-pct">0%</strong> · <strong id="mi-flash-spd">0 MB/s</strong> · <strong id="mi-flash-time">00:00</strong></span>
+              </div>
+              <div class="sam-flash-detail" id="mi-flash-detail"></div>
+              <div class="fl-part-list" id="mi-part-list" style="margin-top:10px"></div>
+            </div>
+
+            <details class="sam-log-details" id="mi-log-details">
+              <summary class="sam-log-summary">
+                <span>Nhật ký kỹ thuật: <code id="mi-log-last">Sẵn sàng nhận diện máy Xiaomi.</code></span>
+                <span class="sam-log-hint">Bấm để mở/thu gọn</span>
+              </summary>
+              <div class="sam-log-body">
+                <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px">
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttMiCopyLog()">Copy Log</button>
+                  <button type="button" class="btn btn-ghost" style="padding:4px 9px;font-size:11px" onclick="ttMiClearLog()">Xóa Log</button>
+                </div>
+                <div class="fl-console" id="mi-console" style="height:150px" aria-live="polite"></div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+
       <!-- BƯỚC 2B: KHÔNG GIAN NẠP ROM (CÁC HÃNG KHÁC & THỦ CÔNG) -->
       <div id="fl-view-workspace" style="display:none">
         <div class="fl-ws-topbar">
@@ -4742,6 +4954,15 @@ input:focus, select:focus, textarea:focus,
     <button type="button" class="sam-res-close" onclick="ttSamCloseResultModal()" aria-label="Đóng">×</button>
     <div id="sam-res-modal-body"></div>
     <div class="sam-res-actions" id="sam-res-modal-footer"></div>
+  </div>
+</div>
+
+<!-- MODAL THÔNG BÁO KẾT QUẢ UP ROM XIAOMI -->
+<div class="modal-overlay" id="mi-result-modal" role="dialog" aria-modal="true" aria-labelledby="mi-res-heading" onclick="if(event.target===this) ttMiCloseResultModal()">
+  <div class="modal sam-res-modal" id="mi-res-card">
+    <button type="button" class="sam-res-close" onclick="ttMiCloseResultModal()" aria-label="Đóng">×</button>
+    <div id="mi-res-modal-body"></div>
+    <div class="sam-res-actions" id="mi-res-modal-footer"></div>
   </div>
 </div>
 
@@ -5256,10 +5477,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2310"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2330"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2310';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2330';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8030,7 +8251,7 @@ function normalizeBrand(brand, model) {
 }
 
 // ══════ SHARED DIALOG OPEN/CLOSE TRANSITION CONTROLLER ══════
-const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal'];
+const TT_DIALOG_IDS = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'mb-overlay', 'panic-camera-overlay', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal'];
 const ttDialogStateMap = new WeakMap();
 let ttPendingFormReturnFocus = null;
 function ttGetDialogState(el) {
@@ -8082,7 +8303,7 @@ function ttSyncDialogScrollLock() {
       return !!(x && (x.classList.contains('open') || x.classList.contains('closing')));
     });
     document.body.style.overflow = anyVisible ? 'hidden' : '';
-    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal'].some(id => {
+    const externalOpen = ['form-modal', 'choice-modal', 'img-viewer', 'webcam-modal', 'barcode-modal', 'panic-camera-overlay', 'tt-confirm-modal', 'fl-bridge-modal', 'sam-result-modal', 'mi-result-modal'].some(id => {
       const x = document.getElementById(id);
       return !!(x && x.classList.contains('open'));
     });
@@ -16333,19 +16554,6 @@ if ('serviceWorker' in navigator) {
         requestAnimationFrame(() => { try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {} });
       }
     });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      const rm = document.getElementById('sam-result-modal');
-      if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
-    }
-  });
-  window.addEventListener('focus', () => {
-    const pg = document.getElementById('page-flash');
-    const vs = document.getElementById('fl-view-samsung');
-    if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
-      void samVerifyLocalFwExists();
-    }
-  });
 })();
 </script>
 <style id="tt-flash-css">
@@ -17232,10 +17440,57 @@ if ('serviceWorker' in navigator) {
 .sam-flash-hud.is-pass {
   border-color: rgba(16,185,129,.48);
 }
-#sam-result-modal {
+#sam-result-modal, #mi-result-modal {
   align-items: center !important;
   justify-content: center !important;
   padding: 18px !important;
+}
+.mi-region-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mi-region-pill {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(255,255,255,.03);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.mi-region-pill:hover { background: rgba(255,255,255,.07); color: var(--text); }
+.mi-region-pill.active {
+  border-color: rgba(255,105,0,.55);
+  background: rgba(255,105,0,.15);
+  color: #fed7aa;
+}
+.mi-mode-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sam-choice-btn.is-danger.active {
+  border-color: rgba(239,68,68,.75);
+  background: rgba(239,68,68,.16);
+}
+.sam-choice-btn.is-danger.active strong { color: #fecaca; }
+.mi-sideload-notice, .mi-edl-card {
+  margin-top: 10px;
+  margin-bottom: 10px;
+  padding: 10px 13px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #fde68a;
+  background: rgba(245,158,11,.10);
+  border: 1px solid rgba(245,158,11,.35);
+}
+.mi-edl-card {
+  color: #fecaca;
+  background: rgba(239,68,68,.11);
+  border-color: rgba(239,68,68,.38);
 }
 .modal.sam-res-modal {
   position: relative;
@@ -18891,7 +19146,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   function renderBridgeBadges() {
-    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam'].forEach(id => {
+    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam', 'fl-bridge-badge-mi'].forEach(id => {
       const badge = document.getElementById(id);
       if (!badge) return;
       badge.classList.remove('is-online', 'is-offline', 'is-checking');
@@ -18905,7 +19160,7 @@ input:focus, select:focus, textarea:focus {
       }
       if (host) host.textContent = state.bridgeUrl.replace(/^https?:\/\//i, '');
     });
-    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-ws'].forEach(id => {
+    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-mi', 'fl-btn-dl-bridge-ws'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.classList.toggle('is-connected', state.bridgeStatus === 'online');
     });
@@ -19034,6 +19289,56 @@ input:focus, select:focus, textarea:focus {
         wsAdbEl.classList.add('is-idle');
         wsAdbTxt.textContent = 'ADB / Fastboot: Chờ App PC';
         if (wsAdbBtn) wsAdbBtn.style.display = 'none';
+      }
+    }
+
+    const miAdbEl = document.getElementById('mi-drv-adb-item');
+    const miAdbTxt = document.getElementById('mi-drv-adb-txt');
+    const miAdbBtn = document.getElementById('mi-drv-adb-btn');
+    if (miAdbEl && miAdbTxt) {
+      miAdbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        miAdbEl.classList.add(tools.adb && tools.fastboot ? 'is-ok' : 'is-warn');
+        miAdbTxt.textContent = tools.adb && tools.fastboot ? 'ADB / Fastboot: Sẵn sàng ✓' : 'ADB / Fastboot: Chưa cài';
+        if (miAdbBtn) miAdbBtn.style.display = (tools.adb && tools.fastboot) ? 'none' : '';
+      } else {
+        miAdbEl.classList.add('is-idle');
+        miAdbTxt.textContent = 'ADB / Fastboot: Chờ App PC';
+        if (miAdbBtn) miAdbBtn.style.display = 'none';
+      }
+    }
+    const miEdlEl = document.getElementById('mi-drv-edl-item');
+    const miEdlTxt = document.getElementById('mi-drv-edl-txt');
+    if (miEdlEl && miEdlTxt) {
+      miEdlEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (drv) {
+        const hasEdl = !!(drv.qualcomm9008 || drv.mtk || drv.androidUsb);
+        miEdlEl.classList.add(hasEdl ? 'is-ok' : 'is-idle');
+        miEdlTxt.textContent = 'USB / 9008 / MTK: ' + (drv.qualcomm9008 ? '9008 Sẵn sàng ✓' : (drv.mtk ? 'MTK Sẵn sàng ✓' : (drv.androidUsb ? 'Android USB ✓' : 'Cơ bản')));
+      } else {
+        miEdlEl.classList.add('is-idle');
+        miEdlTxt.textContent = 'Qualcomm 9008 / MTK: Chờ App PC';
+      }
+    }
+    const miEngEl = document.getElementById('mi-drv-engine-item');
+    const miEngTxt = document.getElementById('mi-drv-engine-txt');
+    const miEngBtn = document.getElementById('mi-drv-engine-btn');
+    if (miEngEl && miEngTxt) {
+      miEngEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        if (tools.xiaomiBuiltin) {
+          miEngEl.classList.add('is-ok');
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Tích hợp sẵn ✓';
+          if (miEngBtn) miEngBtn.style.display = 'none';
+        } else {
+          miEngEl.classList.add('is-warn');
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.3.0)';
+          if (miEngBtn) miEngBtn.style.display = '';
+        }
+      } else {
+        miEngEl.classList.add('is-idle');
+        miEngTxt.textContent = 'Lõi nạp Xiaomi: Chờ App PC';
+        if (miEngBtn) miEngBtn.style.display = 'none';
       }
     }
   }
@@ -19376,17 +19681,20 @@ input:focus, select:focus, textarea:focus {
     state.step = step;
     const vBrands = document.getElementById('fl-view-brands');
     const vSam = document.getElementById('fl-view-samsung');
+    const vMi = document.getElementById('fl-view-xiaomi');
     const vWs = document.getElementById('fl-view-workspace');
     if (!vBrands || !vWs) return;
-    [vBrands, vSam, vWs].forEach(el => {
+    [vBrands, vSam, vMi, vWs].forEach(el => {
       if (el) el.classList.remove('fl-enter-fwd', 'fl-enter-back');
     });
     if (vBrands) vBrands.style.display = step === 'brands' ? '' : 'none';
     if (vSam) vSam.style.display = step === 'samsung' ? '' : 'none';
+    if (vMi) vMi.style.display = step === 'xiaomi' ? '' : 'none';
     if (vWs) vWs.style.display = step === 'workspace' ? '' : 'none';
-    const target = step === 'samsung' ? vSam : (step === 'workspace' ? vWs : vBrands);
+    const target = step === 'samsung' ? vSam : (step === 'xiaomi' ? vMi : (step === 'workspace' ? vWs : vBrands));
     if (target && animDir) requestAnimationFrame(() => target.classList.add(animDir));
     if (step !== 'samsung' && typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
+    if (step !== 'xiaomi' && typeof window.ttMiStopPoll === 'function') window.ttMiStopPoll();
   }
 
   function stopTimers() {
@@ -19394,7 +19702,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (!state.running && !window.__ttSamRunning) return;
+    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -19407,7 +19715,7 @@ input:focus, select:focus, textarea:focus {
   }, { passive: true });
 
   window.ttFlashOpenBrand = function(brandId) {
-    if (state.running || window.__ttSamRunning) {
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
       return;
     }
@@ -19415,6 +19723,12 @@ input:focus, select:focus, textarea:focus {
     if (brandId === 'samsung' && typeof window.ttSamInitView === 'function') {
       window.ttSamInitView();
       showStepView('samsung', 'fl-enter-fwd');
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
+      return;
+    }
+    if (brandId === 'xiaomi' && typeof window.ttMiInitView === 'function') {
+      window.ttMiInitView();
+      showStepView('xiaomi', 'fl-enter-fwd');
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
       return;
     }
@@ -19448,7 +19762,7 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttFlashGoHome = function() {
-    if (state.running || window.__ttSamRunning) {
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi quay lại chọn hãng.', 'warning');
       return;
     }
@@ -19487,6 +19801,7 @@ input:focus, select:focus, textarea:focus {
   window.ttFlashLeavePage = function() {
     stopBridgeHeartbeat();
     if (typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
+    if (typeof window.ttMiStopPoll === 'function') window.ttMiStopPoll();
   };
 
   window.ttFlashInitPage = function() {
@@ -19527,7 +19842,7 @@ input:focus, select:focus, textarea:focus {
       window.ttFlashPingBridge(false, true);
     }
     startBridgeHeartbeat();
-    if (!state.running && !window.__ttSamRunning) showStepView('brands', '');
+    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning) showStepView('brands', '');
     else renderTicketSelect();
   };
 
@@ -19556,7 +19871,7 @@ input:focus, select:focus, textarea:focus {
 
   window.ttFlashSetupAdb = async function() {
     if (state.bridgeStatus !== 'online') return;
-    const btns = ['fl-btn-setup-adb', 'sam-drv-adb-btn', 'ws-drv-adb-btn'].map(id => document.getElementById(id)).filter(Boolean);
+    const btns = ['fl-btn-setup-adb', 'sam-drv-adb-btn', 'mi-drv-adb-btn', 'ws-drv-adb-btn'].map(id => document.getElementById(id)).filter(Boolean);
     const restoreBtns = () => btns.forEach(b => {
       b.disabled = false;
       b.textContent = b.id === 'fl-btn-setup-adb' ? 'Cài tự động ADB / Fastboot' : '⬇ Cài ADB';
@@ -19631,6 +19946,10 @@ input:focus, select:focus, textarea:focus {
           const vs = document.getElementById('fl-view-samsung');
           if (vs && vs.style.display !== 'none' && typeof window.ttSamInitView === 'function') {
             window.ttSamInitView();
+          }
+          const vmi = document.getElementById('fl-view-xiaomi');
+          if (vmi && vmi.style.display !== 'none' && typeof window.ttMiInitView === 'function') {
+            window.ttMiInitView();
           }
         }
         return true;
@@ -21336,15 +21655,1027 @@ input:focus, select:focus, textarea:focus {
     if (e.key === 'Escape') {
       const rm = document.getElementById('sam-result-modal');
       if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
+      const mm = document.getElementById('mi-result-modal');
+      if (mm && mm.classList.contains('open')) window.ttMiCloseResultModal();
     }
   });
   window.addEventListener('focus', () => {
     const pg = document.getElementById('page-flash');
     const vs = document.getElementById('fl-view-samsung');
+    const vmi = document.getElementById('fl-view-xiaomi');
     if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
       void samVerifyLocalFwExists();
     }
+    if (pg && pg.classList.contains('active') && vmi && vmi.style.display !== 'none') {
+      void miVerifyLocalFwExists();
+    }
   });
+
+  // ==================== BỘ ĐIỀU KHIỂN UP ROM TỰ ĐỘNG XIAOMI (3 BƯỚC) ====================
+  const MI_STAGES = ['Kiểm tra & ARB', 'Giải nén / Truyền ROM', 'Nạp Firmware', 'Hoàn tất (PASS)'];
+  const MI_PARTS = ['crclist', 'boot', 'vbmeta', 'modem', 'super', 'reboot'];
+  const mi = {
+    inited: false,
+    pollTimer: 0,
+    fwWatchTimer: 0,
+    dlPollTimer: 0,
+    flashPollTimer: 0,
+    elapsedTimer: 0,
+    startTime: 0,
+    saveDir: '',
+    pickingSave: false,
+    scanning: false,
+    verifyingFw: false,
+    detected: null,
+    catalog: null,
+    selectedRegion: 'MI',
+    fw: null,
+    dataMode: 'keep',
+    dlDone: false,
+    flashDone: false,
+    lastJobSig: '',
+    lastRunMeta: null,
+    disconnectStreak: 0,
+    stageIdx: -1,
+    partIdx: -1,
+    wakeSentinel: null
+  };
+
+  function miLog(text, lvl) {
+    const last = document.getElementById('mi-log-last');
+    if (last) last.textContent = text;
+    const box = document.getElementById('mi-console');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'fl-log-line' + (lvl ? ' fl-log-' + lvl : '');
+    const ts = document.createElement('span');
+    ts.className = 'fl-log-ts';
+    ts.textContent = '[' + nowTime() + ']';
+    row.appendChild(ts);
+    row.appendChild(document.createTextNode(text));
+    box.appendChild(row);
+    while (box.children.length > 140) box.firstElementChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function miResetFlashHud(stageText) {
+    mi.stageIdx = -1;
+    mi.partIdx = -1;
+    const fHud = document.getElementById('mi-flash-hud');
+    if (fHud) fHud.classList.remove('is-running', 'is-pass');
+    const fFill = document.getElementById('mi-flash-fill');
+    if (fFill) fFill.style.transform = 'scaleX(0)';
+    const fPct = document.getElementById('mi-flash-pct');
+    if (fPct) fPct.textContent = '0%';
+    const fSpd = document.getElementById('mi-flash-spd');
+    if (fSpd) fSpd.textContent = '0 MB/s';
+    const fTime = document.getElementById('mi-flash-time');
+    if (fTime) fTime.textContent = '00:00';
+    const fStg = document.getElementById('mi-flash-stage');
+    if (fStg) fStg.textContent = stageText || 'Chờ sẵn sàng Firmware từ Bước 02';
+    const fDet = document.getElementById('mi-flash-detail');
+    if (fDet) fDet.textContent = '';
+  }
+
+  function miRenderPipeline() {
+    const wrap = document.getElementById('mi-pipeline');
+    if (wrap) {
+      const frag = document.createDocumentFragment();
+      MI_STAGES.forEach((lbl, idx) => {
+        const d = document.createElement('div');
+        const st = mi.flashDone || idx < mi.stageIdx ? 'is-done' : (idx === mi.stageIdx ? 'is-active' : '');
+        d.className = 'sam-pipe-node' + (st ? ' ' + st : '');
+        d.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + lbl;
+        frag.appendChild(d);
+      });
+      wrap.replaceChildren(frag);
+    }
+    const pWrap = document.getElementById('mi-part-list');
+    if (pWrap) {
+      const isSide = mi.detected && mi.detected.connType === 'sideload';
+      const parts = isSide ? ['miotaV3', 'Truyền gói', 'Xác thực', 'Cài đặt', 'Hoàn tất'] : MI_PARTS;
+      const frag = document.createDocumentFragment();
+      parts.forEach((p, idx) => {
+        const chip = document.createElement('span');
+        const st = mi.flashDone || idx < mi.partIdx ? 'is-done' : (idx === mi.partIdx ? 'is-active' : '');
+        chip.className = 'fl-part-chip' + (st ? ' ' + st : '');
+        chip.textContent = (st === 'is-done' ? '✓ ' : (st === 'is-active' ? '▶ ' : '')) + p;
+        frag.appendChild(chip);
+      });
+      pWrap.replaceChildren(frag);
+    }
+  }
+
+  function miRenderRegions() {
+    const bar = document.getElementById('mi-region-pills');
+    if (!bar) return;
+    bar.replaceChildren();
+    const list = (mi.catalog && Array.isArray(mi.catalog.regions)) ? mi.catalog.regions : [];
+    list.forEach(r => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mi-region-pill' + (r.code === mi.selectedRegion ? ' active' : '');
+      b.textContent = r.label || r.code;
+      b.onclick = function() { window.ttMiSelectRegion(r.code); };
+      bar.appendChild(b);
+    });
+  }
+
+  function miRenderSteps() {
+    const s1 = document.getElementById('mi-step-1');
+    const s2 = document.getElementById('mi-step-2');
+    const s3 = document.getElementById('mi-step-3');
+    const waitBox = document.getElementById('mi-detect-waiting');
+    const detBox = document.getElementById('mi-detect-ready');
+    const edlCard = document.getElementById('mi-edl-card');
+
+    if (mi.detected) {
+      const d = mi.detected;
+      const isEdl = d.connType === 'edl9008' || d.connType === 'mtk_brom';
+      if (s1) { s1.classList.remove('is-active', 'is-locked'); s1.classList.add('is-done'); }
+      if (waitBox) waitBox.style.display = 'none';
+      if (detBox) detBox.style.display = '';
+      samSetBadge('mi-s1-badge', isEdl ? 'Chế độ cứu boot' : 'Đã nhận diện ✓', isEdl ? 'is-wait' : 'is-ok');
+
+      const nameEl = document.getElementById('mi-det-name');
+      const pillsEl = document.getElementById('mi-det-pills');
+      if (nameEl) nameEl.textContent = d.codename ? `${d.commercialName || 'Xiaomi'} (${d.codename})` : (d.commercialName || 'Thiết bị Xiaomi');
+      if (pillsEl) {
+        const items = [{ txt: (d.port || 'USB') + ' · ' + (d.mode || 'Connected'), cls: (d.inFastboot || d.inSideload) ? 'is-ok' : '' }];
+        if (d.codename) items.push({ txt: 'Codename: ' + d.codename });
+        if (d.regionHint) items.push({ txt: 'Vùng: ' + d.regionHint });
+        if (d.bootloaderUnlocked === true) items.push({ txt: 'Bootloader: Đã Unlock ✓', cls: 'is-ok' });
+        else if (d.bootloaderUnlocked === false) items.push({ txt: 'Bootloader: Đang Khóa', cls: 'is-lock' });
+        else if (d.inSideload) items.push({ txt: 'Mi Assistant (hỗ trợ BL khóa)', cls: 'is-ok' });
+        if (typeof d.anti === 'number' && d.anti >= 0) items.push({ txt: 'ARB: ' + d.anti });
+        if (d.slot) items.push({ txt: 'Slot: ' + d.slot });
+        if (d.currentBuild) items.push({ txt: 'ROM: ' + d.currentBuild });
+        if (d.bat && d.bat !== '—') items.push({ txt: 'Pin: ' + d.bat });
+
+        const frag = document.createDocumentFragment();
+        items.forEach(it => {
+          const sp = document.createElement('span');
+          sp.className = 'sam-info-pill' + (it.cls ? (' ' + it.cls) : '');
+          sp.textContent = it.txt;
+          frag.appendChild(sp);
+        });
+        pillsEl.replaceChildren(frag);
+      }
+
+      const bFb = document.getElementById('mi-act-fastboot');
+      const bRec = document.getElementById('mi-act-recovery');
+      const bFmt = document.getElementById('mi-act-format');
+      const bReb = document.getElementById('mi-act-reboot');
+      if (bFb) bFb.style.display = (d.connType === 'adb' || d.connType === 'sideload') ? '' : 'none';
+      if (bRec) bRec.style.display = (d.connType === 'adb' || d.connType === 'fastboot') ? '' : 'none';
+      if (bFmt) bFmt.style.display = (d.connType === 'sideload') ? '' : 'none';
+      if (bReb) bReb.style.display = (!isEdl) ? '' : 'none';
+
+      if (edlCard) {
+        if (isEdl && d.edlAuthWarning) {
+          edlCard.style.display = '';
+          edlCard.textContent = d.edlAuthWarning;
+        } else {
+          edlCard.style.display = 'none';
+        }
+      }
+    } else {
+      if (s1) { s1.classList.add('is-active'); s1.classList.remove('is-done', 'is-locked'); }
+      if (waitBox) waitBox.style.display = '';
+      if (detBox) detBox.style.display = 'none';
+      if (edlCard) edlCard.style.display = 'none';
+      samSetBadge('mi-s1-badge', 'Đang chờ cắm cáp', 'is-wait');
+    }
+
+    const fwEmpty = document.getElementById('mi-fw-empty');
+    const fwBox = document.getElementById('mi-fw-ready-box');
+    const canFw = !!(mi.detected && mi.detected.codename && mi.fw);
+    if (canFw) {
+      if (s2) {
+        s2.classList.remove('is-locked');
+        s2.classList.toggle('is-done', mi.dlDone);
+        s2.classList.toggle('is-active', !mi.dlDone);
+      }
+      if (fwEmpty) fwEmpty.style.display = 'none';
+      if (fwBox) fwBox.style.display = '';
+      miRenderRegions();
+      const bEl = document.getElementById('mi-fw-build');
+      const tEl = document.getElementById('mi-fw-tag');
+      const mEl = document.getElementById('mi-fw-meta');
+      const lEl = document.getElementById('mi-fw-ext-link');
+      if (bEl) bEl.textContent = mi.fw.version || (mi.fw.localPath ? 'Gói ROM trên PC' : 'Chọn file ROM trên PC');
+      if (tEl) tEl.textContent = mi.fw.method === 'Recovery' ? 'Recovery Sideload (.zip)' : 'Fastboot ROM (.tgz)';
+      if (mEl) {
+        mEl.textContent = mi.fw.link
+          ? `${mi.detected.codename} · Vùng ${mi.selectedRegion} · Android ${mi.fw.android || '-'} · ${mi.fw.size || '-'}`
+          : `Chưa có bản ${mi.fw.method} chính thức trên catalog cho vùng ${mi.selectedRegion} — bấm "Chọn file..." nếu đã có sẵn trên PC.`;
+      }
+      if (lEl) lEl.href = `https://xmfirmwareupdater.com/hyperos/${encodeURIComponent(mi.detected.codename)}/`;
+      const btnDl = document.getElementById('mi-btn-download');
+      if (btnDl) btnDl.disabled = !mi.fw.link || !!mi.dlPollTimer || !!window.__ttMiRunning;
+      samSetBadge('mi-s2-badge', mi.dlDone ? 'Firmware sẵn sàng ✓' : 'Đã ghép bản chuẩn', mi.dlDone ? 'is-ok' : 'is-run');
+    } else {
+      if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
+      if (fwEmpty) fwEmpty.style.display = '';
+      if (fwBox) fwBox.style.display = 'none';
+      samSetBadge('mi-s2-badge', 'Chờ bước 01', 'is-idle');
+    }
+
+    const isSideloadMode = !!(mi.detected && mi.detected.connType === 'sideload');
+    const modeGrid = document.getElementById('mi-mode-grid');
+    const sideNotice = document.getElementById('mi-sideload-notice');
+    if (modeGrid) modeGrid.style.display = isSideloadMode ? 'none' : '';
+    if (sideNotice) sideNotice.style.display = isSideloadMode ? '' : 'none';
+
+    const btnStart = document.getElementById('mi-btn-start');
+    const btnAbort = document.getElementById('mi-btn-abort');
+    if (s3) {
+      s3.classList.toggle('is-locked', !(mi.dlDone || window.__ttMiRunning || mi.flashDone));
+      s3.classList.toggle('is-active', mi.dlDone && !mi.flashDone);
+      s3.classList.toggle('is-done', mi.flashDone);
+    }
+    if (btnStart) {
+      btnStart.disabled = !mi.dlDone || !!window.__ttMiRunning;
+      btnStart.textContent = mi.flashDone ? '↻ Nạp lại' : '▶ Bắt đầu';
+    }
+    if (btnAbort) btnAbort.style.display = window.__ttMiRunning ? '' : 'none';
+    if (mi.flashDone) {
+      samSetBadge('mi-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
+    } else if (!window.__ttMiRunning) {
+      samSetBadge('mi-s3-badge', mi.dlDone ? 'Sẵn sàng 1 chạm' : 'Chờ Firmware', mi.dlDone ? 'is-run' : 'is-idle');
+    }
+    miRenderPipeline();
+  }
+
+  window.ttMiCloseResultModal = function(opts) {
+    const o = opts || {};
+    const modal = document.getElementById('mi-result-modal');
+    if (modal) {
+      if (typeof ttCloseDialog === 'function') ttCloseDialog(modal);
+      else modal.classList.remove('open');
+    }
+    if (!o.skipDismiss) {
+      if (mi.lastJobSig) {
+        try { sessionStorage.setItem('tt_mi_dismissed_job', mi.lastJobSig); } catch (_) {}
+      }
+      if (state.bridgeStatus === 'online' && !window.__ttMiRunning) {
+        fetch(state.bridgeUrl + '/api/xiaomi/flash-clear', { method: 'POST' }).catch(() => {});
+      }
+      if (!mi.detected && !window.__ttMiRunning && (mi.flashDone || mi.stageIdx >= 0)) {
+        mi.flashDone = false;
+        mi.lastRunMeta = null;
+        mi.startTime = 0;
+        miResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
+        miRenderSteps();
+      }
+    }
+  };
+
+  function miShowResultModal(kind, info) {
+    const modal = document.getElementById('mi-result-modal');
+    const card = document.getElementById('mi-res-card');
+    const bodyEl = document.getElementById('mi-res-modal-body');
+    const footEl = document.getElementById('mi-res-modal-footer');
+    if (!modal || !bodyEl || !footEl) return;
+
+    const meta = info || {};
+    const isPass = kind === 'pass';
+    const isWarn = kind === 'warn';
+    const toneClass = isPass ? 'is-pass' : (isWarn ? 'is-warn' : 'is-err');
+    if (card) {
+      card.classList.remove('is-pass', 'is-err', 'is-warn');
+      card.classList.add(toneClass);
+    }
+    bodyEl.replaceChildren();
+    const hero = document.createElement('div');
+    hero.className = 'sam-res-hero ' + toneClass;
+
+    const icon = document.createElement('div');
+    icon.className = 'sam-res-badge-ico';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = isPass ? '✓' : (isWarn ? '■' : '!');
+
+    const heading = document.createElement('div');
+    heading.className = 'sam-res-heading';
+    heading.id = 'mi-res-heading';
+    heading.textContent = isPass ? 'Up ROM Xiaomi thành công' : (isWarn ? 'Đã dừng Up ROM Xiaomi' : 'Up ROM Xiaomi chưa hoàn tất');
+    hero.appendChild(icon);
+    hero.appendChild(heading);
+
+    if (meta.subText) {
+      const sub = document.createElement('div');
+      sub.className = 'sam-res-sub';
+      sub.textContent = meta.subText;
+      hero.appendChild(sub);
+    }
+    if (meta.noteText) {
+      const note = document.createElement('div');
+      note.className = 'sam-res-note';
+      note.textContent = meta.noteText;
+      hero.appendChild(note);
+    }
+    bodyEl.appendChild(hero);
+
+    footEl.replaceChildren();
+    if (isPass) {
+      const btnOk = document.createElement('button');
+      btnOk.type = 'button';
+      btnOk.className = 'btn btn-green';
+      btnOk.textContent = 'Đóng';
+      btnOk.onclick = function() { window.ttMiCloseResultModal(); };
+      footEl.appendChild(btnOk);
+    } else {
+      const btnLog = document.createElement('button');
+      btnLog.type = 'button';
+      btnLog.className = 'btn btn-ghost';
+      btnLog.textContent = 'Xem nhật ký';
+      btnLog.onclick = function() {
+        window.ttMiCloseResultModal();
+        const logDet = document.getElementById('mi-log-details');
+        if (logDet) {
+          logDet.open = true;
+          logDet.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      };
+      footEl.appendChild(btnLog);
+      const btnClose = document.createElement('button');
+      btnClose.type = 'button';
+      btnClose.className = 'btn btn-blue';
+      btnClose.textContent = 'Đóng';
+      btnClose.onclick = function() { window.ttMiCloseResultModal(); };
+      footEl.appendChild(btnClose);
+    }
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(modal);
+    else modal.classList.add('open');
+  }
+
+  function miApplyLocalDiskFile(lf, prefix) {
+    if (!mi.fw) mi.fw = { method: 'Fastboot' };
+    if (!lf || !lf.path) return;
+    clearInterval(mi.fwWatchTimer); mi.fwWatchTimer = 0;
+    mi.fw.localPath = lf.path;
+    mi.fw.fileName = lf.name || mi.fw.fileName;
+    if (lf.size) mi.fw.size = fmtBytes(lf.size);
+    mi.dlDone = true;
+    const low = lf.path.toLowerCase();
+    mi.fw.flashKind = (low.endsWith('.zip') && !low.endsWith('.tgz')) ? 'sideload' : 'fastboot';
+
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    const dlFill = document.getElementById('mi-dl-fill');
+    const dlPct = document.getElementById('mi-dl-pct');
+    const dlSpd = document.getElementById('mi-dl-spd');
+    const dlFile = document.getElementById('mi-dl-file');
+    if (dlWrap) dlWrap.style.display = '';
+    if (dlFill) dlFill.style.transform = 'scaleX(1)';
+    if (dlPct) dlPct.textContent = '100%';
+    if (dlSpd) dlSpd.textContent = 'Sẵn trên PC';
+    if (dlFile) dlFile.textContent = (mi.fw.fileName || '') + ' (' + lf.path + ')';
+    if (!window.__ttMiRunning && !mi.flashDone) {
+      const stg = document.getElementById('mi-flash-stage');
+      if (stg) stg.textContent = 'Gói ROM trên PC đã sẵn sàng — Bấm "Bắt đầu"!';
+    }
+    miLog(`${prefix || 'Đã chọn ROM Xiaomi'}: ${lf.path}`, 'ok');
+    miRenderSteps();
+  }
+
+  function miPickEntryFromCatalog(cat, regionCode) {
+    if (!cat || !Array.isArray(cat.regions)) return null;
+    const reg = cat.regions.find(r => r.code === regionCode) || cat.regions[0];
+    if (!reg) return null;
+    mi.selectedRegion = reg.code;
+    const isSide = mi.detected && (mi.detected.connType === 'sideload' || mi.detected.bootloaderUnlocked === false);
+    const chosen = isSide ? (reg.recovery || reg.fastboot) : (reg.fastboot || reg.recovery);
+    if (!chosen) return { method: isSide ? 'Recovery' : 'Fastboot', version: '', link: '' };
+    return Object.assign({}, chosen);
+  }
+
+  function miApplyDetectedDevice(d) {
+    mi.detected = d;
+    mi.catalog = null;
+    mi.fw = null;
+    mi.dlDone = false;
+    mi.flashDone = false;
+    mi.disconnectStreak = 0;
+    window.ttMiCloseResultModal({ skipDismiss: true });
+    clearInterval(mi.fwWatchTimer); mi.fwWatchTimer = 0;
+    clearInterval(mi.dlPollTimer); mi.dlPollTimer = 0;
+    const cancelBtn = document.getElementById('mi-btn-cancel-dl');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    miResetFlashHud('Hoàn tất tải ROM ở Bước 02 để bật nút Bắt đầu');
+    miRenderSteps();
+
+    if (!d.codename || d.connType === 'edl9008' || d.connType === 'mtk_brom') {
+      miLog(d.edlAuthWarning || `Đã phát hiện ${d.commercialName || d.port}.`, 'warn');
+      return;
+    }
+
+    mi.selectedRegion = d.regionHint || 'MI';
+    miLog(`Nhận diện ${d.commercialName || d.codename} (${d.codename}) · ${d.mode}.`, 'ok');
+
+    if (state.bridgeStatus === 'online') {
+      const q = `codename=${encodeURIComponent(d.codename)}&region=${encodeURIComponent(mi.selectedRegion)}&connType=${encodeURIComponent(d.connType || '')}`;
+      fetch(`${state.bridgeUrl}/api/xiaomi/fw-check?${q}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(cat => {
+          if (!cat || !mi.detected || mi.detected.codename !== d.codename) return;
+          mi.catalog = cat;
+          if (cat.commercialName) mi.detected.commercialName = cat.commercialName;
+          mi.fw = miPickEntryFromCatalog(cat, cat.selectedRegion || mi.selectedRegion) || { method: cat.recommendedMethod || 'Fastboot' };
+          if (cat.localFile && cat.localFile.path) {
+            miApplyLocalDiskFile(cat.localFile, 'Đã có sẵn gói ROM khớp máy trên PC');
+            if (typeof toast === 'function') toast(`Tìm thấy sẵn ROM ${cat.localFile.name} trên PC!`, 'success');
+          } else {
+            miRenderSteps();
+          }
+        }).catch(() => {});
+      if (typeof miSyncFlashStatusFromBridge === 'function') miSyncFlashStatusFromBridge();
+    }
+  }
+
+  window.ttMiSelectRegion = async function(code) {
+    if (!mi.catalog || window.__ttMiRunning) return;
+    mi.selectedRegion = code;
+    mi.fw = miPickEntryFromCatalog(mi.catalog, code) || { method: 'Fastboot' };
+    mi.dlDone = false;
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    miRenderSteps();
+    if (state.bridgeStatus === 'online' && mi.fw.version && mi.detected && mi.detected.codename) {
+      try {
+        const q = `codename=${encodeURIComponent(mi.detected.codename)}&version=${encodeURIComponent(mi.fw.version)}&method=${encodeURIComponent(mi.fw.method || '')}`;
+        const r = await fetch(`${state.bridgeUrl}/api/xiaomi/local-fw?${q}`);
+        if (r.ok) {
+          const lf = await r.json();
+          if (lf && lf.localFile && lf.localFile.path && mi.selectedRegion === code) {
+            miApplyLocalDiskFile(lf.localFile, 'Tìm thấy sẵn ROM vùng ' + code);
+          }
+        }
+      } catch (_) {}
+    }
+  };
+
+  window.ttMiStopPoll = function() {
+    clearInterval(mi.pollTimer); mi.pollTimer = 0;
+    clearInterval(mi.fwWatchTimer); mi.fwWatchTimer = 0;
+    clearInterval(mi.dlPollTimer); mi.dlPollTimer = 0;
+    if (!window.__ttMiRunning) { clearInterval(mi.flashPollTimer); mi.flashPollTimer = 0; }
+  };
+
+  function miHandleDeviceUnplugged() {
+    if (window.__ttMiRunning || mi.dlPollTimer || mi.pickingSave) return;
+    const hadDevice = !!mi.detected;
+    const wasFlashDone = !!mi.flashDone;
+    if (mi.lastJobSig) {
+      try { sessionStorage.setItem('tt_mi_dismissed_job', mi.lastJobSig); } catch (_) {}
+    }
+    if ((wasFlashDone || mi.lastJobSig) && state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/xiaomi/flash-clear', { method: 'POST' }).catch(() => {});
+    }
+    mi.detected = null;
+    mi.catalog = null;
+    mi.fw = null;
+    mi.dlDone = false;
+    mi.flashDone = false;
+    mi.lastRunMeta = null;
+    mi.disconnectStreak = 0;
+    mi.startTime = 0;
+    clearInterval(mi.fwWatchTimer); mi.fwWatchTimer = 0;
+    const cancelDlBtn = document.getElementById('mi-btn-cancel-dl');
+    if (cancelDlBtn) cancelDlBtn.style.display = 'none';
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    miResetFlashHud('Chờ sẵn sàng Firmware từ Bước 02');
+    miRenderSteps();
+    if (hadDevice) {
+      miLog('Đã rút cáp USB — thiết bị Xiaomi đã ngắt kết nối.', 'warn');
+      if (!wasFlashDone && typeof toast === 'function') {
+        toast('Đã rút cáp USB — chuyển về chế độ chờ cắm máy.', 'info');
+      }
+    }
+  }
+
+  function miClearMissingLocalFw(missingPath) {
+    if (!mi.fw || !mi.dlDone || window.__ttMiRunning || mi.dlPollTimer) return;
+    mi.fw.localPath = '';
+    mi.dlDone = false;
+    const cancelBtn = document.getElementById('mi-btn-cancel-dl');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    if (!mi.flashDone) {
+      const stg = document.getElementById('mi-flash-stage');
+      if (stg) stg.textContent = 'Hoàn tất tải ROM ở Bước 02 để bật nút Bắt đầu';
+    }
+    miRenderSteps();
+    miLog(`File Firmware không còn trên PC (${missingPath || ''}) — đã đặt lại Bước 02.`, 'warn');
+  }
+
+  async function miVerifyLocalFwExists() {
+    if (state.bridgeStatus !== 'online' || !mi.fw || !mi.fw.localPath || !mi.dlDone || window.__ttMiRunning || mi.dlPollTimer || mi.verifyingFw) return;
+    const expectedPath = mi.fw.localPath;
+    mi.verifyingFw = true;
+    try {
+      const q = `path=${encodeURIComponent(expectedPath)}`;
+      const res = await fetch(`${state.bridgeUrl}/api/xiaomi/local-fw?${q}`);
+      if (!res.ok) return;
+      const lf = await res.json();
+      if (!mi.fw || mi.fw.localPath !== expectedPath || !mi.dlDone) return;
+      if (lf && lf.exactExists === false) miClearMissingLocalFw(expectedPath);
+    } catch (_) {
+    } finally {
+      mi.verifyingFw = false;
+    }
+  }
+
+  function miStartDeviceWatcher() {
+    clearInterval(mi.pollTimer); mi.pollTimer = 0;
+    if (state.bridgeStatus !== 'online') return;
+    mi.pollTimer = setInterval(() => {
+      const pg = document.getElementById('page-flash');
+      const vmi = document.getElementById('fl-view-xiaomi');
+      if (!pg || !pg.classList.contains('active') || !vmi || vmi.style.display === 'none' || state.bridgeStatus !== 'online') {
+        clearInterval(mi.pollTimer); mi.pollTimer = 0;
+        return;
+      }
+      if (window.__ttMiRunning || mi.dlPollTimer || mi.pickingSave) return;
+      if (!mi.scanning) window.ttMiScanDevice(false);
+      void miVerifyLocalFwExists();
+    }, 2000);
+  }
+
+  window.ttMiInitView = function() {
+    const logoEl = document.getElementById('mi-brand-logo');
+    if (logoEl) {
+      logoEl.style.setProperty('--fl-acc', '#ff6900');
+      logoEl.innerHTML = buildLogoSvg('xiaomi', true);
+    }
+    renderBridgeBadges();
+    if (!mi.inited) {
+      mi.inited = true;
+      window.ttMiSetDataMode('keep');
+    }
+    miRenderSteps();
+    if (state.bridgeStatus === 'online') {
+      miSyncFlashStatusFromBridge();
+      void miVerifyLocalFwExists();
+      window.ttMiScanDevice(false);
+      miStartDeviceWatcher();
+    }
+  };
+
+  window.ttMiSwitchManual = function() {
+    if (window.__ttMiRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM tự động, vui lòng đợi xong hoặc bấm Dừng.', 'warning');
+      return;
+    }
+    window.ttMiStopPoll();
+    const brand = FLASH_BRANDS.find(b => b.id === 'xiaomi') || FLASH_BRANDS[0];
+    state.brandId = 'xiaomi';
+    state.modeId = brand.modes[0].id;
+    state.partStates = (brand.partitions || []).map(() => 'pending');
+    renderWsBrandHeader();
+    renderDeviceInline();
+    renderModelSelect();
+    renderTicketSelect();
+    renderKeyGuide();
+    renderModes();
+    renderSlots();
+    renderOptions();
+    renderPartitions();
+    setProgressUi(0, '0 MB/s', 'Chế độ thủ công Xiaomi (Fastboot / EDL)', 'is-idle', 'SẴN SÀNG');
+    showStepView('workspace', 'fl-enter-fwd');
+  };
+
+  window.ttMiScanDevice = async function(verbose) {
+    if (state.bridgeStatus !== 'online') {
+      if (verbose) {
+        miLog('Chưa bật Bridge PC (localhost). Hãy mở Chay-TT-Bridge.bat để nhận diện máy Xiaomi.', 'warn');
+        if (typeof toast === 'function') toast('Bridge PC chưa chạy — bấm "Tải App PC" hoặc mở Chay-TT-Bridge.bat!', 'warning');
+      }
+      return;
+    }
+    if (mi.scanning && !verbose) return;
+    if (verbose) void miVerifyLocalFwExists();
+    mi.scanning = true;
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/xiaomi/detect');
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.connected) {
+          mi.disconnectStreak = 0;
+          const nextSig = [d.connType, d.codename, d.serial, d.bootloaderUnlocked].join('|');
+          const prevSig = mi.detected ? [mi.detected.connType, mi.detected.codename, mi.detected.serial, mi.detected.bootloaderUnlocked].join('|') : '';
+          if (!mi.detected || nextSig !== prevSig) {
+            miApplyDetectedDevice(d);
+            if (typeof toast === 'function') toast(`Đã nhận diện ${d.commercialName || d.codename || 'Xiaomi'} (${d.mode})!`, d.connType === 'edl9008' || d.connType === 'mtk_brom' ? 'warning' : 'success');
+          }
+          return;
+        }
+        if (mi.detected && !window.__ttMiRunning && !mi.dlPollTimer && !mi.pickingSave) {
+          mi.disconnectStreak = (mi.disconnectStreak || 0) + 1;
+          if (verbose || mi.disconnectStreak >= 2) {
+            miHandleDeviceUnplugged();
+            return;
+          }
+        }
+      }
+    } catch (_) {
+    } finally {
+      mi.scanning = false;
+    }
+    if (verbose && !mi.detected) miLog('Chưa phát hiện máy Xiaomi ở Fastboot / Mi Assistant / ADB / 9008.', 'warn');
+  };
+
+  window.ttMiResetDevice = function() {
+    if (window.__ttMiRunning) return;
+    miHandleDeviceUnplugged();
+    miLog('Đã đặt lại Bước 01 — đang chờ cắm máy Xiaomi khác.', 'info');
+  };
+
+  window.ttMiSetDataMode = function(mode) {
+    if (window.__ttMiRunning) return;
+    mi.dataMode = (mode === 'wipe' || mode === 'wipe_lock') ? mode : 'keep';
+    const bKeep = document.getElementById('mi-mode-keep');
+    const bWipe = document.getElementById('mi-mode-wipe');
+    const bLock = document.getElementById('mi-mode-lock');
+    if (bKeep) bKeep.classList.toggle('active', mi.dataMode === 'keep');
+    if (bWipe) bWipe.classList.toggle('active', mi.dataMode === 'wipe');
+    if (bLock) bLock.classList.toggle('active', mi.dataMode === 'wipe_lock');
+  };
+
+  window.ttMiAction = async function(action) {
+    if (state.bridgeStatus !== 'online' || window.__ttMiRunning) return;
+    if (action === 'format-data') {
+      const ok = await window.ttConfirm(
+        'Lệnh Format Data qua Mi Assistant sẽ XÓA SẠCH toàn bộ dữ liệu người dùng trên điện thoại Xiaomi. Bạn chắc chắn muốn thực hiện?',
+        { title: 'Xác nhận Format Data', okText: 'Format Data ngay', okClass: 'btn-red' }
+      );
+      if (!ok) return;
+    }
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/xiaomi/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, confirm: action === 'format-data' })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d && d.ok) {
+        miLog(`Đã gửi lệnh ${action} thành công.`, 'ok');
+        if (typeof toast === 'function') toast('Đã gửi lệnh sang thiết bị Xiaomi!', 'success');
+      } else {
+        if (typeof toast === 'function') toast((d && d.error) || 'Không thực hiện được lệnh.', 'warning');
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi gửi lệnh Xiaomi: ' + e.message, 'error');
+    }
+  };
+
+  window.ttMiPickLocalFile = async function() {
+    if (!mi.detected || window.__ttMiRunning) return;
+    if (state.bridgeStatus === 'online') {
+      try {
+        const res = await fetch(state.bridgeUrl + '/api/xiaomi/pick-file', { method: 'POST' });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.ok && d.path) {
+            miApplyLocalDiskFile(d, 'Đã chọn gói ROM Xiaomi trên PC');
+            if (typeof toast === 'function') toast('Đã chọn file ROM trên PC — Sẵn sàng bấm Bắt đầu!', 'success');
+            return;
+          }
+          if (d && d.cancelled) return;
+        }
+      } catch (_) {}
+    }
+    const inp = document.getElementById('mi-local-file-input');
+    if (inp) { inp.value = ''; inp.click(); }
+  };
+
+  window.ttMiUseLocalFiles = function(fileList) {
+    if (!fileList || !fileList.length || !mi.fw) return;
+    const f = fileList[0];
+    miLog(`Đã chọn ${f.name} — bật Bridge PC để nạp trực tiếp đường dẫn ổ đĩa.`, 'warn');
+  };
+
+  window.ttMiDownloadFw = async function() {
+    if (!mi.fw || !mi.fw.link || window.__ttMiRunning || mi.dlPollTimer) return;
+    if (state.bridgeStatus !== 'online') {
+      window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const suggestedName = mi.fw.fileName || `${mi.detected ? mi.detected.codename : 'xiaomi'}_${mi.fw.version || 'rom'}.${mi.fw.method === 'Recovery' ? 'zip' : 'tgz'}`;
+    mi.pickingSave = true;
+    let chosenPath = '', chosenDir = mi.saveDir;
+    try {
+      const pickRes = await fetch(state.bridgeUrl + '/api/xiaomi/pick-save-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ suggestedName })
+      });
+      if (pickRes.ok) {
+        const pk = await pickRes.json();
+        if (pk && pk.cancelled) { mi.pickingSave = false; return; }
+        if (pk && pk.ok && pk.path) { chosenPath = pk.path; chosenDir = pk.dir || chosenDir; mi.saveDir = chosenDir; }
+      }
+    } catch (_) {} finally { mi.pickingSave = false; }
+
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/xiaomi/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: mi.fw.link, fileName: suggestedName, savePath: chosenPath, saveDir: chosenDir })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!d || !d.ok) {
+        if (typeof toast === 'function') toast((d && d.error) || 'Không tải được ROM Xiaomi.', 'error');
+        return;
+      }
+      const dlWrap = document.getElementById('mi-dl-progress-wrap');
+      const dlFill = document.getElementById('mi-dl-fill');
+      const dlPct = document.getElementById('mi-dl-pct');
+      const dlSpd = document.getElementById('mi-dl-spd');
+      const dlFile = document.getElementById('mi-dl-file');
+      const cancelBtn = document.getElementById('mi-btn-cancel-dl');
+      if (dlWrap) dlWrap.style.display = '';
+      if (dlFill) dlFill.style.transform = 'scaleX(0)';
+      if (dlPct) dlPct.textContent = '0%';
+      if (dlSpd) dlSpd.textContent = '0 MB/s';
+      if (dlFile) dlFile.textContent = 'Đang kết nối máy chủ Xiaomi...';
+      if (cancelBtn) cancelBtn.style.display = '';
+      clearInterval(mi.dlPollTimer);
+      mi.dlPollTimer = setInterval(async () => {
+        try {
+          const sr = await fetch(state.bridgeUrl + '/api/xiaomi/download-status');
+          if (!sr.ok) return;
+          const st = await sr.json();
+          const pExact = typeof st.pctExact === 'number' ? st.pctExact : (st.pct || 0);
+          if (dlFill) dlFill.style.transform = `scaleX(${(Math.max(0, Math.min(100, pExact)) / 100).toFixed(4)})`;
+          if (dlPct) dlPct.textContent = pExact >= 100 ? '100%' : pExact.toFixed(1) + '%';
+          if (dlSpd) dlSpd.textContent = st.speed || '0 MB/s';
+          if (dlFile) dlFile.textContent = `${st.stage || 'Đang tải...'} · ${fmtBytes(st.downloadedBytes || 0)} / ${fmtBytes(st.totalBytes || 0)}`;
+          if (st.done) {
+            clearInterval(mi.dlPollTimer); mi.dlPollTimer = 0;
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (st.ok && st.targetPath) {
+              miApplyLocalDiskFile({ path: st.targetPath, name: st.fileName, size: st.totalBytes }, 'Đã tải xong ROM Xiaomi');
+              if (typeof toast === 'function') toast('Tải xong ROM Xiaomi — sẵn sàng nạp!', 'success');
+            } else if (!st.aborted) {
+              if (typeof toast === 'function') toast('Lỗi tải ROM: ' + (st.error || ''), 'error');
+            } else {
+              if (dlWrap) dlWrap.style.display = 'none';
+              miRenderSteps();
+            }
+          }
+        } catch (_) {}
+      }, 320);
+      miRenderSteps();
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi tải ROM Xiaomi: ' + e.message, 'error');
+    }
+  };
+
+  window.ttMiAbortDownload = async function() {
+    clearInterval(mi.dlPollTimer); mi.dlPollTimer = 0;
+    if (state.bridgeStatus === 'online') {
+      await fetch(state.bridgeUrl + '/api/xiaomi/download-abort', { method: 'POST' }).catch(() => {});
+    }
+    const dlWrap = document.getElementById('mi-dl-progress-wrap');
+    if (dlWrap) dlWrap.style.display = 'none';
+    miRenderSteps();
+  };
+
+  function miApplyFlashStatus(st, opts) {
+    if (!st) return;
+    const fHud = document.getElementById('mi-flash-hud');
+    const fFill = document.getElementById('mi-flash-fill');
+    const fPct = document.getElementById('mi-flash-pct');
+    const fSpd = document.getElementById('mi-flash-spd');
+    const fStg = document.getElementById('mi-flash-stage');
+    const fDet = document.getElementById('mi-flash-detail');
+    const fTime = document.getElementById('mi-flash-time');
+    const seen = typeof opts.seenLogs === 'number' ? opts.seenLogs : 0;
+
+    if (Array.isArray(st.logs) && st.logs.length > seen) {
+      for (let i = seen; i < st.logs.length; i++) {
+        miLog(st.logs[i], st.error ? 'err' : (String(st.logs[i]).startsWith('PASS!') ? 'ok' : 'info'));
+      }
+      opts.seenLogs = st.logs.length;
+    }
+    if (typeof st.stageIdx === 'number') mi.stageIdx = st.stageIdx;
+    if (typeof st.partIdx === 'number') mi.partIdx = st.partIdx;
+
+    const rawPct = typeof st.pctExact === 'number' ? st.pctExact : (st.pct || 0);
+    const clampPct = Math.max(0, Math.min(100, rawPct));
+    if (fFill) fFill.style.transform = `scaleX(${(clampPct / 100).toFixed(4)})`;
+    if (fPct) fPct.textContent = clampPct >= 100 ? '100%' : (clampPct > 0 ? clampPct.toFixed(1) + '%' : '0%');
+    if (fSpd) fSpd.textContent = st.speed || '0 MB/s';
+    if (fStg && st.stageMsg) fStg.textContent = st.stageMsg;
+    if (fDet) {
+      const eta = samFormatEta(st.bytesDone || 0, st.bytesTotal || 0, st.speed);
+      fDet.textContent = (st.detail || '') + (eta ? (' · ' + eta) : '');
+    }
+
+    if (st.done) {
+      clearInterval(mi.flashPollTimer); mi.flashPollTimer = 0;
+      clearInterval(mi.elapsedTimer); mi.elapsedTimer = 0;
+      window.__ttMiRunning = false;
+      if (fHud) fHud.classList.remove('is-running');
+      if (mi.wakeSentinel) { try { mi.wakeSentinel.release(); } catch (_) {} mi.wakeSentinel = null; }
+      mi.lastJobSig = samJobSignature(st);
+      const durMs = (st.startedAtMs && st.finishedAtMs && st.finishedAtMs >= st.startedAtMs)
+        ? (st.finishedAtMs - st.startedAtMs)
+        : (mi.startTime ? (Date.now() - mi.startTime) : 0);
+      const durText = samFormatDuration(durMs);
+      if (fTime && durText !== '—') fTime.textContent = durText;
+      const mdl = st.model || (mi.detected && mi.detected.codename) || (mi.lastRunMeta && mi.lastRunMeta.codename) || 'Xiaomi';
+      const subParts = [mdl];
+      if (durText !== '—') subParts.push(durText);
+
+      if (st.pass) {
+        mi.flashDone = true;
+        mi.stageIdx = MI_STAGES.length - 1;
+        mi.partIdx = 6;
+        if (fHud) fHud.classList.add('is-pass');
+        if (fFill) fFill.style.transform = 'scaleX(1)';
+        if (fPct) fPct.textContent = '100%';
+        miShowResultModal('pass', {
+          subText: subParts.join(' · '),
+          noteText: 'Máy đang tự khởi động lại — có thể rút cáp USB.'
+        });
+        samSetBadge('mi-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
+        miRenderSteps();
+        if (opts.notifyOnDone && typeof toast === 'function') toast(`Up ROM ${mdl} thành công (PASS!)`, 'success');
+      } else {
+        const errTxt = String(st.error || 'Tiến trình Up ROM Xiaomi chưa hoàn tất.');
+        const isAbort = /dung theo yeu cau/i.test(errTxt);
+        miShowResultModal(isAbort ? 'warn' : 'err', {
+          subText: subParts.join(' · '),
+          noteText: isAbort ? 'Đã dừng theo yêu cầu.' : errTxt
+        });
+        samSetBadge('mi-s3-badge', isAbort ? 'ĐÃ DỪNG' : 'CẦN KIỂM TRA', 'is-err');
+        miRenderSteps();
+        const logDet = document.getElementById('mi-log-details');
+        if (logDet) logDet.open = true;
+      }
+    } else {
+      miRenderPipeline();
+    }
+  }
+
+  function miAttachFlashPoller(ctx) {
+    clearInterval(mi.flashPollTimer);
+    const fTime = document.getElementById('mi-flash-time');
+    clearInterval(mi.elapsedTimer);
+    mi.elapsedTimer = setInterval(() => {
+      if (!fTime || !mi.startTime) return;
+      const s = Math.max(0, Math.floor((Date.now() - mi.startTime) / 1000));
+      fTime.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+    mi.flashPollTimer = setInterval(async () => {
+      if (!window.__ttMiRunning) return;
+      try {
+        const r = await fetch(state.bridgeUrl + '/api/xiaomi/flash-status');
+        if (r.ok) miApplyFlashStatus(await r.json(), ctx);
+      } catch (_) {}
+    }, 280);
+  }
+
+  async function miSyncFlashStatusFromBridge() {
+    if (state.bridgeStatus !== 'online' || window.__ttMiRunning) return;
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/xiaomi/flash-status');
+      if (!r.ok) return;
+      const st = await r.json();
+      if (!st) return;
+      if (st.running) {
+        window.__ttMiRunning = true;
+        mi.flashDone = false;
+        mi.startTime = st.startedAtMs || Date.now();
+        window.ttMiCloseResultModal({ skipDismiss: true });
+        const fHud = document.getElementById('mi-flash-hud');
+        if (fHud) fHud.classList.add('is-running');
+        samSetBadge('mi-s3-badge', 'Đang chạy tự động...', 'is-run');
+        miRenderSteps();
+        const ctx = { seenLogs: 0, notifyOnDone: true };
+        miApplyFlashStatus(st, ctx);
+        miAttachFlashPoller(ctx);
+      } else if (st.done && (st.pass || st.error)) {
+        const sig = samJobSignature(st);
+        let dismissed = '';
+        try { dismissed = sessionStorage.getItem('tt_mi_dismissed_job') || ''; } catch (_) {}
+        if (sig && sig === dismissed) return;
+        const rm = document.getElementById('mi-result-modal');
+        if (mi.lastJobSig === sig && rm && rm.classList.contains('open')) return;
+        miApplyFlashStatus(st, { seenLogs: 0, notifyOnDone: false });
+      }
+    } catch (_) {}
+  }
+
+  window.ttMiStartAutoFlash = async function() {
+    if (!mi.fw || !mi.dlDone || !mi.fw.localPath || window.__ttMiRunning) return;
+    if (state.bridgeStatus !== 'online') {
+      window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const isSideload = mi.detected && mi.detected.connType === 'sideload';
+    const flashKind = isSideload ? 'sideload' : (mi.fw.flashKind || 'fastboot');
+    let confirmLock = false;
+
+    if (!isSideload && mi.dataMode === 'wipe_lock') {
+      confirmLock = await window.ttConfirm(
+        'CẢNH BÁO NGUY HIỂM: Bạn đang chọn XÓA SẠCH & KHÓA LẠI BOOTLOADER (flash_all_lock).\n\nNếu máy này chạy ROM khác vùng gốc (ví dụ máy Nội địa China nạp ROM Global) mà khóa lại Bootloader sẽ BỊ BRICK ("The system has been destroyed")!\n\nChỉ bấm Khóa nếu chắc chắn 100% ROM trùng đúng vùng gốc theo máy.',
+        { title: 'Xác nhận Khóa lại Bootloader', okText: 'Tôi hiểu rủi ro, tiếp tục', okClass: 'btn-red' }
+      );
+      if (!confirmLock) return;
+    } else if (!isSideload && mi.dataMode === 'wipe') {
+      const ok = await window.ttConfirm(
+        'Chế độ Xóa sạch máy (flash_all) sẽ xóa toàn bộ dữ liệu khách 100% và giữ Bootloader mở.',
+        { title: 'Xác nhận Xóa sạch máy', okText: 'Xác nhận nạp', okClass: 'btn-red' }
+      );
+      if (!ok) return;
+    }
+
+    const codename = (mi.detected && mi.detected.codename) || '';
+    mi.lastRunMeta = { codename, version: mi.fw.version || '' };
+    mi.flashDone = false;
+    mi.stageIdx = 0;
+    mi.partIdx = 0;
+    window.ttMiCloseResultModal({ skipDismiss: true });
+    window.__ttMiRunning = true;
+    mi.startTime = Date.now();
+    try {
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        mi.wakeSentinel = await navigator.wakeLock.request('screen');
+      }
+    } catch (_) {}
+
+    const fHud = document.getElementById('mi-flash-hud');
+    if (fHud) { fHud.classList.remove('is-pass'); fHud.classList.add('is-running'); }
+    samSetBadge('mi-s3-badge', 'Đang chạy tự động...', 'is-run');
+    miRenderSteps();
+
+    try {
+      const res = await fetch(state.bridgeUrl + '/api/xiaomi/flash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          codename,
+          build: mi.fw.version || '',
+          dataMode: mi.dataMode,
+          localPath: mi.fw.localPath,
+          flashKind,
+          confirmLock
+        })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error((out && out.error) || ('HTTP ' + res.status));
+      miAttachFlashPoller({ seenLogs: 0, notifyOnDone: true });
+    } catch (err) {
+      clearInterval(mi.elapsedTimer); mi.elapsedTimer = 0;
+      window.__ttMiRunning = false;
+      if (fHud) fHud.classList.remove('is-running');
+      if (mi.wakeSentinel) { try { mi.wakeSentinel.release(); } catch (_) {} mi.wakeSentinel = null; }
+      const errMsg = String(err && err.message ? err.message : err);
+      miShowResultModal('err', { subText: codename, noteText: errMsg });
+      samSetBadge('mi-s3-badge', 'LỖI', 'is-err');
+      miRenderSteps();
+      miLog('Lỗi Bridge PC: ' + errMsg, 'err');
+    }
+  };
+
+  window.ttMiAbort = function() {
+    if (!window.__ttMiRunning) return;
+    clearInterval(mi.flashPollTimer); mi.flashPollTimer = 0;
+    clearInterval(mi.elapsedTimer); mi.elapsedTimer = 0;
+    if (state.bridgeStatus === 'online') {
+      fetch(state.bridgeUrl + '/api/xiaomi/abort', { method: 'POST' }).catch(() => {});
+    }
+    window.__ttMiRunning = false;
+    if (mi.wakeSentinel) { try { mi.wakeSentinel.release(); } catch (_) {} mi.wakeSentinel = null; }
+    samSetBadge('mi-s3-badge', 'ĐÃ DỪNG', 'is-err');
+    const fHud = document.getElementById('mi-flash-hud');
+    if (fHud) fHud.classList.remove('is-running');
+    miShowResultModal('warn', { subText: (mi.lastRunMeta && mi.lastRunMeta.codename) ? mi.lastRunMeta.codename : '', noteText: 'Đã dừng theo yêu cầu.' });
+    miRenderSteps();
+    miLog('ĐÃ DỪNG tiến trình Up ROM Xiaomi.', 'warn');
+  };
+
+  window.ttMiCopyLog = function() {
+    const box = document.getElementById('mi-console');
+    if (!box) return;
+    const text = Array.from(box.querySelectorAll('.fl-log-line')).map(el => el.textContent).join('\n');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => {
+        if (typeof toast === 'function') toast('Đã copy nhật ký Xiaomi!', 'success');
+      }).catch(() => {});
+    }
+  };
+  window.ttMiClearLog = function() {
+    const box = document.getElementById('mi-console');
+    if (box) box.replaceChildren();
+    miLog('Đã làm sạch nhật ký Xiaomi.', 'info');
+  };
 })();
 </script>
 
@@ -21900,19 +23231,6 @@ input:focus, select:focus, textarea:focus {
     setTimeout(() => { try { cancelBtn.focus({ preventScroll: true }); } catch (_) {} }, 20);
     return new Promise((resolve) => { confirmResolver = resolve; });
   };
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      const rm = document.getElementById('sam-result-modal');
-      if (rm && rm.classList.contains('open')) window.ttSamCloseResultModal();
-    }
-  });
-  window.addEventListener('focus', () => {
-    const pg = document.getElementById('page-flash');
-    const vs = document.getElementById('fl-view-samsung');
-    if (pg && pg.classList.contains('active') && vs && vs.style.display !== 'none') {
-      void samVerifyLocalFwExists();
-    }
-  });
 })();
 </script>
 </body>

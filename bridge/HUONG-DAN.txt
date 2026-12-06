@@ -1,4 +1,4 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.2.2 - TIEN DO REAL-TIME + FUS + ODIN/LOKE)
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.3.0 - SAMSUNG FUS/ODIN + XIAOMI FASTBOOT/MI ASSISTANT)
 ================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
@@ -9,6 +9,6 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), hoac Tat Bridge PC.
 
 TINH NANG TU DONG HOA HOAN TOAN:
-- Bam "Tai Firmware" -> chon noi luu tren PC -> Bridge PC v2.2.2 tu ket noi may chu Samsung FUS (cong nghe ma nguon mo MIT tu zacharee/SamloaderKotlin, tep auth_param.dat kem theo) de tai truc tiep & giai ma thanh file .zip chuan ngay tren may, KHONG CAN mo trang SamFW ngoai!
-- Loi nap Samsung Odin/Loke (ho tro .zip, .tar.md5, .lz4 va file >4GB) tich hop san ben trong — bam "Bat dau" la tu giai nen streaming tung MB (luu tam tai %LOCALAPPDATA%\TT-Mobile-Bridge\work\ ngoai OneDrive de nhanh gap nhieu lan) + tu nap qua cong COM Download Mode voi % & toc do thuc.
+- Samsung: Bam "Tai Firmware" -> chon noi luu tren PC -> Bridge PC v2.3.0 tu ket noi may chu Samsung FUS (cong nghe ma nguon mo MIT tu zacharee/SamloaderKotlin, tep auth_param.dat kem theo) de tai truc tiep & giai ma thanh file .zip chuan ngay tren may; loi nap Samsung Odin/Loke tich hop san (.zip, .tar.md5, .lz4 va file >4GB).
+- Xiaomi / Redmi / POCO: Tu nhan dien Fastboot, Mi Assistant Recovery Sideload (ho tro may khoa Bootloader qua miotaV3), ADB va Qualcomm EDL 9008 / MTK BROM; tu tra & tai HyperOS/MIUI chinh hang, tu giai nen .tgz streaming ra %LOCALAPPDATA%\TT-Mobile-Bridge\work\, kiem tra khop codename & Anti-Rollback (ARB) truoc khi nap.
 - Google ADB/Fastboot duoc luu co dinh tai %LOCALAPPDATA%\TT-Mobile-Bridge\tools\ nen chi can cai 1 lan duy nhat.
