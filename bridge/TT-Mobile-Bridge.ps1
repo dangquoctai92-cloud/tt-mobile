@@ -1145,6 +1145,62 @@ namespace TTMobileBridge
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
 
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool BringWindowToTop(IntPtr hWnd);
+
+        private Form CreateForegroundDialogOwner()
+        {
+            Form owner = new Form();
+            owner.FormBorderStyle = FormBorderStyle.None;
+            owner.StartPosition = FormStartPosition.CenterScreen;
+            owner.Size = new Size(1, 1);
+            owner.TopMost = true;
+            owner.ShowInTaskbar = true;
+            owner.Opacity = 0.01;
+            owner.Text = "T&T Mobile";
+            owner.Show();
+
+            IntPtr fg = GetForegroundWindow();
+            uint curTid = GetCurrentThreadId();
+            uint dummyPid;
+            uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummyPid) : 0;
+            bool attached = false;
+            try
+            {
+                if (fgTid != 0 && fgTid != curTid)
+                {
+                    attached = AttachThreadInput(curTid, fgTid, true);
+                }
+                SetForegroundWindow(owner.Handle);
+                BringWindowToTop(owner.Handle);
+                owner.Activate();
+            }
+            catch { }
+            finally
+            {
+                if (attached)
+                {
+                    try { AttachThreadInput(curTid, fgTid, false); } catch { }
+                }
+            }
+            return owner;
+        }
+
         private const uint HANDLE_FLAG_INHERIT = 1;
 
         private void DisableHandleInheritance(Socket s)
@@ -1266,7 +1322,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.0.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.0.1 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
@@ -1327,10 +1383,10 @@ namespace TTMobileBridge
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.0.0 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v2.0.1 (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.0 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.0.1 (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -1635,19 +1691,34 @@ namespace TTMobileBridge
                 string csc = GetStr(body, "csc");
                 string build = GetStr(body, "build");
                 string saveDir = GetStr(body, "saveDir");
+                bool openUrl = body.ContainsKey("openUrl") && (body["openUrl"] is bool) && (bool)body["openUrl"];
                 if (string.IsNullOrEmpty(csc)) csc = "XXV";
                 Dictionary<string, object> local = FindLocalFirmware(model, build, saveDir);
                 Dictionary<string, object> res = new Dictionary<string, object>();
                 res["ok"] = true;
                 res["mode"] = "browser_watch";
-                res["samfwUrl"] = string.Format("https://samfw.com/firmware/{0}/{1}", NormalizeModel(model), csc.ToUpperInvariant());
+                string samfwUrl = string.Format("https://samfw.com/firmware/{0}/{1}", NormalizeModel(model), csc.ToUpperInvariant());
+                res["samfwUrl"] = samfwUrl;
                 res["firmwareDir"] = _fwDir;
                 res["downloadsDir"] = _downloadsDir;
                 object lf;
-                if (local.TryGetValue("localFile", out lf) && lf != null)
+                bool hasLocal = local.TryGetValue("localFile", out lf) && lf != null;
+                if (hasLocal)
                 {
                     res["alreadyExists"] = true;
                     res["localFile"] = lf;
+                }
+                else if (openUrl && samfwUrl.StartsWith("https://samfw.com/", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        Process.Start(samfwUrl);
+                        res["openedByBridge"] = true;
+                    }
+                    catch
+                    {
+                        res["openedByBridge"] = false;
+                    }
                 }
                 return res;
             }
@@ -1816,7 +1887,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.0.0";
+            res["version"] = "2.0.1";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -2657,17 +2728,9 @@ namespace TTMobileBridge
             {
                 try
                 {
-                    Application.EnableVisualStyles();
-                    using (Form owner = new Form())
+                    using (Form owner = CreateForegroundDialogOwner())
                     using (OpenFileDialog dlg = new OpenFileDialog())
                     {
-                        owner.TopMost = true;
-                        owner.StartPosition = FormStartPosition.CenterScreen;
-                        owner.ShowInTaskbar = false;
-                        owner.Width = 1;
-                        owner.Height = 1;
-                        owner.Opacity = 0;
-
                         dlg.Title = "Chon goi Firmware Samsung (.zip hoac .tar.md5)";
                         dlg.Filter = "Firmware Samsung (*.zip;*.tar.md5;*.tar)|*.zip;*.tar.md5;*.tar|Tat ca file (*.*)|*.*";
                         dlg.InitialDirectory = Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir;
@@ -2687,6 +2750,7 @@ namespace TTMobileBridge
 
             if (uiErr != null)
             {
+                LogLine("[WARN] PickFirmwareFile dialog failed: " + uiErr.Message);
                 res["error"] = uiErr.Message;
                 return res;
             }
@@ -2709,6 +2773,14 @@ namespace TTMobileBridge
             res["ok"] = false;
             res["cancelled"] = false;
 
+            string rawName = string.IsNullOrWhiteSpace(suggestedName) ? "Samsung_Firmware.zip" : suggestedName.Trim();
+            char[] badChars = Path.GetInvalidFileNameChars();
+            for (int i = 0; i < badChars.Length; i++)
+            {
+                rawName = rawName.Replace(badChars[i], '_');
+            }
+            if (!rawName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) rawName += ".zip";
+
             string chosenPath = "";
             Exception uiErr = null;
             ManualResetEvent done = new ManualResetEvent(false);
@@ -2717,20 +2789,12 @@ namespace TTMobileBridge
             {
                 try
                 {
-                    Application.EnableVisualStyles();
-                    using (Form owner = new Form())
+                    using (Form owner = CreateForegroundDialogOwner())
                     using (SaveFileDialog dlg = new SaveFileDialog())
                     {
-                        owner.TopMost = true;
-                        owner.StartPosition = FormStartPosition.CenterScreen;
-                        owner.ShowInTaskbar = false;
-                        owner.Width = 1;
-                        owner.Height = 1;
-                        owner.Opacity = 0;
-
                         dlg.Title = "Chon noi luu tru Firmware Samsung";
                         dlg.Filter = "Firmware Samsung (*.zip)|*.zip|Tat ca file (*.*)|*.*";
-                        dlg.FileName = string.IsNullOrWhiteSpace(suggestedName) ? "Samsung_Firmware.zip" : suggestedName;
+                        dlg.FileName = rawName;
                         dlg.InitialDirectory = (!string.IsNullOrEmpty(_customSaveDir) && Directory.Exists(_customSaveDir))
                             ? _customSaveDir
                             : (Directory.Exists(_downloadsDir) ? _downloadsDir : _fwDir);
@@ -2750,6 +2814,7 @@ namespace TTMobileBridge
 
             if (uiErr != null)
             {
+                LogLine("[WARN] PickSaveLocation dialog failed: " + uiErr.Message);
                 res["error"] = uiErr.Message;
                 return res;
             }

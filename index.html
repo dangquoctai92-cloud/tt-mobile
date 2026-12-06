@@ -5271,10 +5271,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2030"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2045"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2030';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2045';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19822,6 +19822,7 @@ input:focus, select:focus, textarea:focus {
     startTime: 0,
     ticketId: '',
     saveDir: '',
+    pickingSave: false,
     isRealDevice: false,
     detected: null,    // { name, modelCode, csc, bit, imei, bat, port, mode }
     bootloader: null,  // { status, label, channel, oemUnlockAllowed, verifiedBoot, knoxBit, kgState, hint }
@@ -20229,7 +20230,7 @@ input:focus, select:focus, textarea:focus {
             const oldBridge = !ver || ver.localeCompare('1.5.0', undefined, { numeric: true }) < 0;
             waitMsg.textContent = d.inDownloadMode
               ? (oldBridge
-                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.0.0) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
+                  ? `Đã thấy Download Mode (${d.port}) — bấm "⬇ Tải App PC" (v2.0.1) để tự đọc Model/CSC/Bit, hoặc chọn máy ở dưới!`
                   : `Đã thấy Samsung ở Download Mode (${d.port}). Bấm "Quét lại" hoặc chọn dòng máy bên dưới!`)
               : `Đã thấy cáp Samsung (${d.friendlyName || d.port}). Bật "Gỡ lỗi USB" (ADB) hoặc đưa vào Download Mode!`;
           }
@@ -20334,7 +20335,9 @@ input:focus, select:focus, textarea:focus {
 
   window.ttSamPickLocalFile = async function() {
     if (!sam.fw || window.__ttSamRunning) return;
-    if (state.bridgeStatus === 'online') {
+    const bVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+    const useBridgeFg = state.bridgeStatus === 'online' && !!bVer && bVer.localeCompare('2.0.1', undefined, { numeric: true }) >= 0;
+    if (useBridgeFg) {
       try {
         const res = await fetch(state.bridgeUrl + '/api/samsung/pick-file', { method: 'POST' });
         if (res.ok) {
@@ -20376,7 +20379,25 @@ input:focus, select:focus, textarea:focus {
     samRenderSteps();
   };
 
-  function startFwDownloadWatcher(modelCode, build, saveDir) {
+  function renderDlWaitLabel(dlFileEl, dirTxt, modelCode, fwUrl) {
+    if (!dlFileEl) return;
+    dlFileEl.replaceChildren();
+    dlFileEl.appendChild(document.createTextNode(`Nơi lưu: ${dirTxt} — Đang chờ tải gói ${modelCode} (`));
+    if (fwUrl) {
+      const a = document.createElement('a');
+      a.href = fwUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.cssText = 'color:#60a5fa;text-decoration:underline;font-weight:600';
+      a.textContent = 'Mở link tải SamFW ↗';
+      dlFileEl.appendChild(a);
+    } else {
+      dlFileEl.appendChild(document.createTextNode('Link nguồn SamFW ↗'));
+    }
+    dlFileEl.appendChild(document.createTextNode(')'));
+  }
+
+  function startFwDownloadWatcher(modelCode, build, saveDir, fwUrl) {
     clearInterval(sam.fwWatchTimer);
     const dlWrap = document.getElementById('sam-dl-progress-wrap');
     const dlFill = document.getElementById('sam-dl-fill');
@@ -20388,7 +20409,7 @@ input:focus, select:focus, textarea:focus {
     if (dlFill) dlFill.style.transform = 'scaleX(0.18)';
     if (dlPct) dlPct.textContent = 'Đang chờ...';
     if (dlSpd) dlSpd.textContent = 'Theo dõi thư mục lưu';
-    if (dlFile) dlFile.textContent = `Nơi lưu: ${dirTxt} — Đang chờ tải xong gói ${modelCode}...`;
+    renderDlWaitLabel(dlFile, dirTxt, modelCode, fwUrl || (sam.fw && sam.fw.url) || '');
     samSetBadge('sam-s2-badge', 'Đang chờ tải về PC...', 'is-run');
     samRenderSteps();
 
@@ -20417,77 +20438,134 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.ttSamDownloadFw = async function() {
-    if (!sam.fw) return;
-    if (state.bridgeStatus === 'online') {
-      try {
-        const pickRes = await fetch(state.bridgeUrl + '/api/samsung/pick-save-path', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ suggestedName: sam.fw.packageName })
-        });
-        if (pickRes.ok) {
-          const picked = await pickRes.json();
-          if (picked && picked.cancelled) return;
-          if (picked && picked.ok && picked.dir) {
-            sam.saveDir = picked.dir;
-            samLog(`Đã chọn nơi lưu trữ Firmware: ${picked.dir}`, 'ok');
-          }
-        }
-      } catch (_) {}
+    if (!sam.fw) {
+      if (typeof toast === 'function') toast('Hãy nhận diện hoặc chọn dòng máy ở Bước 01 trước!', 'warning');
+      return;
+    }
+    if (sam.pickingSave) {
+      if (typeof toast === 'function') toast('Bảng chọn nơi lưu đang mở — kiểm tra trên màn hình hoặc thanh Taskbar!', 'info');
+      return;
+    }
 
-      try {
-        const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: sam.detected.modelCode, csc: sam.fw.csc, build: sam.fw.build, dataMode: sam.dataMode, saveDir: sam.saveDir })
-        });
-        if (res.ok) {
-          const r = await res.json();
-          if (r && r.alreadyExists && r.localFile) {
-            samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trong thư mục vừa chọn');
-            if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trong thư mục vừa chọn!', 'success');
+    const btn = document.getElementById('sam-btn-download');
+    sam.pickingSave = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang mở bảng chọn nơi lưu...';
+    }
+
+    try {
+      const safePkg = String(sam.fw.packageName || 'Samsung_Firmware.zip').replace(/[\\/:*?"<>|]+/g, '_');
+      const bVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+      const useBridgeFgPicker = state.bridgeStatus === 'online' && !!bVer && bVer.localeCompare('2.0.1', undefined, { numeric: true }) >= 0;
+
+      if (useBridgeFgPicker) {
+        try {
+          const pickRes = await fetch(state.bridgeUrl + '/api/samsung/pick-save-path', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ suggestedName: safePkg })
+          });
+          if (pickRes.ok) {
+            const picked = await pickRes.json();
+            if (picked && picked.cancelled) return;
+            if (picked && picked.ok && picked.dir) {
+              sam.saveDir = picked.dir;
+              samLog(`Đã chọn nơi lưu trữ Firmware: ${picked.dir}`, 'ok');
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: sam.detected.modelCode,
+              csc: sam.fw.csc,
+              build: sam.fw.build,
+              dataMode: sam.dataMode,
+              saveDir: sam.saveDir,
+              openUrl: true
+            })
+          });
+          if (res.ok) {
+            const r = await res.json();
+            if (r && r.alreadyExists && r.localFile) {
+              samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trong thư mục vừa chọn');
+              if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trong thư mục vừa chọn!', 'success');
+              return;
+            }
+            const targetUrl = r.samfwUrl || sam.fw.url;
+            startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build, sam.saveDir, targetUrl);
+            let opened = !!r.openedByBridge;
+            if (!opened) {
+              try { opened = !!window.open(targetUrl, '_blank', 'noopener,noreferrer'); } catch (_) {}
+            }
+            samLog(`Nơi lưu: ${sam.saveDir || 'Downloads'} · Mở trang tải SamFW (${targetUrl}).`, 'cmd');
+            if (typeof toast === 'function') {
+              toast(opened
+                ? `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm tải ở tab SamFW vừa mở!`
+                : `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm "Mở link tải SamFW ↗" ở dưới để tải!`, 'info');
+            }
             return;
           }
-          startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build, sam.saveDir);
-          let opened = null;
-          try { opened = window.open(r.samfwUrl || sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
-          samLog(`Nơi lưu: ${sam.saveDir || 'Downloads'} · Mở link tải SamFW để lưu về.`, 'cmd');
-          if (typeof toast === 'function') {
-            toast(opened
-              ? `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm tải ở tab SamFW vừa mở!`
-              : `Đã chọn nơi lưu (${sam.saveDir || 'Downloads'}) — Bấm "Link nguồn SamFW ↗" để tải về!`, 'info');
-          }
-          return;
-        }
-      } catch (_) {}
-    }
+        } catch (_) {}
+      }
 
-    let chosenLabel = '';
-    if (typeof window.showSaveFilePicker === 'function') {
-      try {
-        const handle = await window.showSaveFilePicker({
-          suggestedName: sam.fw.packageName,
-          types: [{ description: 'Firmware Samsung (.zip)', accept: { 'application/zip': ['.zip'] } }]
-        });
-        chosenLabel = (handle && handle.name) ? handle.name : sam.fw.packageName;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
+      // Path B: Offline or pre-v2.0.1 Bridge — immediately invoke browser native picker while user-activation is live!
+      let chosenLabel = '';
+      if (typeof window.showDirectoryPicker === 'function') {
+        try {
+          const dirH = await window.showDirectoryPicker({ id: 'tt-samsung-fw', startIn: 'downloads' });
+          chosenLabel = (dirH && dirH.name) ? dirH.name : 'Thư mục đã chọn';
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      } else if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: safePkg,
+            types: [{ description: 'Firmware Samsung (.zip)', accept: { 'application/zip': ['.zip'] } }]
+          });
+          chosenLabel = (handle && handle.name) ? handle.name : safePkg;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
       }
-    } else if (typeof window.showDirectoryPicker === 'function') {
-      try {
-        const dirH = await window.showDirectoryPicker({ mode: 'readwrite' });
-        chosenLabel = (dirH && dirH.name) ? dirH.name : 'Thư mục đã chọn';
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
+
+      if (chosenLabel) sam.saveDir = chosenLabel;
+      const fallbackUrl = sam.fw.url;
+      let opened = null;
+      try { opened = window.open(fallbackUrl, '_blank', 'noopener,noreferrer'); } catch (_) {}
+
+      if (state.bridgeStatus === 'online' && sam.detected && sam.detected.modelCode) {
+        startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build, '', fallbackUrl);
+      } else {
+        const dlWrap = document.getElementById('sam-dl-progress-wrap');
+        const dlFill = document.getElementById('sam-dl-fill');
+        const dlPct = document.getElementById('sam-dl-pct');
+        const dlSpd = document.getElementById('sam-dl-spd');
+        const dlFile = document.getElementById('sam-dl-file');
+        if (dlWrap) dlWrap.style.display = '';
+        if (dlFill) dlFill.style.transform = 'scaleX(0.18)';
+        if (dlPct) dlPct.textContent = 'Đang chờ...';
+        if (dlSpd) dlSpd.textContent = 'Tải từ SamFW';
+        renderDlWaitLabel(dlFile, chosenLabel || 'Downloads', (sam.detected && sam.detected.modelCode) || '', fallbackUrl);
       }
-    }
-    let opened = null;
-    try { opened = window.open(sam.fw.url, '_blank', 'noopener,noreferrer'); } catch (_) {}
-    samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${sam.fw.url}.`, 'cmd');
-    if (typeof toast === 'function') {
-      toast(opened
-        ? 'Đã chọn nơi lưu — Tải xong từ SamFW rồi bấm "Đã có file trên PC? Chọn file..."!'
-        : 'Đã chọn nơi lưu — Bấm "Link nguồn SamFW ↗" để tải rồi chọn lại file trên PC!', 'info');
+
+      samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${fallbackUrl}.`, 'cmd');
+      if (typeof toast === 'function') {
+        toast(opened
+          ? `Đã chọn nơi lưu (${chosenLabel || 'Downloads'}) — Bấm tải ở tab SamFW vừa mở!`
+          : 'Đã chọn nơi lưu — Bấm "Mở link tải SamFW ↗" bên dưới để tải ROM về!', 'info');
+      }
+    } finally {
+      sam.pickingSave = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '⬇ Tải Firmware';
+      }
     }
   };
 
