@@ -3065,6 +3065,8 @@ namespace TTMobileBridge
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
         private string _drvSetupStatus = "idle";
+        private string _drvSetupBrand = "";
+        private string _drvSetupMsg = "";
         private readonly object _infVidLock = new object();
         private DateTime _infVidCacheTime = DateTime.MinValue;
         private string _infVidText = "";
@@ -3310,11 +3312,11 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.2.2 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v2.5.0 dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc giai nen : " + _workDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
-            LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Tai Driver tren Web)"));
+            LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Cai Driver tren Web)"));
             LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
             LogLine("     Loi nap & Tai FW : Tich hop san (Odin/Loke + Smart FUS)");
 
@@ -4094,6 +4096,22 @@ namespace TTMobileBridge
                         break;
                     }
                 }
+                string[] vivoDirs = new[] {
+                    string.IsNullOrEmpty(pf) ? "" : Path.Combine(pf, "vivo_usb_driver_lite_en"),
+                    string.IsNullOrEmpty(pf86) ? "" : Path.Combine(pf86, "vivo_usb_driver_lite_en"),
+                    string.IsNullOrEmpty(pf) ? "" : Path.Combine(pf, "vivo_usb_driver"),
+                    string.IsNullOrEmpty(pf86) ? "" : Path.Combine(pf86, "vivo_usb_driver"),
+                    string.IsNullOrEmpty(pf) ? "" : Path.Combine(pf, @"vivo\USB Driver"),
+                    string.IsNullOrEmpty(pf86) ? "" : Path.Combine(pf86, @"vivo\USB Driver")
+                };
+                for (int i = 0; i < vivoDirs.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(vivoDirs[i]) && Directory.Exists(vivoDirs[i]))
+                    {
+                        regVivo = true;
+                        break;
+                    }
+                }
             }
             catch { }
 
@@ -4139,7 +4157,7 @@ namespace TTMobileBridge
                 catch { }
             }
 
-            if (!samsungUsb && (HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus" }) || HasOemInfMatch(new[] { "VID_04E8" })))
+            if (!samsungUsb && (HasDriverStoreMatch(new[] { "ssudmdm", "ssudbus", "ssudadb" }) || HasOemInfMatch(new[] { "VID_04E8" })))
             {
                 samsungUsb = true;
                 samsungDetail = "Windows DriverStore (04E8)";
@@ -4148,7 +4166,7 @@ namespace TTMobileBridge
             bool androidUsb = regGoogleAndroid || HasDriverStoreMatch(new[] { "android_winusb", "google_usb" }) || HasOemInfMatch(new[] { "VID_18D1" });
             bool qualcomm9008 = HasDriverStoreMatch(new[] { "qcusbser", "qcdiag" }) || HasOemInfMatch(new[] { "VID_05C6", "PID_9008" });
             bool mtk = HasDriverStoreMatch(new[] { "mtk", "mediatek", "usb2ser" }) || HasOemInfMatch(new[] { "VID_0E8D" });
-            bool huaweiCom = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor" }) || HasOemInfMatch(new[] { "VID_12D1", "VID_3517" });
+            bool huaweiCom = HasDriverStoreMatch(new[] { "hwusb", "huawei", "honor", "hw_goadb", "hw_cdcacm" }) || HasOemInfMatch(new[] { "VID_12D1", "VID_3517" });
 
             // Strict per-brand USB verification (no generic androidUsb false-positive)
             bool xiaomiUsb = regXiaomi || HasDriverStoreMatch(new[] { "miusb", "xiaomi" }) || HasOemInfMatch(new[] { "VID_2717", "xiaomiwinusb" });
@@ -4204,7 +4222,10 @@ namespace TTMobileBridge
             tools["oemBuiltin"] = true;
             tools["oemEngine"] = "Multi-OEM Auto-Pilot (OPPO/Vivo/Realme/Honor)";
             tools["driverInstallBuiltin"] = true;
+            tools["driverAutoInstall"] = true;
             tools["driverSetupStatus"] = _drvSetupStatus;
+            tools["driverSetupBrand"] = _drvSetupBrand;
+            tools["driverSetupMsg"] = _drvSetupMsg;
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
             tools["fusDirect"] = true;
@@ -4214,7 +4235,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.4.2";
+            res["version"] = "2.5.0";
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -5846,8 +5867,378 @@ namespace TTMobileBridge
             return res;
         }
 
+        public static Dictionary<string, object> GetDriverInstallPlan(string brand)
+        {
+            string b = (brand ?? "").Trim().ToLowerInvariant();
+            if (b != "samsung" && b != "xiaomi" && b != "oppo" && b != "realme" && b != "vivo" && b != "honor")
+            {
+                b = "xiaomi";
+            }
+
+            Dictionary<string, object> plan = new Dictionary<string, object>();
+            plan["brand"] = b;
+            plan["fallbackUrls"] = new string[0];
+            plan["fallbackKind"] = "";
+            plan["silentArgs"] = "";
+
+            if (b == "samsung")
+            {
+                plan["label"] = "Samsung";
+                plan["detectKey"] = "samsungUsb";
+                plan["kind"] = "cab_pnputil";
+                plan["urls"] = new string[] {
+                    "https://catalog.s.download.windowsupdate.com/d/msdownload/update/driver/drvs/2026/05/4e856706-1b86-40c9-a423-f91d7d705817_8f6e9f3ca9b1f1b44a86cb70216ee23a63008659.cab"
+                };
+                plan["fallbackKind"] = "exe_silent";
+                plan["fallbackUrls"] = new string[] {
+                    "https://developer.samsung.com/SDP/file/a2fcaf64-7aa3-49f7-b06f-9e646590d528"
+                };
+                plan["silentArgs"] = "/S";
+                return plan;
+            }
+            if (b == "oppo" || b == "realme")
+            {
+                plan["label"] = b == "realme" ? "Realme / OPPO" : "OPPO / Realme";
+                plan["detectKey"] = b == "realme" ? "realmeUsb" : "oppoUsb";
+                plan["kind"] = "zip_pnputil";
+                plan["urls"] = new string[] {
+                    "https://github.com/aniketlab/DriverHub/releases/download/engine-assets/driverhub-google_usb.zip",
+                    "https://github.com/aniketlab/DriverHub/releases/download/engine-assets/driverhub-qualcomm_9008.zip",
+                    "https://github.com/aniketlab/DriverHub/releases/download/engine-assets/driverhub-mtk.zip"
+                };
+                return plan;
+            }
+            if (b == "vivo")
+            {
+                plan["label"] = "Vivo";
+                plan["detectKey"] = "vivoUsb";
+                plan["kind"] = "exe_silent";
+                plan["urls"] = new string[] {
+                    "https://archive.org/download/vivo_usb_driver/vivo_usb_driver.exe"
+                };
+                plan["silentArgs"] = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
+                return plan;
+            }
+            if (b == "honor")
+            {
+                plan["label"] = "Honor / Huawei";
+                plan["detectKey"] = "honorUsb";
+                plan["kind"] = "zip_pnputil";
+                plan["urls"] = new string[] {
+                    "https://raw.githubusercontent.com/gsmusbdrivers/usbdrivers/master/Huawei-USB-Drivers-HiSuite.zip"
+                };
+                return plan;
+            }
+
+            plan["label"] = "Xiaomi";
+            plan["detectKey"] = "xiaomiUsb";
+            plan["kind"] = "zip_pnputil";
+            plan["urls"] = new string[] {
+                "https://github.com/aniketlab/DriverHub/releases/download/engine-assets/driverhub-google_usb.zip"
+            };
+            plan["fallbackKind"] = "zip_pnputil";
+            plan["fallbackUrls"] = new string[] {
+                "https://github.com/herobuxx/mi_driver/archive/refs/heads/main.zip"
+            };
+            return plan;
+        }
+
+        private string ResolveSystemExe(string exeName)
+        {
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!string.IsNullOrEmpty(winDir))
+            {
+                if (Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess)
+                {
+                    string sysnativePath = Path.Combine(winDir, @"Sysnative\" + exeName);
+                    if (File.Exists(sysnativePath)) return sysnativePath;
+                }
+                string sys32Path = Path.Combine(winDir, @"System32\" + exeName);
+                if (File.Exists(sys32Path)) return sys32Path;
+            }
+            return exeName;
+        }
+
+        private void DownloadFileAtomic(string url, string destPath, string referer)
+        {
+            string parentDir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir)) Directory.CreateDirectory(parentDir);
+            string tmpPath = destPath + ".tmp";
+            if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+
+            using (WebClient wc = new WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                if (!string.IsNullOrEmpty(referer)) wc.Headers.Add("Referer", referer);
+                wc.DownloadFile(url, tmpPath);
+            }
+
+            FileInfo fi = new FileInfo(tmpPath);
+            if (!fi.Exists || fi.Length <= 8192)
+            {
+                try { File.Delete(tmpPath); } catch { }
+                throw new InvalidOperationException("Tep driver tai ve khong hop le (qua nho).");
+            }
+            byte[] head = new byte[Math.Min(64, (int)fi.Length)];
+            using (FileStream fs = File.OpenRead(tmpPath))
+            {
+                fs.Read(head, 0, head.Length);
+            }
+            string headTxt = Encoding.ASCII.GetString(head).TrimStart().ToLowerInvariant();
+            if (headTxt.StartsWith("<html") || headTxt.StartsWith("<!doc"))
+            {
+                try { File.Delete(tmpPath); } catch { }
+                throw new InvalidOperationException("May chu tra ve trang HTML thay vi goi Driver.");
+            }
+            if (File.Exists(destPath)) { try { File.Delete(destPath); } catch { } }
+            File.Move(tmpPath, destPath);
+        }
+
+        private string ResolveSamsungFallbackUrl()
+        {
+            string fallback = "https://developer.samsung.com/SDP/file/a2fcaf64-7aa3-49f7-b06f-9e646590d528";
+            try
+            {
+                using (WebClient wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                    string html = wc.DownloadString("https://developer.samsung.com/android-usb-driver");
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(
+                        html,
+                        "/SDP/file/[0-9a-fA-F\\-]{36}",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+                    );
+                    if (m.Success) return "https://developer.samsung.com" + m.Value;
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        private int RunHiddenProcess(string fileName, string arguments, int timeoutMs)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = fileName;
+            psi.Arguments = arguments;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+            using (Process p = Process.Start(psi))
+            {
+                if (p == null) throw new InvalidOperationException("Khong the khoi chay " + fileName);
+                if (!p.WaitForExit(timeoutMs))
+                {
+                    try { p.Kill(); } catch { }
+                    throw new TimeoutException(fileName + " chay qua thoi gian cho.");
+                }
+                return p.ExitCode;
+            }
+        }
+
+        private int RunElevatedProcess(string fileName, string arguments, int timeoutMs)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = fileName;
+            psi.Arguments = arguments;
+            psi.UseShellExecute = true;
+            psi.Verb = "runas";
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+            using (Process p = Process.Start(psi))
+            {
+                if (p == null) throw new InvalidOperationException("Khong the khoi chay voi quyen Administrator: " + fileName);
+                if (!p.WaitForExit(timeoutMs))
+                {
+                    try { p.Kill(); } catch { }
+                    throw new TimeoutException(fileName + " cai dat qua thoi gian cho.");
+                }
+                return p.ExitCode;
+            }
+        }
+
+        private bool IsBrandDriverInstalledNow(string detectKey)
+        {
+            lock (_infVidLock)
+            {
+                _infVidCacheTime = DateTime.MinValue;
+            }
+            Dictionary<string, object> drv = DetectDrivers();
+            return drv.ContainsKey(detectKey) && drv[detectKey] is bool && (bool)drv[detectKey];
+        }
+
+        private void ExecuteDriverMethod(string kind, string[] urls, string silentArgs, string folderKey, string brandNorm, string label, string detectKey)
+        {
+            string brandDir = Path.Combine(Path.Combine(_sharedToolsDir, "drivers"), folderKey);
+            if (!Directory.Exists(brandDir)) Directory.CreateDirectory(brandDir);
+
+            string pnpPath = ResolveSystemExe("pnputil.exe");
+            string expandPath = ResolveSystemExe("expand.exe");
+
+            if (kind == "cab_pnputil")
+            {
+                string cabPath = Path.Combine(brandDir, "driver_pkg.cab");
+                if (!File.Exists(cabPath) || new FileInfo(cabPath).Length <= 512000)
+                {
+                    lock (_drvSetupLock)
+                    {
+                        _drvSetupStatus = "downloading";
+                        _drvSetupMsg = "Dang tai Driver " + label + " (WHQL)...";
+                    }
+                    DownloadFileAtomic(urls[0], cabPath, "");
+                }
+
+                lock (_drvSetupLock)
+                {
+                    _drvSetupStatus = "extracting";
+                    _drvSetupMsg = "Dang giai nen goi Driver " + label + "...";
+                }
+                string exDir = Path.Combine(brandDir, "extracted");
+                if (Directory.Exists(exDir)) { try { Directory.Delete(exDir, true); } catch { } }
+                Directory.CreateDirectory(exDir);
+                int expandCode = RunHiddenProcess(expandPath, "\"" + cabPath + "\" -F:* \"" + exDir + "\"", 45000);
+                string[] infs = Directory.GetFiles(exDir, "*.inf", SearchOption.TopDirectoryOnly);
+                if (infs.Length == 0)
+                {
+                    throw new InvalidOperationException("Khong tim thay file .inf sau khi giai nen .cab (ma " + expandCode + ").");
+                }
+
+                lock (_drvSetupLock)
+                {
+                    _drvSetupStatus = "installing";
+                    _drvSetupMsg = "Dang cai Driver " + label + " vao Windows...";
+                }
+                int ec = RunElevatedProcess(pnpPath, "/add-driver \"" + exDir + "\\*.inf\" /install", 90000);
+                if (ec != 0 && ec != 259 && ec != 3010 && !IsBrandDriverInstalledNow(detectKey))
+                {
+                    throw new InvalidOperationException("pnputil tra ve ma loi " + ec);
+                }
+                return;
+            }
+
+            if (kind == "zip_pnputil")
+            {
+                string exRoot = Path.Combine(brandDir, "extracted");
+                if (Directory.Exists(exRoot)) { try { Directory.Delete(exRoot, true); } catch { } }
+                Directory.CreateDirectory(exRoot);
+
+                for (int i = 0; i < urls.Length; i++)
+                {
+                    string zp = Path.Combine(brandDir, "pkg_" + i + ".zip");
+                    if (!File.Exists(zp) || new FileInfo(zp).Length <= 30720)
+                    {
+                        lock (_drvSetupLock)
+                        {
+                            _drvSetupStatus = "downloading";
+                            _drvSetupMsg = urls.Length > 1
+                                ? ("Dang tai Driver " + label + " (" + (i + 1) + "/" + urls.Length + ")...")
+                                : ("Dang tai Driver " + label + "...");
+                        }
+                        DownloadFileAtomic(urls[i], zp, "");
+                    }
+                    lock (_drvSetupLock)
+                    {
+                        _drvSetupStatus = "extracting";
+                        _drvSetupMsg = urls.Length > 1
+                            ? ("Dang giai nen goi " + (i + 1) + "/" + urls.Length + "...")
+                            : ("Dang giai nen Driver " + label + "...");
+                    }
+                    string subEx = Path.Combine(exRoot, "pkg_" + i);
+                    Directory.CreateDirectory(subEx);
+                    ZipFile.ExtractToDirectory(zp, subEx);
+                }
+
+                lock (_drvSetupLock)
+                {
+                    _drvSetupStatus = "installing";
+                    _drvSetupMsg = "Dang cai Driver " + label + " vao Windows...";
+                }
+
+                int ec = 0;
+                if (brandNorm == "honor")
+                {
+                    string archDir = "";
+                    string archName = Environment.Is64BitOperatingSystem ? "X64" : "X86";
+                    string[] goadbMatches = Directory.GetFiles(exRoot, "hw_goadb.inf", SearchOption.AllDirectories);
+                    for (int i = 0; i < goadbMatches.Length; i++)
+                    {
+                        string dirPath = Path.GetDirectoryName(goadbMatches[i]);
+                        if (!string.IsNullOrEmpty(dirPath) && dirPath.IndexOf(archName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            archDir = dirPath;
+                            break;
+                        }
+                    }
+                    if (string.IsNullOrEmpty(archDir) && goadbMatches.Length > 0)
+                    {
+                        archDir = Path.GetDirectoryName(goadbMatches[0]);
+                    }
+                    if (string.IsNullOrEmpty(archDir))
+                    {
+                        throw new InvalidOperationException("Khong tim thay thu muc Driver Honor/Huawei sau khi giai nen.");
+                    }
+                    ec = RunElevatedProcess(pnpPath, "/add-driver \"" + archDir + "\\*.inf\" /install", 90000);
+                }
+                else
+                {
+                    ec = RunElevatedProcess(pnpPath, "/add-driver \"" + exRoot + "\\*.inf\" /subdirs /install", 90000);
+                }
+
+                if (ec != 0 && ec != 259 && ec != 3010 && !IsBrandDriverInstalledNow(detectKey))
+                {
+                    throw new InvalidOperationException("pnputil tra ve ma loi " + ec);
+                }
+                return;
+            }
+
+            if (kind == "exe_silent")
+            {
+                string targetUrl = urls[0];
+                string referer = "";
+                string exeName = brandNorm + "_usb_driver.exe";
+                if (brandNorm == "samsung")
+                {
+                    targetUrl = ResolveSamsungFallbackUrl();
+                    referer = "https://developer.samsung.com/android-usb-driver";
+                }
+                string exePath = Path.Combine(brandDir, exeName);
+                if (!File.Exists(exePath) || new FileInfo(exePath).Length <= 5 * 1024 * 1024)
+                {
+                    lock (_drvSetupLock)
+                    {
+                        _drvSetupStatus = "downloading";
+                        _drvSetupMsg = "Dang tai bo cai Driver " + label + "...";
+                    }
+                    DownloadFileAtomic(targetUrl, exePath, referer);
+                }
+
+                lock (_drvSetupLock)
+                {
+                    _drvSetupStatus = "installing";
+                    _drvSetupMsg = "Dang cai ngam Driver " + label + "...";
+                }
+                int ec = RunElevatedProcess(exePath, silentArgs, 120000);
+                if (ec != 0 && ec != 3010 && !IsBrandDriverInstalledNow(detectKey))
+                {
+                    throw new InvalidOperationException("Trinh cai Driver tra ve ma loi " + ec);
+                }
+                return;
+            }
+
+            throw new InvalidOperationException("Phuong thuc cai Driver khong hop le: " + kind);
+        }
+
         private Dictionary<string, object> StartInstallUsbDriver(string brand)
         {
+            Dictionary<string, object> plan = GetDriverInstallPlan(brand);
+            string brandNorm = Convert.ToString(plan["brand"]);
+            string label = Convert.ToString(plan["label"]);
+            string detectKey = Convert.ToString(plan["detectKey"]);
+            string primaryKind = Convert.ToString(plan["kind"]);
+            string[] primaryUrls = (string[])plan["urls"];
+            string fallbackKind = Convert.ToString(plan["fallbackKind"]);
+            string[] fallbackUrls = (string[])plan["fallbackUrls"];
+            string silentArgs = Convert.ToString(plan["silentArgs"]);
+            string folderKey = (brandNorm == "oppo" || brandNorm == "realme") ? "oplus" : brandNorm;
+
             lock (_drvSetupLock)
             {
                 if (_drvSetupRunning)
@@ -5855,10 +6246,14 @@ namespace TTMobileBridge
                     Dictionary<string, object> b = new Dictionary<string, object>();
                     b["ok"] = true;
                     b["status"] = _drvSetupStatus;
+                    b["brand"] = _drvSetupBrand;
+                    b["msg"] = _drvSetupMsg;
                     return b;
                 }
                 _drvSetupRunning = true;
+                _drvSetupBrand = brandNorm;
                 _drvSetupStatus = "downloading";
+                _drvSetupMsg = "Dang tai Driver " + label + "...";
             }
 
             Task.Run(delegate()
@@ -5866,54 +6261,54 @@ namespace TTMobileBridge
                 try
                 {
                     if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir);
-                    string zipPath = Path.Combine(_sharedToolsDir, "usb_driver_r13-windows.zip");
-                    string drvDir = Path.Combine(_sharedToolsDir, "usb_driver");
-                    string[] existingInf = Directory.Exists(drvDir) ? Directory.GetFiles(drvDir, "android_winusb.inf", SearchOption.AllDirectories) : new string[0];
-                    if (existingInf.Length == 0)
+                    try
                     {
-                        using (WebClient wc = new WebClient())
-                        {
-                            wc.DownloadFile("https://dl.google.com/android/repository/usb_driver_r13-windows.zip", zipPath);
-                        }
-                        if (Directory.Exists(drvDir)) { try { Directory.Delete(drvDir, true); } catch { } }
-                        ZipFile.ExtractToDirectory(zipPath, _sharedToolsDir);
-                        try { File.Delete(zipPath); } catch { }
-                        existingInf = Directory.GetFiles(_sharedToolsDir, "android_winusb.inf", SearchOption.AllDirectories);
+                        ExecuteDriverMethod(primaryKind, primaryUrls, silentArgs, folderKey, brandNorm, label, detectKey);
                     }
-                    if (existingInf.Length == 0) throw new InvalidOperationException("Khong tim thay android_winusb.inf sau khi giai nen.");
+                    catch (System.ComponentModel.Win32Exception)
+                    {
+                        throw;
+                    }
+                    catch (Exception primaryEx)
+                    {
+                        if (!string.IsNullOrEmpty(fallbackKind) && fallbackUrls != null && fallbackUrls.Length > 0)
+                        {
+                            LogLine("[WARN] Goi Driver chinh cho " + label + " gap loi (" + primaryEx.Message + "), dang tu chuyen sang nguon du phong...");
+                            ExecuteDriverMethod(fallbackKind, fallbackUrls, silentArgs, folderKey, brandNorm, label, detectKey);
+                        }
+                        else
+                        {
+                            throw;
+                        }
+                    }
 
-                    lock (_drvSetupLock) { _drvSetupStatus = "installing"; }
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = "pnputil.exe";
-                    psi.Arguments = "/add-driver \"" + existingInf[0] + "\" /install";
-                    psi.UseShellExecute = true;
-                    psi.Verb = "runas";
-                    psi.WindowStyle = ProcessWindowStyle.Hidden;
-                    using (Process p = Process.Start(psi))
+                    bool okNow = IsBrandDriverInstalledNow(detectKey);
+                    lock (_drvSetupLock)
                     {
-                        if (p != null)
-                        {
-                            if (!p.WaitForExit(90000)) { try { p.Kill(); } catch { } }
-                            int ec = p.ExitCode;
-                            // 0 = installed, 259 = already up-to-date/no better match, 3010 = reboot optional
-                            if (ec != 0 && ec != 259 && ec != 3010)
-                            {
-                                throw new InvalidOperationException("pnputil tra ve ma loi " + ec);
-                            }
-                        }
+                        _drvSetupStatus = "ready";
+                        _drvSetupMsg = okNow
+                            ? ("Da cai xong Driver " + label + "!")
+                            : ("Da nap goi Driver " + label + " vao Windows.");
                     }
-                    lock (_drvSetupLock) { _drvSetupStatus = "ready"; _infVidCacheTime = DateTime.MinValue; }
-                    LogLine("[OK] Da cai dat Android USB Driver (android_winusb.inf) qua pnputil.");
+                    LogLine("[OK] Tu dong cai xong Driver " + label + " (detected=" + okNow + ").");
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    lock (_drvSetupLock) { _drvSetupStatus = "cancelled"; }
-                    LogLine("[WARN] Nguoi dung huy cap quyen Administrator khi cai USB Driver.");
+                    lock (_drvSetupLock)
+                    {
+                        _drvSetupStatus = "cancelled";
+                        _drvSetupMsg = "Da huy cap quyen Administrator (UAC).";
+                    }
+                    LogLine("[WARN] Nguoi dung huy cap quyen Administrator khi cai USB Driver " + label + ".");
                 }
                 catch (Exception ex)
                 {
-                    lock (_drvSetupLock) { _drvSetupStatus = "error:" + ex.Message; }
-                    LogLine("[ERR] Install USB Driver failed: " + ex.Message);
+                    lock (_drvSetupLock)
+                    {
+                        _drvSetupStatus = "error:" + ex.Message;
+                        _drvSetupMsg = ex.Message;
+                    }
+                    LogLine("[ERR] Install USB Driver (" + label + ") failed: " + ex.Message);
                 }
                 finally
                 {
@@ -5924,6 +6319,8 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["status"] = "downloading";
+            res["brand"] = brandNorm;
+            res["label"] = label;
             return res;
         }
 

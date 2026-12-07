@@ -4366,7 +4366,7 @@ input:focus, select:focus, textarea:focus,
             <div class="sam-drv-chip is-idle" id="sam-drv-usb-item">
               <span class="sam-drv-dot" aria-hidden="true"></span>
               <span id="sam-drv-usb-txt">Driver Samsung USB: Chưa kiểm tra</span>
-              <a class="sam-drv-action" id="sam-drv-usb-dl" href="https://developer.samsung.com/mobile/android-usb-driver.html" target="_blank" rel="noopener noreferrer" onclick="ttFlashOnDownloadDriver()">⬇ Tải Driver</a>
+              <button type="button" class="sam-drv-action is-accent" id="sam-drv-usb-btn" onclick="ttFlashInstallDriver('samsung')">⬇ Cài Driver</button>
             </div>
             <div class="sam-drv-chip is-idle" id="sam-drv-adb-item">
               <span class="sam-drv-dot" aria-hidden="true"></span>
@@ -4529,7 +4529,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.2 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.5.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4742,7 +4742,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="oem-brand-logo" aria-label="Hãng"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.4.2 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.5.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -5704,10 +5704,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2430"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2440"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2430';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2440';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19516,27 +19516,48 @@ input:focus, select:focus, textarea:focus {
     const tools = (online && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
     const drv = (online && state.bridgeInfo.drivers) ? state.bridgeInfo.drivers : null;
 
-    const samUsbEl = document.getElementById('sam-drv-usb-item');
-    const samUsbTxt = document.getElementById('sam-drv-usb-txt');
-    const samUsbDl = document.getElementById('sam-drv-usb-dl');
-    if (samUsbEl && samUsbTxt) {
-      samUsbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+    const setupStatus = (tools && tools.driverSetupStatus) ? String(tools.driverSetupStatus) : '';
+    const setupBrand = (tools && tools.driverSetupBrand) ? String(tools.driverSetupBrand).toLowerCase() : '';
+    const isSetupBusy = (setupStatus === 'downloading' || setupStatus === 'extracting' || setupStatus === 'installing');
+    const busyLabel = setupStatus === 'installing' ? 'Đang cài...' : (setupStatus === 'extracting' ? 'Đang giải nén...' : 'Đang tải...');
+
+    const isBrandUsbInstalled = (bId) => {
+      if (!drv) return false;
+      const k = String(bId || '').toLowerCase();
+      if (k === 'samsung') return !!drv.samsungUsb;
+      const mapKey = (k === 'xiaomi' || k === 'oppo' || k === 'realme' || k === 'vivo' || k === 'honor') ? (k + 'Usb') : 'androidUsb';
+      if (mapKey in drv) return !!drv[mapKey];
+      return !!drv.androidUsb;
+    };
+    const updateBrandUsbChip = (elId, txtId, btnId, brandLabel, bId) => {
+      const el = document.getElementById(elId);
+      const txt = document.getElementById(txtId);
+      const btn = document.getElementById(btnId);
+      if (!el || !txt) return;
+      const k = String(bId || '').toLowerCase();
+      const thisBusy = isSetupBusy && (!setupBrand || setupBrand === k);
+      el.classList.remove('is-ok', 'is-warn', 'is-idle');
       if (drv) {
-        if (drv.samsungUsb) {
-          samUsbEl.classList.add('is-ok');
-          samUsbTxt.textContent = 'Driver Samsung USB: Đã cài' + (drv.samsungDetail ? ' ✓' : '');
-          if (samUsbDl) samUsbDl.style.display = 'none';
-        } else {
-          samUsbEl.classList.add('is-warn');
-          samUsbTxt.textContent = 'Driver Samsung USB: Chưa cài';
-          if (samUsbDl) samUsbDl.style.display = '';
+        const ok = isBrandUsbInstalled(k);
+        el.classList.add(ok ? 'is-ok' : 'is-warn');
+        txt.textContent = `Driver ${brandLabel} USB: ` + (ok ? (k === 'samsung' && drv.samsungDetail ? 'Đã cài ✓' : 'Đã cài ✓') : 'Chưa cài');
+        if (btn) {
+          btn.style.display = ok ? 'none' : '';
+          btn.disabled = !!thisBusy;
+          btn.textContent = thisBusy ? busyLabel : '⬇ Cài Driver';
         }
       } else {
-        samUsbEl.classList.add('is-idle');
-        samUsbTxt.textContent = online ? 'Driver Samsung USB: Cần cập nhật App PC' : 'Driver Samsung USB: Chưa kiểm tra';
-        if (samUsbDl) samUsbDl.style.display = '';
+        el.classList.add('is-idle');
+        txt.textContent = `Driver ${brandLabel} USB: ` + (online ? 'Cần cập nhật App PC' : 'Chưa kiểm tra');
+        if (btn) {
+          btn.style.display = '';
+          btn.disabled = false;
+          btn.textContent = '⬇ Cài Driver';
+        }
       }
-    }
+    };
+
+    updateBrandUsbChip('sam-drv-usb-item', 'sam-drv-usb-txt', 'sam-drv-usb-btn', 'Samsung', 'samsung');
 
     const samAdbEl = document.getElementById('sam-drv-adb-item');
     const samAdbTxt = document.getElementById('sam-drv-adb-txt');
@@ -19585,32 +19606,6 @@ input:focus, select:focus, textarea:focus {
         if (samOdinBtn) samOdinBtn.style.display = 'none';
       }
     }
-
-    const isBrandUsbInstalled = (bId) => {
-      if (!drv) return false;
-      const k = String(bId || '').toLowerCase();
-      if (k === 'samsung') return !!drv.samsungUsb;
-      const mapKey = (k === 'xiaomi' || k === 'oppo' || k === 'realme' || k === 'vivo' || k === 'honor') ? (k + 'Usb') : 'androidUsb';
-      if (mapKey in drv) return !!drv[mapKey];
-      return !!drv.androidUsb;
-    };
-    const updateBrandUsbChip = (elId, txtId, btnId, brandLabel, bId) => {
-      const el = document.getElementById(elId);
-      const txt = document.getElementById(txtId);
-      const btn = document.getElementById(btnId);
-      if (!el || !txt) return;
-      el.classList.remove('is-ok', 'is-warn', 'is-idle');
-      if (drv) {
-        const ok = isBrandUsbInstalled(bId);
-        el.classList.add(ok ? 'is-ok' : 'is-warn');
-        txt.textContent = `Driver ${brandLabel} USB: ` + (ok ? 'Đã cài ✓' : 'Chưa cài');
-        if (btn) btn.style.display = ok ? 'none' : '';
-      } else {
-        el.classList.add('is-idle');
-        txt.textContent = `Driver ${brandLabel} USB: ` + (online ? 'Cần cập nhật App PC' : 'Chưa kiểm tra');
-        if (btn) btn.style.display = '';
-      }
-    };
 
     const wsBrand = getBrand();
     updateBrandUsbChip('ws-drv-usb-item', 'ws-drv-usb-txt', 'ws-drv-usb-btn', wsBrand ? wsBrand.name : 'Android', state.brandId || 'xiaomi');
@@ -19674,7 +19669,7 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.4.2)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.5.0)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
@@ -19727,7 +19722,7 @@ input:focus, select:focus, textarea:focus {
           if (oemEngBtn) oemEngBtn.style.display = 'none';
         } else {
           oemEngEl.classList.add('is-warn');
-          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.4.2)';
+          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.5.0)';
           if (oemEngBtn) oemEngBtn.style.display = '';
         }
       } else {
@@ -20252,25 +20247,32 @@ input:focus, select:focus, textarea:focus {
     else renderTicketSelect();
   };
 
-  window.ttFlashOnDownloadBridge = function() {
+  window.ttFlashOnDownloadBridge = function(customMsg) {
     if (typeof toast === 'function') {
-      toast('Đang tải TT-Mobile-Bridge-Win.zip — giải nén rồi bấm đúp Chay-TT-Bridge.bat, app tự ẩn chạy ngầm dưới khay hệ thống (góc dưới phải)!', 'info');
+      toast(customMsg || 'Đang tải TT-Mobile-Bridge-Win.zip (v2.5.0) — giải nén rồi bấm đúp Chay-TT-Bridge.bat, app tự ẩn chạy ngầm dưới khay hệ thống!', 'info');
     }
   };
 
-  window.ttFlashOnDownloadDriver = function() {
-    if (typeof toast === 'function') {
-      toast('Đang mở trang tải Samsung USB Driver chính hãng — cài xong bấm "↻ Kiểm tra" để xác nhận!', 'info');
-    }
+  window.ttFlashDownloadBridge = function(customMsg) {
+    try {
+      const a = document.createElement('a');
+      a.href = './downloads/TT-Mobile-Bridge-Win.zip';
+      a.download = 'TT-Mobile-Bridge-Win.zip';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (_) {}
+    window.ttFlashOnDownloadBridge(customMsg);
   };
 
-  const OEM_DRIVER_PORTALS = {
-    samsung: 'https://developer.samsung.com/mobile/android-usb-driver.html',
-    xiaomi: 'https://www.mi.com/global/support/',
-    oppo: 'https://support.oppo.com/vn/software-update/',
-    realme: 'https://www.realme.com/vn/support/software-update',
-    vivo: 'https://www.vivo.com/vn/support/system-update',
-    honor: 'https://www.honor.com/vn/support/'
+  const DRIVER_BRAND_LABELS = {
+    samsung: 'Samsung',
+    xiaomi: 'Xiaomi',
+    oppo: 'OPPO',
+    realme: 'Realme',
+    vivo: 'Vivo',
+    honor: 'Honor'
   };
 
   function setWaitStatusMsg(waitSelector, mismatchMsg) {
@@ -20286,44 +20288,41 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.ttFlashInstallDriver = async function(brandArg) {
-    const bId = String(brandArg || (state.step === 'oem' && typeof oem !== 'undefined' ? oem.brand : state.brandId) || 'xiaomi').toLowerCase();
-    if (bId === 'samsung') {
-      try { window.open(OEM_DRIVER_PORTALS.samsung, '_blank', 'noopener,noreferrer'); } catch (_) {}
-      window.ttFlashOnDownloadDriver();
-      return;
-    }
+    const rawBrand = String(brandArg || (state.step === 'oem' && typeof oem !== 'undefined' ? oem.brand : state.brandId) || 'xiaomi').toLowerCase();
+    const bId = DRIVER_BRAND_LABELS[rawBrand] ? rawBrand : 'xiaomi';
+    const brandLabel = DRIVER_BRAND_LABELS[bId];
 
-    const tools = (state.bridgeStatus === 'online' && state.bridgeInfo && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
-    const drv = (state.bridgeStatus === 'online' && state.bridgeInfo && state.bridgeInfo.drivers) ? state.bridgeInfo.drivers : null;
-    if (drv && drv.androidUsb) {
-      const url = OEM_DRIVER_PORTALS[bId] || 'https://developer.android.com/studio/run/oem-usb';
-      try { window.open(url, '_blank', 'noopener,noreferrer'); } catch (_) {}
+    if (state.bridgeStatus !== 'online') {
+      if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
       if (typeof toast === 'function') {
-        toast(`PC đã có Google Android USB — đang mở trang ${bId.toUpperCase()} để tải Driver/PC Suite riêng, cài xong bấm "↻ Kiểm tra"!`, 'info');
+        toast('Hãy tải & mở Bridge PC (Chay-TT-Bridge.bat) để app tự động cài Driver ngay tại đây!', 'warning');
       }
       return;
     }
 
-    if (!tools || !tools.driverInstallBuiltin) {
-      try { window.open('https://dl.google.com/android/repository/usb_driver_r13-windows.zip', '_blank', 'noopener,noreferrer'); } catch (_) {}
-      if (typeof toast === 'function') {
-        toast('Đang tải Google Android USB Driver — hoặc cập nhật Bridge PC v2.4.2 để cài tự động 1 chạm!', 'info');
-      }
+    const tools = (state.bridgeInfo && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
+    if (!tools || !tools.driverAutoInstall) {
+      const curVer = state.bridgeInfo && state.bridgeInfo.version ? String(state.bridgeInfo.version) : '?';
+      window.ttFlashDownloadBridge(`Bridge PC trên máy đang là bản cũ (v${curVer}). Đang tự tải bản mới v2.5.0 — giải nén & bấm đúp Chay-TT-Bridge.bat để tự động cài Driver ngay trong app!`);
       return;
     }
 
-    const btns = ['mi-drv-usb-btn', 'oem-drv-usb-btn', 'ws-drv-usb-btn'].map(id => document.getElementById(id)).filter(Boolean);
-    const restoreBtns = () => btns.forEach(b => { b.disabled = false; b.textContent = '⬇ Cài Driver'; });
-    btns.forEach(b => { b.disabled = true; b.textContent = 'Đang cài...'; });
+    const btns = ['sam-drv-usb-btn', 'mi-drv-usb-btn', 'oem-drv-usb-btn', 'ws-drv-usb-btn'].map(id => document.getElementById(id)).filter(Boolean);
+    const setBtnsState = (disabled, label) => btns.forEach(b => {
+      b.disabled = disabled;
+      b.textContent = label;
+    });
+    setBtnsState(true, 'Đang tải...');
 
     try {
-      await fetch(state.bridgeUrl + '/api/tools/install-usb-driver', {
+      const resp = await fetch(state.bridgeUrl + '/api/tools/install-usb-driver', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brand: bId })
       });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
       if (typeof toast === 'function') {
-        toast('Đang tải & cài Driver USB chính hãng (bấm Yes nếu Windows hỏi quyền Administrator)...', 'info');
+        toast(`Đang tự động tải & cài Driver ${brandLabel} USB chính hãng — bấm Yes nếu Windows hỏi quyền Administrator!`, 'info');
       }
       let tries = 0;
       const key = bId + 'Usb';
@@ -20333,32 +20332,41 @@ input:focus, select:focus, textarea:focus {
         const drvNow = state.bridgeInfo && state.bridgeInfo.drivers ? state.bridgeInfo.drivers : null;
         const toolsNow = state.bridgeInfo && state.bridgeInfo.tools ? state.bridgeInfo.tools : null;
         const st = toolsNow && toolsNow.driverSetupStatus ? String(toolsNow.driverSetupStatus) : '';
+        const stBrand = toolsNow && toolsNow.driverSetupBrand ? String(toolsNow.driverSetupBrand).toLowerCase() : '';
+        if (!stBrand || stBrand === bId) {
+          if (st === 'extracting') setBtnsState(true, 'Đang giải nén...');
+          else if (st === 'installing') setBtnsState(true, 'Đang cài...');
+          else if (st === 'downloading') setBtnsState(true, 'Đang tải...');
+        }
         if ((drvNow && drvNow[key]) || st === 'ready') {
-          restoreBtns();
+          setBtnsState(false, '⬇ Cài Driver');
+          renderDriverStatusBar();
           if (typeof toast === 'function') {
-            toast(drvNow && drvNow[key] ? 'Đã cài xong Driver USB thành công!' : 'Đã cài Google Android USB Driver! Nếu máy chưa nhận cổng riêng, bấm lại để mở trang tải Suite hãng.', drvNow && drvNow[key] ? 'success' : 'info');
+            toast(`Đã tự động cài xong Driver ${brandLabel} USB ✓`, drvNow && drvNow[key] ? 'success' : 'info');
           }
           return;
         }
         if (st === 'cancelled') {
-          restoreBtns();
-          if (typeof toast === 'function') toast('Bạn đã hủy cấp quyền Administrator cài Driver.', 'warning');
+          setBtnsState(false, '⬇ Cài Driver');
+          if (typeof toast === 'function') toast('Bạn đã hủy cấp quyền Administrator (UAC) — bấm lại để tự động cài.', 'warning');
           return;
         }
         if (st.startsWith('error:')) {
-          restoreBtns();
+          setBtnsState(false, '⬇ Cài Driver');
           if (typeof toast === 'function') toast('Cài Driver chưa thành công: ' + st.slice(6), 'error');
           return;
         }
-        if (tries >= 30) {
-          restoreBtns();
+        if (tries >= 95) {
+          setBtnsState(false, '⬇ Cài Driver');
+          if (typeof toast === 'function') toast('Cài Driver đang chạy nền — bấm "↻ Kiểm tra" sau vài giây để cập nhật.', 'info');
           return;
         }
-        setTimeout(poll, 1500);
+        setTimeout(poll, 1200);
       };
-      setTimeout(poll, 1500);
+      setTimeout(poll, 1200);
     } catch (_) {
-      restoreBtns();
+      setBtnsState(false, '⬇ Cài Driver');
+      if (typeof toast === 'function') toast('Không thể gọi Bridge PC để cài Driver — kiểm tra lại kết nối Bridge PC.', 'error');
     }
   };
 
