@@ -4324,7 +4324,7 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-home-header">
           <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
           <div class="fl-home-actions">
-            <span class="fl-autodetect-pill" id="fl-home-autodetect" style="display:none" title="Cắm cáp USB bất kỳ máy nào (Samsung, Xiaomi, OPPO, Vivo, Realme, Honor) ở chế độ treo logo để tự nhận hãng &amp; Bootloader">⚡ Cắm cáp (Treo logo / USB) tự nhận</span>
+            <span class="fl-autodetect-pill" id="fl-home-autodetect" style="display:none" title="Cắm cáp USB bất kỳ máy nào (Samsung, Xiaomi, OPPO, Vivo, Realme, Honor) để tự nhận hãng &amp; Bootloader">⚡ Cắm cáp tự nhận hãng</span>
             <a class="fl-bridge-dl-btn" id="fl-btn-dl-bridge-home" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows để đồng bộ USB &amp; Up ROM">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
@@ -4398,7 +4398,7 @@ input:focus, select:focus, textarea:focus,
 
             <div id="sam-detect-waiting">
               <div class="sam-wait-row">
-                <div class="sam-wait-msg">Chờ cắm cáp — Treo logo: giữ Vol + &amp; Vol − rồi cắm cáp (Download Mode)</div>
+                <div class="sam-wait-msg">Chờ cắm cáp — Download Mode: giữ Vol + &amp; Vol − rồi cắm cáp → bấm Vol +</div>
                 <div class="sam-wait-actions">
                   <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12px" id="sam-btn-check-bl-wait" onclick="ttSamCheckBootloader()">Kiểm tra Bootloader</button>
                 </div>
@@ -4585,7 +4585,7 @@ input:focus, select:focus, textarea:focus,
 
             <div id="mi-detect-waiting">
               <div class="sam-wait-row">
-                <div class="sam-wait-msg">Chờ cắm cáp — Treo logo: Vol + &amp; Nguồn (Mi Assistant) hoặc Vol − &amp; Nguồn (Fastboot)</div>
+                <div class="sam-wait-msg">Chờ cắm cáp — Mi Assistant: Vol + &amp; Nguồn · Fastboot: Vol − &amp; Nguồn</div>
               </div>
             </div>
 
@@ -5705,10 +5705,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2470"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2480"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2470';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2480';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -16887,11 +16887,10 @@ if ('serviceWorker' in navigator) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 24px 18px 15px;
+  justify-content: center;
+  padding: 26px 22px;
   min-width: 0;
-  min-height: 192px;
+  min-height: 176px;
   border-radius: 22px;
   overflow: hidden;
   background:
@@ -16900,37 +16899,6 @@ if ('serviceWorker' in navigator) {
   border: 1px solid rgba(255,255,255,.085);
   cursor: pointer;
   transition: transform .22s var(--tt-fluid, cubic-bezier(.22, 1, .36, 1)), border-color .20s ease, background-color .20s ease;
-}
-.fl-brand-logo-wrap {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  pointer-events: none;
-}
-.fl-brand-cue {
-  width: 100%;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.075);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  text-align: center;
-  pointer-events: none;
-}
-.fl-brand-cue-mode {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--fl-acc, #38bdf8) 72%, #f1f5f9);
-  letter-spacing: 0.01em;
-  line-height: 1.3;
-}
-.fl-brand-cue-keys {
-  font-size: 11px;
-  font-weight: 500;
-  color: #94a3b8;
-  line-height: 1.35;
 }
 .fl-brand-tile::before {
   content: '';
@@ -19339,7 +19307,7 @@ input:focus, select:focus, textarea:focus {
           { id: 'CLEAN_ALL', label: 'flash_all (Xóa sạch dữ liệu)', hint: 'Cảnh báo: Xóa trắng dữ liệu máy', wipeRisk: true, defaultOn: false }
         ],
         mi_single: [
-          { id: 'BOOT_IMG', label: 'boot.img / init_boot.img', hint: 'Sửa treo logo / root / cứu boot' },
+          { id: 'BOOT_IMG', label: 'boot.img / init_boot.img', hint: 'Cứu boot / root / nạp phân vùng đơn lẻ' },
           { id: 'RECOVERY_IMG', label: 'recovery.img / twrp.img', hint: 'Phân vùng Recovery' }
         ],
         mi_edl: [
@@ -19368,7 +19336,7 @@ input:focus, select:focus, textarea:focus {
       slotsByMode: {
         oppo_ofp: [
           { id: 'OFP', label: 'File Firmware .ofp / .zip', hint: 'Giải mã & nạp qua Bridge PC', required: true },
-          { id: 'KEEP_USER', label: 'Giữ phân vùng userdata (nếu hỗ trợ)', hint: 'Chống mất dữ liệu khi cứu treo logo', safeKeep: true, defaultOn: true }
+          { id: 'KEEP_USER', label: 'Giữ phân vùng userdata (nếu hỗ trợ)', hint: 'Chống mất dữ liệu khi cứu máy', safeKeep: true, defaultOn: true }
         ],
         oppo_mtk: [
           { id: 'SCATTER', label: 'Scatter / MTK Auth + DA', hint: 'MT6xxx_Android_scatter.txt' },
@@ -19790,36 +19758,24 @@ input:focus, select:focus, textarea:focus {
     }
   }
 
-  const BOOTLOOP_HINTS = {
+  const FLASH_WAIT_HINTS = {
     samsung: {
-      mode: 'Treo logo → Download Mode',
-      keys: 'Giữ Vol + & Vol − rồi cắm cáp → Vol +',
-      wait: 'Chờ cắm cáp — Treo logo: giữ Vol + & Vol − rồi cắm cáp (Download Mode)'
+      wait: 'Chờ cắm cáp — Download Mode: giữ Vol + & Vol − rồi cắm cáp → bấm Vol +'
     },
     xiaomi: {
-      mode: 'Treo logo → Mi Assistant / Fastboot',
-      keys: 'Vol + & Nguồn (BL khóa) · Vol − & Nguồn (mở BL)',
-      wait: 'Chờ cắm cáp — Treo logo: Vol + & Nguồn (Mi Assistant) hoặc Vol − & Nguồn (Fastboot)'
+      wait: 'Chờ cắm cáp — Mi Assistant: Vol + & Nguồn · Fastboot: Vol − & Nguồn'
     },
     oppo: {
-      mode: 'Treo logo → Recovery (Sideload)',
-      keys: 'Vol − & Nguồn → Online / ADB Update',
-      wait: 'Chờ cắm cáp — Treo logo: Vol − & Nguồn → Recovery → ADB Sideload'
+      wait: 'Chờ cắm cáp — Recovery Sideload: Vol − & Nguồn → Online / ADB Update'
     },
     vivo: {
-      mode: 'Treo logo → Recovery / Fastboot',
-      keys: 'Vol + & Nguồn → Recovery → Via ADB',
-      wait: 'Chờ cắm cáp — Treo logo: Vol + & Nguồn → Recovery → Install via ADB'
+      wait: 'Chờ cắm cáp — Recovery / Fastboot: Vol + & Nguồn → Recovery → Install via ADB'
     },
     realme: {
-      mode: 'Treo logo → Recovery (Sideload)',
-      keys: 'Vol − & Nguồn → Online / ADB Update',
-      wait: 'Chờ cắm cáp — Treo logo: Vol − & Nguồn → Recovery → ADB Sideload'
+      wait: 'Chờ cắm cáp — Recovery Sideload: Vol − & Nguồn → Online / ADB Update'
     },
     honor: {
-      mode: 'Treo logo → Fastboot / USB dload',
-      keys: 'Vol − + cắm cáp · 3 nút Vol+−Nguồn (dload)',
-      wait: 'Chờ cắm cáp — Treo logo: Vol − + cắm cáp (Fastboot) hoặc 3 nút Vol+−Nguồn (USB dload)'
+      wait: 'Chờ cắm cáp — Fastboot: giữ Vol − + cắm cáp · USB dload: 3 nút Vol+−Nguồn'
     }
   };
 
@@ -19836,13 +19792,7 @@ input:focus, select:focus, textarea:focus {
       tile.setAttribute('title', b.name);
       tile.dataset.brand = b.id;
       tile.style.setProperty('--fl-acc', b.accent);
-      const cue = BOOTLOOP_HINTS[b.id] || { mode: 'Treo logo → Up ROM', keys: 'Cắm cáp USB để tự nhận' };
-      tile.innerHTML =
-        `<div class="fl-brand-logo-wrap">${buildLogoSvg(b.id, false)}</div>` +
-        `<div class="fl-brand-cue">` +
-          `<span class="fl-brand-cue-mode">${cue.mode}</span>` +
-          `<span class="fl-brand-cue-keys">${cue.keys}</span>` +
-        `</div>`;
+      tile.innerHTML = buildLogoSvg(b.id, false);
       tile.addEventListener('click', () => window.ttFlashOpenBrand(b.id));
       frag.appendChild(tile);
     });
@@ -20466,7 +20416,7 @@ input:focus, select:focus, textarea:focus {
       let bk = 'samsung';
       if (waitSelector.indexOf('mi') >= 0) bk = 'xiaomi';
       else if (waitSelector.indexOf('oem') >= 0 && typeof oem !== 'undefined' && oem.brand) bk = oem.brand;
-      const hint = BOOTLOOP_HINTS[bk];
+      const hint = FLASH_WAIT_HINTS[bk];
       el.textContent = hint ? hint.wait : 'Chờ cắm cáp USB...';
       el.style.color = '';
     }
@@ -20698,7 +20648,7 @@ input:focus, select:focus, textarea:focus {
       badge.textContent = `⚡ Đã thấy ${edlInfo.mode || '9008/BROM'} (${edlInfo.port || 'COM'}) — Chọn hãng máy`;
     } else {
       badge.classList.remove('is-edl');
-      badge.textContent = '⚡ Cắm cáp (Treo logo / USB) tự nhận';
+      badge.textContent = '⚡ Cắm cáp tự nhận hãng';
     }
   }
 
