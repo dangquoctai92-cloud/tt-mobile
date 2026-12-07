@@ -4529,7 +4529,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.5.0 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.6.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4742,7 +4742,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="oem-brand-logo" aria-label="Hãng"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.5.0 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.6.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -5704,10 +5704,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2440"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2450"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2440';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2450';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19421,6 +19421,7 @@ input:focus, select:focus, textarea:focus {
     bridgeUrl: DEFAULT_BRIDGE,
     bridgeStatus: 'offline',
     bridgeInfo: null,
+    bridgeSelfUpdating: false,
     heartbeatTimer: 0,
     device: { port: '', mode: '', model: '', serial: '', bat: '', ready: false },
     slotFiles: {},
@@ -19669,7 +19670,7 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.5.0)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.6.0)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
@@ -19722,7 +19723,7 @@ input:focus, select:focus, textarea:focus {
           if (oemEngBtn) oemEngBtn.style.display = 'none';
         } else {
           oemEngEl.classList.add('is-warn');
-          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.5.0)';
+          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.6.0)';
           if (oemEngBtn) oemEngBtn.style.display = '';
         }
       } else {
@@ -20249,11 +20250,93 @@ input:focus, select:focus, textarea:focus {
 
   window.ttFlashOnDownloadBridge = function(customMsg) {
     if (typeof toast === 'function') {
-      toast(customMsg || 'Đang tải TT-Mobile-Bridge-Win.zip (v2.5.0) — giải nén rồi bấm đúp Chay-TT-Bridge.bat, app tự ẩn chạy ngầm dưới khay hệ thống!', 'info');
+      toast(customMsg || 'Đang tải TT-Mobile-Bridge-Win.zip (v2.6.0) — giải nén rồi bấm đúp Chay-TT-Bridge.bat, từ lần sau app tự cập nhật ngầm!', 'info');
+    }
+  };
+
+  const TT_REQUIRED_BRIDGE_VER = '2.6.0';
+  function compareBridgeVer(a, b) {
+    const pa = String(a || '').trim().split('.').map(x => parseInt(x, 10) || 0);
+    const pb = String(b || '').trim().split('.').map(x => parseInt(x, 10) || 0);
+    const len = Math.max(3, pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+
+  window.ttFlashSelfUpdateBridge = async function(silentMode) {
+    if (state.bridgeSelfUpdating || state.bridgeStatus !== 'online') return false;
+    state.bridgeSelfUpdating = true;
+    try {
+      const resp = await fetch(state.bridgeUrl + '/api/self-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: false })
+      });
+      const data = await resp.json().catch(() => ({}));
+      const st = data && data.status ? String(data.status) : '';
+      if (!data || !data.ok) {
+        if (!silentMode && typeof toast === 'function') {
+          toast((data && data.error) || 'Không thể tự động cập nhật Bridge PC.', 'warning');
+        }
+        state.bridgeSelfUpdating = false;
+        return false;
+      }
+      if (st === 'uptodate') {
+        if (!silentMode && typeof toast === 'function') {
+          toast(`Bridge PC đã là bản mới nhất v${state.bridgeInfo && state.bridgeInfo.version || TT_REQUIRED_BRIDGE_VER} ✓`, 'success');
+        }
+        state.bridgeSelfUpdating = false;
+        return true;
+      }
+      if (typeof toast === 'function') {
+        toast('Đang tự động cập nhật Bridge PC lên bản mới (~3 giây)...', 'info');
+      }
+      let tries = 0;
+      const pollUpdate = async () => {
+        tries++;
+        await window.ttFlashPingBridge(false, true);
+        const infoNow = state.bridgeInfo;
+        const tNow = infoNow && infoNow.tools ? infoNow.tools : null;
+        const uSt = tNow && tNow.selfUpdateStatus ? String(tNow.selfUpdateStatus) : '';
+        if (state.bridgeStatus === 'online' && infoNow && compareBridgeVer(infoNow.version, TT_REQUIRED_BRIDGE_VER) >= 0) {
+          state.bridgeSelfUpdating = false;
+          renderDriverStatusBar();
+          if (typeof toast === 'function') {
+            toast(`Đã tự động cập nhật Bridge PC lên v${infoNow.version} ✓`, 'success');
+          }
+          return;
+        }
+        if (uSt.startsWith('error:')) {
+          state.bridgeSelfUpdating = false;
+          if (!silentMode && typeof toast === 'function') {
+            toast('Tự cập nhật Bridge PC lỗi: ' + uSt.slice(6), 'error');
+          }
+          return;
+        }
+        if (tries >= 25) {
+          state.bridgeSelfUpdating = false;
+          return;
+        }
+        setTimeout(pollUpdate, 1200);
+      };
+      setTimeout(pollUpdate, 1200);
+      return true;
+    } catch (_) {
+      state.bridgeSelfUpdating = false;
+      return false;
     }
   };
 
   window.ttFlashDownloadBridge = function(customMsg) {
+    if (state.bridgeStatus === 'online' && state.bridgeInfo && state.bridgeInfo.tools && state.bridgeInfo.tools.selfUpdateBuiltin) {
+      window.ttFlashSelfUpdateBridge(false);
+      return;
+    }
     try {
       const a = document.createElement('a');
       a.href = './downloads/TT-Mobile-Bridge-Win.zip';
@@ -20303,7 +20386,7 @@ input:focus, select:focus, textarea:focus {
     const tools = (state.bridgeInfo && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
     if (!tools || !tools.driverAutoInstall) {
       const curVer = state.bridgeInfo && state.bridgeInfo.version ? String(state.bridgeInfo.version) : '?';
-      window.ttFlashDownloadBridge(`Bridge PC trên máy đang là bản cũ (v${curVer}). Đang tự tải bản mới v2.5.0 — giải nén & bấm đúp Chay-TT-Bridge.bat để tự động cài Driver ngay trong app!`);
+      window.ttFlashDownloadBridge(`Bridge PC trên máy đang là bản cũ (v${curVer}). Đang tự tải bản mới v2.6.0 — giải nén & bấm đúp Chay-TT-Bridge.bat 1 lần cuối (từ sau sẽ tự động cập nhật ngầm)!`);
       return;
     }
 
@@ -20450,6 +20533,9 @@ input:focus, select:focus, textarea:focus {
         state.bridgeStatus = 'online';
         state.bridgeInfo = data;
         renderBridgeBadges();
+        if (data.tools && data.tools.selfUpdateBuiltin && compareBridgeVer(data.version, TT_REQUIRED_BRIDGE_VER) < 0 && !state.bridgeSelfUpdating) {
+          window.ttFlashSelfUpdateBridge(true);
+        }
         if (prevStatus !== 'online' || verbose) {
           logLine(`Đã kết nối Bridge PC (${data.version || 'local'}) tại ${state.bridgeUrl}.`, 'ok');
           if (typeof toast === 'function') toast('Đã kết nối Bridge PC — sẵn sàng nhận cáp USB!', 'success');

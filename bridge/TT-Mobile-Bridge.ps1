@@ -3062,11 +3062,19 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
+        public const string BRIDGE_VERSION = "2.6.0";
+        private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
         private string _drvSetupStatus = "idle";
         private string _drvSetupBrand = "";
         private string _drvSetupMsg = "";
+        private readonly object _selfUpdLock = new object();
+        private bool _selfUpdRunning = false;
+        private string _selfUpdStatus = "idle";
+        private string _selfUpdMsg = "";
+        private string _selfUpdTarget = "";
+        private NotifyIcon _trayIcon = null;
         private readonly object _infVidLock = new object();
         private DateTime _infVidCacheTime = DateTime.MinValue;
         private string _infVidText = "";
@@ -3312,13 +3320,29 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drvs = DetectDrivers();
             bool hasSamDrv = drvs.ContainsKey("samsungUsb") && (bool)drvs["samsungUsb"];
-            LogLine("[OK] Bridge PC v2.5.0 dang lang nghe tai: http://127.0.0.1:" + _port);
+            LogLine("[OK] Bridge PC v" + BRIDGE_VERSION + " dang lang nghe tai: http://127.0.0.1:" + _port);
             LogLine("     Thu muc Firmware : " + _fwDir);
             LogLine("     Thu muc giai nen : " + _workDir);
             LogLine("     Thu muc Downloads: " + _downloadsDir);
             LogLine("     Driver Samsung   : " + (hasSamDrv ? "Da cai (" + Convert.ToString(drvs["samsungDetail"]) + ")" : "Chua cai (bam Cai Driver tren Web)"));
             LogLine("     Cong cu ADB      : " + (string.IsNullOrEmpty(tp.adbPath) ? "Chua co (bam 'Cai tu dong ADB' tren Web)" : tp.adbPath));
             LogLine("     Loi nap & Tai FW : Tich hop san (Odin/Loke + Smart FUS)");
+
+            Task.Run(delegate {
+                try
+                {
+                    for (int i = 0; i < 16; i++)
+                    {
+                        if (_stopping) return;
+                        Thread.Sleep(500);
+                    }
+                    if (!_stopping && File.Exists(Path.Combine(_baseDir, "TT-Mobile-Bridge.ps1")) && !IsAnyJobBusy())
+                    {
+                        StartSelfUpdate(false, false);
+                    }
+                }
+                catch { }
+            });
 
             while (!_stopping)
             {
@@ -3371,13 +3395,14 @@ namespace TTMobileBridge
             Application.SetCompatibleTextRenderingDefault(false);
 
             NotifyIcon tray = new NotifyIcon();
+            _trayIcon = tray;
             Icon ic = null;
             try { ic = CreateTrayIcon(); } catch { }
             tray.Icon = ic != null ? ic : SystemIcons.Application;
-            tray.Text = "T&T Mobile Bridge PC v2.2.2 (127.0.0.1:" + _port + ")";
+            tray.Text = "T&T Mobile Bridge PC v" + BRIDGE_VERSION + " (127.0.0.1:" + _port + ")";
 
             ContextMenu menu = new ContextMenu();
-            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v2.2.2 (\u0110ang ch\u1ea1y ng\u1ea7m)");
+            MenuItem hdr = new MenuItem("T&T Mobile Bridge PC v" + BRIDGE_VERSION + " (\u0110ang ch\u1ea1y ng\u1ea7m)");
             hdr.Enabled = false;
             menu.MenuItems.Add(hdr);
             menu.MenuItems.Add("M\u1edf Web T&T Mobile", delegate {
@@ -3393,6 +3418,9 @@ namespace TTMobileBridge
                     Process.Start("notepad.exe", "\"" + _logPath + "\"");
                 }
                 catch { }
+            });
+            menu.MenuItems.Add("Ki\u1ec3m tra c\u1eadp nh\u1eadt Bridge PC", delegate {
+                try { StartSelfUpdate(false, true); } catch { }
             });
             menu.MenuItems.Add("-");
             menu.MenuItems.Add("T\u1eaft Bridge PC", delegate {
@@ -3988,6 +4016,11 @@ namespace TTMobileBridge
                 of["path"] = targetDir;
                 return of;
             }
+            if (path == "/api/self-update" && method == "POST")
+            {
+                bool force = body != null && body.ContainsKey("force") && Convert.ToBoolean(body["force"]);
+                return StartSelfUpdate(force, false);
+            }
             if (path == "/api/shutdown" && method == "POST")
             {
                 Task.Run(delegate {
@@ -4226,6 +4259,10 @@ namespace TTMobileBridge
             tools["driverSetupStatus"] = _drvSetupStatus;
             tools["driverSetupBrand"] = _drvSetupBrand;
             tools["driverSetupMsg"] = _drvSetupMsg;
+            tools["selfUpdateBuiltin"] = true;
+            tools["selfUpdateStatus"] = _selfUpdStatus;
+            tools["selfUpdateMsg"] = _selfUpdMsg;
+            tools["selfUpdateTarget"] = _selfUpdTarget;
             tools["adbPath"] = tp.adbPath;
             tools["sharedToolsDir"] = _sharedToolsDir;
             tools["fusDirect"] = true;
@@ -4235,7 +4272,7 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["name"] = "T&T Mobile Bridge PC";
-            res["version"] = "2.5.0";
+            res["version"] = BRIDGE_VERSION;
             res["port"] = _port;
             res["platform"] = "windows";
             res["firmwareDir"] = _fwDir;
@@ -6321,6 +6358,267 @@ namespace TTMobileBridge
             res["status"] = "downloading";
             res["brand"] = brandNorm;
             res["label"] = label;
+            return res;
+        }
+
+        public static int CompareSemVer(string a, string b)
+        {
+            string[] pa = (a ?? "").Trim().Split('.');
+            string[] pb = (b ?? "").Trim().Split('.');
+            int len = Math.Max(3, Math.Max(pa.Length, pb.Length));
+            for (int i = 0; i < len; i++)
+            {
+                int va = ParseSemVerSeg(i < pa.Length ? pa[i] : "0");
+                int vb = ParseSemVerSeg(i < pb.Length ? pb[i] : "0");
+                if (va > vb) return 1;
+                if (va < vb) return -1;
+            }
+            return 0;
+        }
+
+        private static int ParseSemVerSeg(string seg)
+        {
+            if (string.IsNullOrEmpty(seg)) return 0;
+            StringBuilder digits = new StringBuilder();
+            for (int i = 0; i < seg.Length; i++)
+            {
+                if (char.IsDigit(seg[i])) digits.Append(seg[i]);
+                else if (digits.Length > 0) break;
+            }
+            if (digits.Length == 0) return 0;
+            int val;
+            return int.TryParse(digits.ToString(), out val) ? val : 0;
+        }
+
+        private bool IsAnyJobBusy()
+        {
+            bool busy = false;
+            lock (_flashLock) { if (_flash.running) busy = true; }
+            if (busy) return true;
+            lock (_dlLock) { if (_dl.running) busy = true; }
+            if (busy) return true;
+            lock (_miFlashLock) { if (_miFlash.running) busy = true; }
+            if (busy) return true;
+            lock (_miDlLock) { if (_miDl.running) busy = true; }
+            if (busy) return true;
+            lock (_oemFlashLock) { if (_oemFlash.running) busy = true; }
+            if (busy) return true;
+            lock (_oemDlLock) { if (_oemDl.running) busy = true; }
+            if (busy) return true;
+            lock (_setupLock) { if (_setupRunning) busy = true; }
+            if (busy) return true;
+            lock (_drvSetupLock) { if (_drvSetupRunning) busy = true; }
+            return busy;
+        }
+
+        private static string ComputeSha256Hex(string filePath)
+        {
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream fs = File.OpenRead(filePath))
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                StringBuilder sb = new StringBuilder(hash.Length * 2);
+                for (int i = 0; i < hash.Length; i++)
+                {
+                    sb.Append(hash[i].ToString("x2"));
+                }
+                return sb.ToString();
+            }
+        }
+
+        private void ShowTrayNotice(string title, string msg, ToolTipIcon icon)
+        {
+            try
+            {
+                if (_trayIcon != null) _trayIcon.ShowBalloonTip(3000, title, msg, icon);
+            }
+            catch { }
+        }
+
+        private Dictionary<string, object> StartSelfUpdate(bool force, bool notifyTray)
+        {
+            lock (_selfUpdLock)
+            {
+                if (_selfUpdRunning)
+                {
+                    Dictionary<string, object> busyRes = new Dictionary<string, object>();
+                    busyRes["ok"] = true;
+                    busyRes["status"] = _selfUpdStatus;
+                    busyRes["msg"] = _selfUpdMsg;
+                    busyRes["target"] = _selfUpdTarget;
+                    return busyRes;
+                }
+                if (!File.Exists(Path.Combine(_baseDir, "TT-Mobile-Bridge.ps1")))
+                {
+                    Dictionary<string, object> unsup = new Dictionary<string, object>();
+                    unsup["ok"] = false;
+                    unsup["status"] = "unsupported";
+                    unsup["error"] = "Khong tim thay TT-Mobile-Bridge.ps1 trong thu muc hien tai.";
+                    return unsup;
+                }
+                if (IsAnyJobBusy())
+                {
+                    Dictionary<string, object> jobBusy = new Dictionary<string, object>();
+                    jobBusy["ok"] = false;
+                    jobBusy["status"] = "busy";
+                    jobBusy["error"] = "Bridge PC dang chay tac vu khac — vui long cho hoan tat.";
+                    return jobBusy;
+                }
+                _selfUpdRunning = true;
+                _selfUpdStatus = "checking";
+                _selfUpdTarget = "";
+                _selfUpdMsg = "Dang kiem tra phien ban Bridge PC moi...";
+            }
+
+            Task.Run(delegate()
+            {
+                try
+                {
+                    string manifestJson;
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Encoding = Encoding.UTF8;
+                        wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                        manifestJson = wc.DownloadString(BRIDGE_MANIFEST_URL + "?t=" + DateTime.UtcNow.Ticks);
+                    }
+                    Dictionary<string, object> man = _json.Deserialize<Dictionary<string, object>>(manifestJson);
+                    string remoteVer = GetStr(man, "version").Trim();
+                    string zipUrl = GetStr(man, "zipUrl").Trim();
+                    string zipSha256 = GetStr(man, "zipSha256").Trim().ToLowerInvariant();
+                    long minSize = 100000;
+                    if (man != null && man.ContainsKey("minSize") && man["minSize"] != null)
+                    {
+                        try { minSize = Convert.ToInt64(man["minSize"]); } catch { }
+                    }
+                    if (string.IsNullOrEmpty(remoteVer) || string.IsNullOrEmpty(zipUrl))
+                    {
+                        throw new InvalidOperationException("Manifest cap nhat khong hop le.");
+                    }
+
+                    if (CompareSemVer(remoteVer, BRIDGE_VERSION) <= 0 && !force)
+                    {
+                        lock (_selfUpdLock)
+                        {
+                            _selfUpdStatus = "uptodate";
+                            _selfUpdTarget = BRIDGE_VERSION;
+                            _selfUpdMsg = "Da la ban moi nhat v" + BRIDGE_VERSION;
+                        }
+                        if (notifyTray) ShowTrayNotice("T&T Mobile Bridge PC", "Da la ban moi nhat v" + BRIDGE_VERSION + ".", ToolTipIcon.Info);
+                        return;
+                    }
+
+                    lock (_selfUpdLock)
+                    {
+                        _selfUpdStatus = "downloading";
+                        _selfUpdTarget = remoteVer;
+                        _selfUpdMsg = "Dang tai Bridge PC v" + remoteVer + "...";
+                    }
+                    if (notifyTray) ShowTrayNotice("T&T Mobile Bridge PC", "Dang tu dong cap nhat len v" + remoteVer + "...", ToolTipIcon.Info);
+
+                    string updDir = Path.Combine(_workDir, "self_update");
+                    if (!Directory.Exists(updDir)) Directory.CreateDirectory(updDir);
+                    string zipPath = Path.Combine(updDir, "TT-Mobile-Bridge-Win.zip");
+                    DownloadFileAtomic(zipUrl + "?t=" + DateTime.UtcNow.Ticks, zipPath, "");
+
+                    FileInfo zfi = new FileInfo(zipPath);
+                    if (!zfi.Exists || zfi.Length < minSize)
+                    {
+                        throw new InvalidOperationException("Goi cap nhat tai ve qua nho (" + (zfi.Exists ? zfi.Length : 0) + " bytes).");
+                    }
+                    if (!string.IsNullOrEmpty(zipSha256))
+                    {
+                        string actualHash = ComputeSha256Hex(zipPath);
+                        if (!string.Equals(actualHash, zipSha256, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidOperationException("Sai ma kiem tra SHA-256 goi cap nhat.");
+                        }
+                    }
+
+                    string stagedDir = Path.Combine(updDir, "staged");
+                    if (Directory.Exists(stagedDir)) { try { Directory.Delete(stagedDir, true); } catch { } }
+                    Directory.CreateDirectory(stagedDir);
+                    ZipFile.ExtractToDirectory(zipPath, stagedDir);
+
+                    string[] ps1Matches = Directory.GetFiles(stagedDir, "TT-Mobile-Bridge.ps1", SearchOption.AllDirectories);
+                    if (ps1Matches.Length == 0)
+                    {
+                        throw new InvalidOperationException("Khong tim thay TT-Mobile-Bridge.ps1 trong goi cap nhat.");
+                    }
+                    string newPs1Path = ps1Matches[0];
+                    string sourceRoot = Path.GetDirectoryName(newPs1Path);
+                    FileInfo ps1Info = new FileInfo(newPs1Path);
+                    string ps1Sample = File.ReadAllText(newPs1Path, Encoding.UTF8);
+                    if (ps1Info.Length <= 100000 || ps1Sample.IndexOf("namespace TTMobileBridge", StringComparison.Ordinal) < 0 || ps1Sample.IndexOf("Add-Type", StringComparison.Ordinal) < 0)
+                    {
+                        throw new InvalidOperationException("File TT-Mobile-Bridge.ps1 moi khong hop le.");
+                    }
+
+                    lock (_selfUpdLock)
+                    {
+                        _selfUpdStatus = "restarting";
+                        _selfUpdMsg = "Dang ap dung ban v" + remoteVer + " va khoi dong lai ngam...";
+                    }
+
+                    string curPs1 = Path.Combine(_baseDir, "TT-Mobile-Bridge.ps1");
+                    string bakPs1 = Path.Combine(_baseDir, "TT-Mobile-Bridge.ps1.bak");
+                    try { if (File.Exists(curPs1)) File.Copy(curPs1, bakPs1, true); } catch { }
+
+                    string[] copyNames = new[] { "TT-Mobile-Bridge.ps1", "Chay-TT-Bridge.bat", "Run-Silent.vbs", "HUONG-DAN.txt", "auth_param.dat" };
+                    for (int i = 0; i < copyNames.Length; i++)
+                    {
+                        string srcFile = Path.Combine(sourceRoot, copyNames[i]);
+                        string dstFile = Path.Combine(_baseDir, copyNames[i]);
+                        if (File.Exists(srcFile))
+                        {
+                            File.Copy(srcFile, dstFile, true);
+                        }
+                    }
+
+                    LogLine("[OK] Da tai & giai nen Bridge PC v" + remoteVer + " (SHA-256 OK). Dang khoi dong lai ngam...");
+                    Thread.Sleep(350);
+                    Stop();
+                    Thread.Sleep(250);
+
+                    string vbsPath = Path.Combine(_baseDir, "Run-Silent.vbs");
+                    ProcessStartInfo launchPsi = new ProcessStartInfo();
+                    if (File.Exists(vbsPath))
+                    {
+                        launchPsi.FileName = ResolveSystemExe("wscript.exe");
+                        launchPsi.Arguments = "//nologo \"" + vbsPath + "\"";
+                    }
+                    else
+                    {
+                        launchPsi.FileName = "powershell.exe";
+                        launchPsi.Arguments = "-STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + curPs1 + "\"";
+                    }
+                    launchPsi.WorkingDirectory = _baseDir;
+                    launchPsi.UseShellExecute = false;
+                    launchPsi.CreateNoWindow = true;
+                    Process.Start(launchPsi);
+
+                    Thread.Sleep(150);
+                    try { Application.Exit(); } catch { }
+                    Environment.Exit(0);
+                }
+                catch (Exception ex)
+                {
+                    lock (_selfUpdLock)
+                    {
+                        _selfUpdStatus = "error:" + ex.Message;
+                        _selfUpdMsg = ex.Message;
+                    }
+                    LogLine("[WARN] Self-update check failed: " + ex.Message);
+                    if (notifyTray) ShowTrayNotice("T&T Mobile Bridge PC", "Khong the kiem tra cap nhat: " + ex.Message, ToolTipIcon.Warning);
+                }
+                finally
+                {
+                    lock (_selfUpdLock) { _selfUpdRunning = false; }
+                }
+            });
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["status"] = "checking";
             return res;
         }
 
