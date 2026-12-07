@@ -3062,7 +3062,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.6.0";
+        public const string BRIDGE_VERSION = "2.7.0";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
@@ -3938,6 +3938,10 @@ namespace TTMobileBridge
                 bool cnf = body.ContainsKey("confirm") && (body["confirm"] is bool) && (bool)body["confirm"];
                 return RunXiaomiAction(GetStr(body, "action"), cnf);
             }
+            if (path == "/api/auto-detect")
+            {
+                return AutoDetectConnectedBrand();
+            }
             if (path == "/api/oem/detect")
             {
                 string brand = query.ContainsKey("brand") ? query["brand"] : "oppo";
@@ -4241,6 +4245,274 @@ namespace TTMobileBridge
             return "";
         }
 
+        public static bool? ParseBootloaderFromProps(string flashLocked, string vbState, string vbmetaState, string secureLock)
+        {
+            string fl = (flashLocked ?? "").Trim().ToLowerInvariant();
+            string vb = (vbState ?? "").Trim().ToLowerInvariant();
+            string vbm = (vbmetaState ?? "").Trim().ToLowerInvariant();
+            string sec = (secureLock ?? "").Trim().ToLowerInvariant();
+            if (fl == "0") return true;
+            if (fl == "1") return false;
+            if (vbm == "unlocked") return true;
+            if (vbm == "locked") return false;
+            if (sec == "unlocked") return true;
+            if (sec == "locked") return false;
+            if (vb == "orange") return true;
+            if (vb == "green" || vb == "yellow") return false;
+            return null;
+        }
+
+        public static string IdentifyBrandFromUsbVid(string pnpIdsCombined, string productHint)
+        {
+            string pnp = (pnpIdsCombined ?? "").Trim().ToUpperInvariant();
+            string prod = (productHint ?? "").Trim().ToUpperInvariant();
+            if (prod.StartsWith("SM-") || prod.StartsWith("SC-") || prod.StartsWith("GT-")) return "samsung";
+            if (prod.StartsWith("RMX")) return "realme";
+            if (prod.StartsWith("CPH")) return "oppo";
+            if (prod.StartsWith("PD")) return "vivo";
+            if (pnp.Contains("VID_04E8")) return "samsung";
+            if (pnp.Contains("VID_2717")) return "xiaomi";
+            if (pnp.Contains("VID_2D95")) return "vivo";
+            if (pnp.Contains("VID_12D1") || pnp.Contains("VID_3517")) return "honor";
+            if (pnp.Contains("VID_22D9")) return prod.StartsWith("RMX") ? "realme" : "oppo";
+            return "";
+        }
+
+        private string GetConnectedUsbDeviceIds()
+        {
+            StringBuilder sb = new StringBuilder();
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher(
+                    "SELECT DeviceID, Name FROM Win32_PnPEntity WHERE Status='OK' AND (DeviceID LIKE '%VID_04E8%' OR DeviceID LIKE '%VID_2717%' OR DeviceID LIKE '%VID_22D9%' OR DeviceID LIKE '%VID_2D95%' OR DeviceID LIKE '%VID_12D1%' OR DeviceID LIKE '%VID_3517%')"))
+                {
+                    foreach (ManagementObject mo in s.Get())
+                    {
+                        sb.AppendLine(Convert.ToString(mo["DeviceID"] ?? "") + " " + Convert.ToString(mo["Name"] ?? ""));
+                    }
+                }
+            }
+            catch { }
+            return sb.ToString();
+        }
+
+        private Dictionary<string, object> AutoDetectConnectedBrand()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["connected"] = false;
+            res["brand"] = "";
+            res["connType"] = "";
+            res["serial"] = "";
+            res["model"] = "";
+            res["commercialName"] = "";
+            res["port"] = "";
+            res["mode"] = "";
+            res["bootloaderUnlocked"] = null;
+            res["strategyHint"] = "";
+
+            string dlCom = "";
+            string mdmCom = "";
+            FindSamsungComPorts(out dlCom, out mdmCom);
+            if (!string.IsNullOrEmpty(dlCom))
+            {
+                res["connected"] = true;
+                res["brand"] = "samsung";
+                res["connType"] = "download";
+                res["port"] = dlCom;
+                res["mode"] = "Download Mode (Odin)";
+                res["strategyHint"] = "Samsung Odin \u2014 n\u1ea1p ROM g\u1ed1c tr\u1ef1c ti\u1ebfp, kh\u00f4ng c\u1ea7n Unlock Bootloader";
+                return res;
+            }
+
+            string pnpIds = GetConnectedUsbDeviceIds();
+            ToolPaths tp = LocateTools();
+
+            if (!string.IsNullOrEmpty(tp.adbPath))
+            {
+                string devList = RunCmd(tp.adbPath, "devices -l", 2500);
+                string sideloadSerial = "";
+                string adbSerial = "";
+                string[] dlLines = (devList ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < dlLines.Length; i++)
+                {
+                    string ln = dlLines[i].Trim();
+                    if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                    Match mSide = Regex.Match(ln, @"^(\S+)\s+sideload\b", RegexOptions.IgnoreCase);
+                    if (mSide.Success && string.IsNullOrEmpty(sideloadSerial)) { sideloadSerial = mSide.Groups[1].Value.Trim(); continue; }
+                    Match mDev = Regex.Match(ln, @"^(\S+)\s+device\b", RegexOptions.IgnoreCase);
+                    if (mDev.Success && string.IsNullOrEmpty(adbSerial)) { adbSerial = mDev.Groups[1].Value.Trim(); }
+                }
+
+                if (!string.IsNullOrEmpty(adbSerial))
+                {
+                    string propsRaw = RunCmd(
+                        tp.adbPath,
+                        "-s " + adbSerial + " shell \"getprop ro.product.brand; echo '@@'; getprop ro.product.manufacturer; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.product.device; echo '@@'; getprop ro.product.marketname; echo '@@'; getprop ro.oppo.market.name; echo '@@'; getprop ro.vivo.market.name; echo '@@'; getprop ro.config.marketing_name; echo '@@'; getprop ro.miui.ui.version.name; echo '@@'; getprop ro.build.display.id; echo '@@'; getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop ro.boot.vbmeta.device_state; echo '@@'; getprop ro.secureboot.lockstate\"",
+                        3000
+                    );
+                    string[] segs = (propsRaw ?? "").Split(new[] { "@@" }, StringSplitOptions.None);
+                    string pBrand = segs.Length > 0 ? segs[0].Trim() : "";
+                    string pMfr = segs.Length > 1 ? segs[1].Trim() : "";
+                    string pModel = segs.Length > 2 ? segs[2].Trim() : "";
+                    string pDev = segs.Length > 3 ? segs[3].Trim() : "";
+                    string pMiMkt = segs.Length > 4 ? segs[4].Trim() : "";
+                    string pOppMkt = segs.Length > 5 ? segs[5].Trim() : "";
+                    string pVivoMkt = segs.Length > 6 ? segs[6].Trim() : "";
+                    string pHwMkt = segs.Length > 7 ? segs[7].Trim() : "";
+                    string pMiui = segs.Length > 8 ? segs[8].Trim() : "";
+                    string pDisp = segs.Length > 9 ? segs[9].Trim() : "";
+                    string pFlashLocked = segs.Length > 10 ? segs[10].Trim() : "";
+                    string pVb = segs.Length > 11 ? segs[11].Trim() : "";
+                    string pVbmeta = segs.Length > 12 ? segs[12].Trim() : "";
+                    string pSecLock = segs.Length > 13 ? segs[13].Trim() : "";
+
+                    string extra = pMiMkt + " " + pOppMkt + " " + pVivoMkt + " " + pHwMkt + " " + pMiui + " " + pDisp;
+                    string detected = IdentifyAdbBrand(pBrand, pMfr, pModel, extra);
+                    if (string.IsNullOrEmpty(detected)) detected = IdentifyBrandFromUsbVid(pnpIds, pModel);
+                    if (!string.IsNullOrEmpty(detected))
+                    {
+                        bool? bl = ParseBootloaderFromProps(pFlashLocked, pVb, pVbmeta, pSecLock);
+                        string cname = pMiMkt;
+                        if (string.IsNullOrEmpty(cname)) cname = pOppMkt;
+                        if (string.IsNullOrEmpty(cname)) cname = pVivoMkt;
+                        if (string.IsNullOrEmpty(cname)) cname = pHwMkt;
+                        if (string.IsNullOrEmpty(cname)) cname = pModel;
+                        if (string.IsNullOrEmpty(cname)) cname = pDev;
+
+                        string hint = "\u0110\u00e3 nh\u1eadn di\u1ec7n qua ADB \u2014 t\u1ef1 ch\u1ecdn ch\u1ebf \u0111\u1ed9 n\u1ea1p ph\u00f9 h\u1ee3p";
+                        if (detected == "samsung") hint = "Samsung \u2014 n\u1ea1p ROM g\u1ed1c qua Odin (kh\u00f4ng c\u1ea7n Unlock BL)";
+                        else if (bl.HasValue && bl.Value) hint = "Bootloader \u0110\u00c3 M\u1ede \u2014 m\u1edf n\u1ea1p Fastboot & Recovery";
+                        else if (bl.HasValue && !bl.Value) hint = "Bootloader \u0110ANG KH\u00d3A \u2014 t\u1ef1 ch\u1ecdn Recovery / OTA \u0111\u00fang v\u00f9ng g\u1ed1c";
+
+                        res["connected"] = true;
+                        res["brand"] = detected;
+                        res["connType"] = "adb";
+                        res["serial"] = adbSerial;
+                        res["model"] = string.IsNullOrEmpty(pModel) ? pDev : pModel;
+                        res["commercialName"] = cname;
+                        res["port"] = "ADB (" + adbSerial + ")";
+                        res["mode"] = "Android ADB";
+                        res["bootloaderUnlocked"] = bl;
+                        res["strategyHint"] = hint;
+                        return res;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(sideloadSerial))
+                {
+                    string detected = IdentifyBrandFromUsbVid(pnpIds, "");
+                    if (string.IsNullOrEmpty(detected))
+                    {
+                        try
+                        {
+                            Dictionary<string, string> miInfo = MiAssistantAdbClient.ReadDeviceInfo(sideloadSerial);
+                            if (miInfo != null && miInfo.ContainsKey("device") && !string.IsNullOrEmpty(miInfo["device"]))
+                            {
+                                detected = "xiaomi";
+                                string unusedRgn;
+                                string baseCode = XiaomiFirmwareCatalog.StripRegionSuffix(miInfo["device"], out unusedRgn);
+                                res["model"] = baseCode;
+                                string cName = _miCatalog != null ? _miCatalog.LookupCommercialName(baseCode) : "";
+                                res["commercialName"] = string.IsNullOrEmpty(cName) ? ("Xiaomi " + baseCode) : cName;
+                            }
+                        }
+                        catch { }
+                    }
+                    if (!string.IsNullOrEmpty(detected))
+                    {
+                        res["connected"] = true;
+                        res["brand"] = detected;
+                        res["connType"] = "sideload";
+                        res["serial"] = sideloadSerial;
+                        res["port"] = "Recovery Sideload (" + sideloadSerial + ")";
+                        res["mode"] = detected == "xiaomi" ? "Mi Assistant (Sideload)" : "Recovery Sideload";
+                        res["strategyHint"] = "Recovery Sideload \u2014 n\u1ea1p ROM g\u1ed1c \u0111\u00fang v\u00f9ng kh\u00f4ng c\u1ea7n Unlock BL";
+                        return res;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 2000);
+                Match fm = Regex.Match(fbDev ?? "", @"^(\S+)\s+fastboot\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (fm.Success)
+                {
+                    string fbSerial = fm.Groups[1].Value.Trim();
+                    string infoTxt = RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar product", 2000) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar unlocked", 2000) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem device-info", 2000);
+                    Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
+                    string prod = mp.Success ? mp.Groups[1].Value.Trim() : "";
+
+                    bool? bl = null;
+                    Match mu = Regex.Match(infoTxt, @"unlocked:\s*(\S+)", RegexOptions.IgnoreCase);
+                    if (mu.Success)
+                    {
+                        string uv = mu.Groups[1].Value.Trim().ToLowerInvariant();
+                        if (uv == "yes" || uv == "true" || uv == "1") bl = true;
+                        else if (uv == "no" || uv == "false" || uv == "0") bl = false;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*true|FB LockState:\s*UNLOCKED|USER LockState:\s*UNLOCKED", RegexOptions.IgnoreCase))
+                    {
+                        bl = true;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*false|FB LockState:\s*LOCKED|USER LockState:\s*LOCKED", RegexOptions.IgnoreCase))
+                    {
+                        bl = false;
+                    }
+
+                    string detected = IdentifyBrandFromUsbVid(pnpIds, prod);
+                    if (string.IsNullOrEmpty(detected) && _miCatalog != null && !string.IsNullOrEmpty(prod) && !string.IsNullOrEmpty(_miCatalog.LookupCommercialName(prod)))
+                    {
+                        detected = "xiaomi";
+                    }
+                    if (!string.IsNullOrEmpty(detected))
+                    {
+                        string hint = "Fastboot USB \u2014 t\u1ef1 ch\u1ecdn c\u00e1ch n\u1ea1p theo tr\u1ea1ng th\u00e1i Bootloader";
+                        if (bl.HasValue && bl.Value) hint = "Fastboot (BL \u0110\u00c3 M\u1ede) \u2014 s\u1eb5n s\u00e0ng n\u1ea1p Fastboot";
+                        else if (bl.HasValue && !bl.Value) hint = "Fastboot (BL \u0110ANG KH\u00d3A) \u2014 c\u1ea7n chuy\u1ec3n Recovery / OTA \u0111\u00fang v\u00f9ng g\u1ed1c";
+
+                        res["connected"] = true;
+                        res["brand"] = detected;
+                        res["connType"] = "fastboot";
+                        res["serial"] = fbSerial;
+                        res["model"] = prod;
+                        res["commercialName"] = prod;
+                        res["port"] = "Fastboot (" + fbSerial + ")";
+                        res["mode"] = "Fastboot USB";
+                        res["bootloaderUnlocked"] = bl;
+                        res["strategyHint"] = hint;
+                        return res;
+                    }
+                }
+            }
+
+            string pnpUpper = pnpIds.ToUpperInvariant();
+            if (pnpUpper.Contains("VID_04E8"))
+            {
+                res["connected"] = true;
+                res["brand"] = "samsung";
+                res["connType"] = "usb";
+                res["port"] = string.IsNullOrEmpty(mdmCom) ? "Samsung USB" : mdmCom;
+                res["mode"] = "Samsung USB";
+                res["strategyHint"] = "Samsung \u2014 n\u1ea1p ROM g\u1ed1c qua Odin (kh\u00f4ng c\u1ea7n Unlock BL)";
+                return res;
+            }
+            if (pnpUpper.Contains("VID_12D1") && pnpUpper.Contains("PID_3609"))
+            {
+                res["connected"] = true;
+                res["brand"] = "honor";
+                res["connType"] = "huawei_com1";
+                res["port"] = "USB COM 1.0";
+                res["mode"] = "Testpoint COM 1.0";
+                res["strategyHint"] = "Honor USB COM 1.0 \u2014 c\u1ea7n file board/Auth";
+                return res;
+            }
+
+            return res;
+        }
+
         private Dictionary<string, object> BuildHealth()
         {
             ToolPaths tp = LocateTools();
@@ -4256,6 +4528,7 @@ namespace TTMobileBridge
             tools["oemEngine"] = "Multi-OEM Auto-Pilot (OPPO/Vivo/Realme/Honor)";
             tools["driverInstallBuiltin"] = true;
             tools["driverAutoInstall"] = true;
+            tools["autoDetectBuiltin"] = true;
             tools["driverSetupStatus"] = _drvSetupStatus;
             tools["driverSetupBrand"] = _drvSetupBrand;
             tools["driverSetupMsg"] = _drvSetupMsg;
@@ -7148,7 +7421,8 @@ namespace TTMobileBridge
                                      RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar unlocked", 2500) + "\n" +
                                      RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar anti", 2500) + "\n" +
                                      RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar current-slot", 2000) + "\n" +
-                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar hw_country", 2000);
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " getvar hw_country", 2000) + "\n" +
+                                     RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem device-info", 2000);
 
                     string prod = "";
                     Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
@@ -7161,6 +7435,14 @@ namespace TTMobileBridge
                         string uv = mu.Groups[1].Value.Trim().ToLowerInvariant();
                         if (uv == "yes" || uv == "true" || uv == "1") blUnlocked = true;
                         else if (uv == "no" || uv == "false" || uv == "0") blUnlocked = false;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*true", RegexOptions.IgnoreCase))
+                    {
+                        blUnlocked = true;
+                    }
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*false", RegexOptions.IgnoreCase))
+                    {
+                        blUnlocked = false;
                     }
 
                     int antiVal = -1;
@@ -7255,8 +7537,8 @@ namespace TTMobileBridge
 
                 if (!string.IsNullOrEmpty(adbSerial))
                 {
-                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.miui.ui.version.name; getprop ro.product.device; getprop ro.product.marketname; getprop ro.product.model; getprop ro.build.version.incremental; getprop ro.boot.flash.locked; getprop ro.boot.hwc; dumpsys battery\"", 3500);
-                    string[] pl = (props ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.None);
+                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.manufacturer; echo '@@'; getprop ro.product.brand; echo '@@'; getprop ro.miui.ui.version.name; echo '@@'; getprop ro.product.device; echo '@@'; getprop ro.product.marketname; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.build.version.incremental; echo '@@'; getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop ro.boot.vbmeta.device_state; echo '@@'; getprop ro.secureboot.lockstate; echo '@@'; getprop ro.boot.hwc; echo '@@'; dumpsys battery\"", 3500);
+                    string[] pl = (props ?? "").Split(new[] { "@@" }, StringSplitOptions.None);
                     string mfr = pl.Length > 0 ? pl[0].Trim().ToLowerInvariant() : "";
                     string brd = pl.Length > 1 ? pl[1].Trim().ToLowerInvariant() : "";
                     string miuiVer = pl.Length > 2 ? pl[2].Trim() : "";
@@ -7279,11 +7561,12 @@ namespace TTMobileBridge
                         string mdlName = pl.Length > 5 ? pl[5].Trim() : "";
                         string incVer = pl.Length > 6 ? pl[6].Trim() : "";
                         string flashLocked = pl.Length > 7 ? pl[7].Trim() : "";
-                        string hwc = pl.Length > 8 ? pl[8].Trim() : "";
+                        string vbState = pl.Length > 8 ? pl[8].Trim() : "";
+                        string vbmetaState = pl.Length > 9 ? pl[9].Trim() : "";
+                        string secLock = pl.Length > 10 ? pl[10].Trim() : "";
+                        string hwc = pl.Length > 11 ? pl[11].Trim() : "";
 
-                        bool? blUnlocked = null;
-                        if (flashLocked == "0") blUnlocked = true;
-                        else if (flashLocked == "1") blUnlocked = false;
+                        bool? blUnlocked = ParseBootloaderFromProps(flashLocked, vbState, vbmetaState, secLock);
 
                         string bat = "\u2014";
                         Match mb = Regex.Match(props ?? "", @"level:\s*(\d+)");
@@ -8673,11 +8956,11 @@ namespace TTMobileBridge
                     }
 
                     string flashLocked = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.flash.locked", 2000).Trim();
-                    string vbState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.verifiedbootstate", 2000).Trim().ToLowerInvariant();
+                    string vbState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.verifiedbootstate", 2000).Trim();
+                    string vbmetaState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.vbmeta.device_state", 2000).Trim();
+                    string secLock = RunCmd(tp.adbPath, sp + "shell getprop ro.secureboot.lockstate", 2000).Trim();
 
-                    bool? blUnlocked = null;
-                    if (flashLocked == "0" || vbState == "orange") blUnlocked = true;
-                    else if (flashLocked == "1" || vbState == "green") blUnlocked = false;
+                    bool? blUnlocked = ParseBootloaderFromProps(flashLocked, vbState, vbmetaState, secLock);
 
                     string batOut = RunCmd(tp.adbPath, sp + "shell dumpsys battery", 2500);
                     Match mb = Regex.Match(batOut ?? "", @"level:\s*(\d+)", RegexOptions.IgnoreCase);

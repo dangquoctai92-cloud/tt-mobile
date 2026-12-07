@@ -4324,6 +4324,7 @@ input:focus, select:focus, textarea:focus,
         <div class="fl-home-header">
           <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
           <div class="fl-home-actions">
+            <span class="fl-autodetect-pill" id="fl-home-autodetect" style="display:none" title="Cắm cáp USB bất kỳ máy nào (Samsung, Xiaomi, OPPO, Vivo, Realme, Honor) để tự nhận hãng &amp; Bootloader">⚡ Cắm cáp tự nhận hãng</span>
             <a class="fl-bridge-dl-btn" id="fl-btn-dl-bridge-home" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows để đồng bộ USB &amp; Up ROM">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
@@ -4529,7 +4530,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="mi-brand-logo" aria-label="Xiaomi"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.6.0 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-mi" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.7.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -4742,7 +4743,7 @@ input:focus, select:focus, textarea:focus,
             <div class="fl-ws-brand-badge" id="oem-brand-logo" aria-label="Hãng"></div>
           </div>
           <div class="fl-ws-right">
-            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.6.0 cho Windows">
+            <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-oem" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC v2.7.0 cho Windows">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
             </a>
@@ -5704,10 +5705,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2450"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2460"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2450';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2460';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -16815,6 +16816,19 @@ if ('serviceWorker' in navigator) {
   flex-wrap: wrap;
   margin-bottom: 24px;
 }
+.fl-autodetect-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  white-space: nowrap;
+}
 .fl-bridge-pill {
   display: inline-flex;
   align-items: center;
@@ -19423,6 +19437,10 @@ input:focus, select:focus, textarea:focus {
     bridgeInfo: null,
     bridgeSelfUpdating: false,
     heartbeatTimer: 0,
+    homeDetectTimer: 0,
+    homeDetecting: false,
+    lastAutoSig: '',
+    homeSuppressedSig: '',
     device: { port: '', mode: '', model: '', serial: '', bat: '', ready: false },
     slotFiles: {},
     slotEnabled: {},
@@ -19670,7 +19688,7 @@ input:focus, select:focus, textarea:focus {
           if (miEngBtn) miEngBtn.style.display = 'none';
         } else {
           miEngEl.classList.add('is-warn');
-          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.6.0)';
+          miEngTxt.textContent = 'Lõi nạp Xiaomi: Cần cập nhật App PC (v2.7.0)';
           if (miEngBtn) miEngBtn.style.display = '';
         }
       } else {
@@ -19723,7 +19741,7 @@ input:focus, select:focus, textarea:focus {
           if (oemEngBtn) oemEngBtn.style.display = 'none';
         } else {
           oemEngEl.classList.add('is-warn');
-          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.6.0)';
+          oemEngTxt.textContent = 'Lõi nạp OEM: Cần cập nhật App PC (v2.7.0)';
           if (oemEngBtn) oemEngBtn.style.display = '';
         }
       } else {
@@ -20089,6 +20107,8 @@ input:focus, select:focus, textarea:focus {
     if (step !== 'samsung' && typeof window.ttSamStopPoll === 'function') window.ttSamStopPoll();
     if (step !== 'xiaomi' && typeof window.ttMiStopPoll === 'function') window.ttMiStopPoll();
     if (step !== 'oem' && typeof window.ttOemStopPoll === 'function') window.ttOemStopPoll();
+    if (step === 'brands') startHomeAutoDetect();
+    else stopHomeAutoDetect();
   }
 
   function stopTimers() {
@@ -20167,6 +20187,7 @@ input:focus, select:focus, textarea:focus {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi quay lại chọn hãng.', 'warning');
       return;
     }
+    state.homeSuppressedSig = state.lastAutoSig || '';
     showStepView('brands', 'fl-enter-back');
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
   };
@@ -20250,11 +20271,11 @@ input:focus, select:focus, textarea:focus {
 
   window.ttFlashOnDownloadBridge = function(customMsg) {
     if (typeof toast === 'function') {
-      toast(customMsg || 'Đang tải TT-Mobile-Bridge-Win.zip (v2.6.0) — giải nén rồi bấm đúp Chay-TT-Bridge.bat, từ lần sau app tự cập nhật ngầm!', 'info');
+      toast(customMsg || 'Đang tải TT-Mobile-Bridge-Win.zip (v2.7.0) — giải nén rồi bấm đúp Chay-TT-Bridge.bat, từ lần sau app tự cập nhật ngầm!', 'info');
     }
   };
 
-  const TT_REQUIRED_BRIDGE_VER = '2.6.0';
+  const TT_REQUIRED_BRIDGE_VER = '2.7.0';
   function compareBridgeVer(a, b) {
     const pa = String(a || '').trim().split('.').map(x => parseInt(x, 10) || 0);
     const pb = String(b || '').trim().split('.').map(x => parseInt(x, 10) || 0);
@@ -20386,7 +20407,7 @@ input:focus, select:focus, textarea:focus {
     const tools = (state.bridgeInfo && state.bridgeInfo.tools) ? state.bridgeInfo.tools : null;
     if (!tools || !tools.driverAutoInstall) {
       const curVer = state.bridgeInfo && state.bridgeInfo.version ? String(state.bridgeInfo.version) : '?';
-      window.ttFlashDownloadBridge(`Bridge PC trên máy đang là bản cũ (v${curVer}). Đang tự tải bản mới v2.6.0 — giải nén & bấm đúp Chay-TT-Bridge.bat 1 lần cuối (từ sau sẽ tự động cập nhật ngầm)!`);
+      window.ttFlashDownloadBridge(`Bridge PC trên máy đang là bản cũ (v${curVer}). Đang tự tải bản mới v2.7.0 — giải nén & bấm đúp Chay-TT-Bridge.bat 1 lần cuối (từ sau sẽ tự động cập nhật ngầm)!`);
       return;
     }
 
@@ -20536,6 +20557,7 @@ input:focus, select:focus, textarea:focus {
         if (data.tools && data.tools.selfUpdateBuiltin && compareBridgeVer(data.version, TT_REQUIRED_BRIDGE_VER) < 0 && !state.bridgeSelfUpdating) {
           window.ttFlashSelfUpdateBridge(true);
         }
+        if (state.step === 'brands') startHomeAutoDetect();
         if (prevStatus !== 'online' || verbose) {
           logLine(`Đã kết nối Bridge PC (${data.version || 'local'}) tại ${state.bridgeUrl}.`, 'ok');
           if (typeof toast === 'function') toast('Đã kết nối Bridge PC — sẵn sàng nhận cáp USB!', 'success');
@@ -20572,6 +20594,7 @@ input:focus, select:focus, textarea:focus {
     } catch (_) { clearTimeout(tid); }
     state.bridgeStatus = 'offline';
     state.bridgeInfo = null;
+    stopHomeAutoDetect();
     renderBridgeBadges();
     if (verbose) {
       logLine(`Không thấy Bridge PC tại ${state.bridgeUrl}.`, 'warn');
@@ -20579,6 +20602,80 @@ input:focus, select:focus, textarea:focus {
     }
     return false;
   };
+
+  function updateHomeAutoDetectBadge() {
+    const badge = document.getElementById('fl-home-autodetect');
+    if (!badge) return;
+    const ready = state.bridgeStatus === 'online' && !!(state.bridgeInfo && state.bridgeInfo.tools && state.bridgeInfo.tools.autoDetectBuiltin);
+    badge.style.display = ready ? '' : 'none';
+  }
+
+  function stopHomeAutoDetect() {
+    if (state.homeDetectTimer) {
+      clearInterval(state.homeDetectTimer);
+      state.homeDetectTimer = 0;
+    }
+    updateHomeAutoDetectBadge();
+  }
+
+  async function pollHomeAutoDetect() {
+    const pg = document.getElementById('page-flash');
+    if (!pg || !pg.classList.contains('active') || state.step !== 'brands') {
+      stopHomeAutoDetect();
+      return;
+    }
+    if (state.homeDetecting || state.bridgeStatus !== 'online' || !state.bridgeInfo || !state.bridgeInfo.tools || !state.bridgeInfo.tools.autoDetectBuiltin) return;
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning) return;
+    state.homeDetecting = true;
+    try {
+      const r = await fetch(state.bridgeUrl + '/api/auto-detect');
+      if (r.ok) {
+        const d = await r.json();
+        if (d && d.connected && d.brand && DRIVER_BRAND_LABELS[d.brand]) {
+          const sig = [d.brand, d.connType, d.serial, d.model].join('|');
+          if (sig !== state.homeSuppressedSig) {
+            state.lastAutoSig = sig;
+            stopHomeAutoDetect();
+            window.ttFlashOpenBrand(d.brand);
+            if (typeof toast === 'function') {
+              const nameTxt = (d.commercialName || d.model) ? ` (${d.commercialName || d.model})` : '';
+              toast(`Tự nhận diện ${DRIVER_BRAND_LABELS[d.brand]}${nameTxt} — ${d.strategyHint || 'đã mở đúng hãng!'}`, 'success');
+            }
+          }
+        } else {
+          state.homeSuppressedSig = '';
+        }
+      }
+    } catch (_) {
+    } finally {
+      state.homeDetecting = false;
+    }
+  }
+
+  function startHomeAutoDetect() {
+    updateHomeAutoDetectBadge();
+    if (state.homeDetectTimer) {
+      clearInterval(state.homeDetectTimer);
+      state.homeDetectTimer = 0;
+    }
+    if (state.bridgeStatus !== 'online' || !state.bridgeInfo || !state.bridgeInfo.tools || !state.bridgeInfo.tools.autoDetectBuiltin) return;
+    const pg = document.getElementById('page-flash');
+    if (!pg || !pg.classList.contains('active') || state.step !== 'brands') return;
+    void pollHomeAutoDetect();
+    state.homeDetectTimer = setInterval(pollHomeAutoDetect, 2200);
+  }
+
+  function tryAutoSwitchBrand(d, currentBrand) {
+    if (!d || !d.brandMismatch || !d.detectedBrand) return false;
+    if (state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning) return false;
+    const target = String(d.detectedBrand).toLowerCase();
+    if (!DRIVER_BRAND_LABELS[target] || target === currentBrand) return false;
+    window.ttFlashOpenBrand(target);
+    if (typeof toast === 'function') {
+      toast(`Phát hiện máy ${DRIVER_BRAND_LABELS[target]} — đã tự động chuyển sang đúng hãng!`, 'info');
+    }
+    return true;
+  }
 
   window.ttFlashOpenBridgeModal = function() {
     const inp = document.getElementById('fl-bridge-url-input');
@@ -21552,6 +21649,7 @@ input:focus, select:focus, textarea:focus {
             return;
           }
         } else if (!sam.detected) {
+          if (tryAutoSwitchBrand(d, 'samsung')) return;
           setWaitStatusMsg('#sam-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }
@@ -23156,6 +23254,7 @@ input:focus, select:focus, textarea:focus {
             return;
           }
         } else if (!mi.detected) {
+          if (tryAutoSwitchBrand(d, 'xiaomi')) return;
           setWaitStatusMsg('#mi-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }
@@ -24414,6 +24513,7 @@ input:focus, select:focus, textarea:focus {
             return;
           }
         } else if (!oem.detected) {
+          if (tryAutoSwitchBrand(d, oem.brand)) return;
           setWaitStatusMsg('#oem-detect-waiting', (d && d.brandMismatch && d.mismatchMsg) ? d.mismatchMsg : '');
         }
       }

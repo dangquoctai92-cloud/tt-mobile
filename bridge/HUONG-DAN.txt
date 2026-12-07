@@ -1,4 +1,4 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.6.0 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.7.0 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
 ================================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
@@ -8,7 +8,8 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), Kiem tra cap nhat Bridge PC, hoac Tat Bridge PC.
 
-TINH NANG TU DONG HOA HOAN TOAN (v2.6.0):
+TINH NANG TU DONG HOA HOAN TOAN (v2.7.0):
+- Cam cap tu nhan hang & Bootloader (/api/auto-detect): o man hinh chon hang, cam bat ky may nao (Samsung / Xiaomi / OPPO / Vivo / Realme / Honor) la tu dong mo dung hang va chon dung phuong thuc nap theo trang thai Bootloader.
 - Tu dong cap nhat ngam (Auto-Update co kiem tra SHA-256): moi khi co ban Bridge PC moi, app tu tai ve & khoi dong lai ngam chi trong vai giay — chi can cai 1 lan duy nhat!
 - Tu dong tai & cai dat 1 cham ngay trong app (khong chuyen trang web) cho du 6 hang Driver USB co chu ky so hop le:
   Samsung (WHQL CAB + bo cai Samsung .exe du phong), Xiaomi (WHQL xiaomiwinusb + Google), OPPO & Realme (WHQL Google + Qualcomm 9008 + MediaTek VCOM), Vivo (bo cai chinh hang co chu ky vivo), Honor/Huawei (WHQL Huawei/Honor Suite).
