@@ -2694,10 +2694,13 @@ namespace TTMobileBridge
             }
             catch { }
 
-            lock (_lock)
+            if (list.Count > 0)
             {
-                _cache[model] = list;
-                _cacheTime[model] = DateTime.UtcNow;
+                lock (_lock)
+                {
+                    _cache[model] = list;
+                    _cacheTime[model] = DateTime.UtcNow;
+                }
             }
             return list;
         }
@@ -3062,7 +3065,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.8.0";
+        public const string BRIDGE_VERSION = "2.8.1";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
@@ -3657,21 +3660,23 @@ namespace TTMobileBridge
                     }
 
                     string bodyText = "";
-                    if (contentLength > 0 && headerEnd + 4 <= read)
+                    if (contentLength > 0 && contentLength <= 2 * 1024 * 1024 && headerEnd + 4 <= read)
                     {
                         int headerByteLen = Encoding.UTF8.GetByteCount(rawHead.Substring(0, headerEnd)) + 4;
-                        MemoryStream msBody = new MemoryStream();
-                        if (read > headerByteLen)
+                        using (MemoryStream msBody = new MemoryStream())
                         {
-                            msBody.Write(buf, headerByteLen, read - headerByteLen);
+                            if (read > headerByteLen)
+                            {
+                                msBody.Write(buf, headerByteLen, read - headerByteLen);
+                            }
+                            while (msBody.Length < contentLength)
+                            {
+                                int n = ns.Read(buf, 0, buf.Length);
+                                if (n <= 0) break;
+                                msBody.Write(buf, 0, n);
+                            }
+                            bodyText = Encoding.UTF8.GetString(msBody.ToArray(), 0, (int)Math.Min(msBody.Length, contentLength));
                         }
-                        while (msBody.Length < contentLength)
-                        {
-                            int n = ns.Read(buf, 0, buf.Length);
-                            if (n <= 0) break;
-                            msBody.Write(buf, 0, n);
-                        }
-                        bodyText = Encoding.UTF8.GetString(msBody.ToArray(), 0, (int)Math.Min(msBody.Length, contentLength));
                     }
 
                     if (method == "OPTIONS")
@@ -4635,13 +4640,18 @@ namespace TTMobileBridge
                 psi.RedirectStandardError = true;
                 psi.CreateNoWindow = true;
                 psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
                 using (Process p = Process.Start(psi))
                 {
-                    string outTxt = p.StandardOutput.ReadToEnd();
+                    Task<string> outTask = p.StandardOutput.ReadToEndAsync();
+                    Task<string> errTask = p.StandardError.ReadToEndAsync();
                     if (!p.WaitForExit(timeoutMs))
                     {
                         try { p.Kill(); } catch { }
                     }
+                    try { errTask.Wait(200); } catch { }
+                    string outTxt = "";
+                    try { if (outTask.Wait(350)) outTxt = outTask.Result; } catch { }
                     return outTxt ?? "";
                 }
             }
@@ -4666,14 +4676,16 @@ namespace TTMobileBridge
                 psi.StandardErrorEncoding = Encoding.UTF8;
                 using (Process p = Process.Start(psi))
                 {
+                    Task<string> outTask = p.StandardOutput.ReadToEndAsync();
                     Task<string> errTask = p.StandardError.ReadToEndAsync();
-                    string outTxt = p.StandardOutput.ReadToEnd();
                     if (!p.WaitForExit(timeoutMs))
                     {
                         try { p.Kill(); } catch { }
                     }
+                    string outTxt = "";
                     string errTxt = "";
-                    try { if (errTask.Wait(400)) errTxt = errTask.Result; } catch { }
+                    try { if (outTask.Wait(350)) outTxt = outTask.Result; } catch { }
+                    try { if (errTask.Wait(350)) errTxt = errTask.Result; } catch { }
                     return ((outTxt ?? "") + "\n" + (errTxt ?? "")).Trim();
                 }
             }
@@ -4711,7 +4723,7 @@ namespace TTMobileBridge
 
                 if (!string.IsNullOrEmpty(adbSerial))
                 {
-                    string propsRaw = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop sys.oem_unlock_allowed; echo '@@'; getprop ro.oem_unlock_supported; echo '@@'; getprop ro.boot.warranty_bit; echo '@@'; getprop ro.boot.kg.status; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.product.manufacturer\"", 3500);
+                    string propsRaw = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop sys.oem_unlock_allowed; echo '@@'; getprop ro.oem_unlock_supported; echo '@@'; getprop ro.boot.warranty_bit; echo '@@'; getprop ro.boot.kg.status; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.product.manufacturer; echo '@@'; getprop ro.boot.vbmeta.device_state; echo '@@'; getprop ro.secureboot.lockstate\"", 3500);
                     string[] segs = propsRaw.Split(new[] { "@@" }, StringSplitOptions.None);
                     string flashLocked = segs.Length > 0 ? segs[0].Trim() : "";
                     string verified = segs.Length > 1 ? segs[1].Trim().ToLowerInvariant() : "";
@@ -4721,10 +4733,11 @@ namespace TTMobileBridge
                     string kgStatus = segs.Length > 5 ? segs[5].Trim() : "";
                     string model = segs.Length > 6 ? segs[6].Trim() : "";
                     string mfg = segs.Length > 7 ? segs[7].Trim() : "";
+                    string vbmetaState = segs.Length > 8 ? segs[8].Trim() : "";
+                    string secLock = segs.Length > 9 ? segs[9].Trim() : "";
 
-                    string st = "unknown";
-                    if (flashLocked == "0" || verified == "orange") st = "unlocked";
-                    else if (flashLocked == "1" || verified == "green") st = "locked";
+                    bool? blParsed = ParseBootloaderFromProps(flashLocked, verified, vbmetaState, secLock);
+                    string st = blParsed.HasValue ? (blParsed.Value ? "unlocked" : "locked") : "unknown";
 
                     res["connected"] = true;
                     res["channel"] = "adb";
@@ -4770,8 +4783,14 @@ namespace TTMobileBridge
                 {
                     string fbInfo = RunCmdCombined(tp.fastbootPath, "getvar unlocked", 3000) + "\n" +
                                     RunCmdCombined(tp.fastbootPath, "oem device-info", 3000) + "\n" +
+                                    RunCmdCombined(tp.fastbootPath, "oem lock-state info", 2500) + "\n" +
+                                    RunCmdCombined(tp.fastbootPath, "oem get-bootinfo", 2500) + "\n" +
                                     RunCmdCombined(tp.fastbootPath, "getvar product", 2500);
                     Match mUnl = Regex.Match(fbInfo, @"(?:unlocked|Device unlocked)\s*:\s*(yes|true|no|false)", RegexOptions.IgnoreCase);
+                    if (!mUnl.Success)
+                    {
+                        mUnl = Regex.Match(fbInfo, @"(?:FB LockState|USER LockState)\s*:\s*(UNLOCKED|LOCKED)", RegexOptions.IgnoreCase);
+                    }
                     Match mProd = Regex.Match(fbInfo, @"product\s*:\s*(\S+)", RegexOptions.IgnoreCase);
 
                     res["connected"] = true;
@@ -4781,7 +4800,7 @@ namespace TTMobileBridge
                     if (mUnl.Success)
                     {
                         string v = mUnl.Groups[1].Value.ToLowerInvariant();
-                        bool isUnl = (v == "yes" || v == "true");
+                        bool isUnl = (v == "yes" || v == "true" || v == "unlocked");
                         res["status"] = isUnl ? "unlocked" : "locked";
                         res["label"] = isUnl ? "\u0110\u00e3 Unlock Bootloader" : "\u0110ang Kh\u00f3a (Locked)";
                         res["hint"] = isUnl
@@ -4801,9 +4820,10 @@ namespace TTMobileBridge
             // 3. Check Samsung Download Mode / Modem via WMI
             try
             {
-                ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
                     "SELECT Name, DeviceID, PNPClass FROM Win32_PnPEntity WHERE DeviceID LIKE '%VID_04E8%' AND Status='OK'"
-                );
+                ))
+                {
                 bool hasSamUsb = false;
                 bool hasDlMode = false;
                 string modemCom = "";
@@ -4858,6 +4878,7 @@ namespace TTMobileBridge
                     res["label"] = "C\u1ea7n b\u1eadt G\u1ee1 l\u1ed7i USB (ADB)";
                     res["hint"] = "\u0110\u00e3 th\u1ea5y c\u00e1p Samsung MTP/Modem nh\u01b0ng ch\u01b0a b\u1eadt ADB. B\u1eadt G\u1ee1 l\u1ed7i USB \u0111\u1ec3 \u0111\u1ecdc ch\u00ednh x\u00e1c Unlock Bootloader, OEM Unlock v\u00e0 Knox.";
                     return res;
+                }
                 }
             }
             catch { }
@@ -5020,9 +5041,10 @@ namespace TTMobileBridge
 
             try
             {
-                ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
                     "SELECT Name, DeviceID, PNPClass FROM Win32_PnPEntity WHERE DeviceID LIKE '%VID_04E8%' AND Status='OK'"
-                );
+                ))
+                {
                 foreach (ManagementObject obj in searcher.Get())
                 {
                     string name = Convert.ToString(obj["Name"] ?? "");
@@ -5059,6 +5081,7 @@ namespace TTMobileBridge
                         }
                         if (string.IsNullOrEmpty(mtpName)) mtpName = name;
                     }
+                }
                 }
             }
             catch (Exception ex)
@@ -5144,26 +5167,32 @@ namespace TTMobileBridge
                 string devList = RunCmd(tp.adbPath, "devices -l", 3000);
                 string adbSerial = "";
                 string adbModelProp = "";
+                string sideloadSerial = "";
                 string[] dlLines = devList.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < dlLines.Length; i++)
                 {
                     string ln = dlLines[i].Trim();
                     if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                    Match mSide = Regex.Match(ln, @"^(\S+)\s+sideload\b", RegexOptions.IgnoreCase);
+                    if (mSide.Success && string.IsNullOrEmpty(sideloadSerial))
+                    {
+                        sideloadSerial = mSide.Groups[1].Value;
+                        continue;
+                    }
                     Match mDev = Regex.Match(ln, @"^(\S+)\s+device\b(.*)$");
-                    if (mDev.Success)
+                    if (mDev.Success && string.IsNullOrEmpty(adbSerial))
                     {
                         adbSerial = mDev.Groups[1].Value;
                         Match mMod = Regex.Match(mDev.Groups[2].Value, @"model:(\S+)");
                         if (mMod.Success) adbModelProp = mMod.Groups[1].Value;
-                        break;
                     }
                 }
 
                 if (!string.IsNullOrEmpty(adbSerial))
                 {
-                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.model; getprop ro.csc.sales_code; getprop ril.sales_code; getprop ro.bootloader; getprop ro.build.version.release; getprop ro.product.brand; getprop ro.product.manufacturer; dumpsys battery\"", 3500);
-                    string[] pl = props.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
-                    string adbRawModel = pl.Length >= 1 ? pl[0].Trim() : adbModelProp;
+                    string props = RunCmd(tp.adbPath, "-s " + adbSerial + " shell \"getprop ro.product.model; echo '@@'; getprop ro.csc.sales_code; echo '@@'; getprop ril.sales_code; echo '@@'; getprop ro.bootloader; echo '@@'; getprop ro.build.version.release; echo '@@'; getprop ro.product.brand; echo '@@'; getprop ro.product.manufacturer; echo '@@'; dumpsys battery\"", 3500);
+                    string[] pl = props.Split(new[] { "@@" }, StringSplitOptions.None);
+                    string adbRawModel = (pl.Length >= 1 && !string.IsNullOrWhiteSpace(pl[0])) ? pl[0].Trim() : adbModelProp;
                     string adbBrandStr = pl.Length >= 6 ? pl[5].Trim() : "";
                     string adbMfrStr = pl.Length >= 7 ? pl[6].Trim() : "";
                     string identified = IdentifyAdbBrand(adbBrandStr, adbMfrStr, adbRawModel, "");
@@ -5184,7 +5213,7 @@ namespace TTMobileBridge
 
                     if (pl.Length >= 1 && !string.IsNullOrWhiteSpace(pl[0]))
                     {
-                        string mCode = NormalizeModel(pl[0]);
+                        string mCode = NormalizeModel(pl[0].Trim());
                         if (!string.IsNullOrEmpty(mCode)) res["modelCode"] = mCode;
                     }
                     else if (!string.IsNullOrEmpty(adbModelProp))
@@ -5207,11 +5236,60 @@ namespace TTMobileBridge
                     {
                         res["androidVersion"] = "Android " + pl[4].Trim();
                     }
-                    Match mBat = Regex.Match(props, @"level:\s*(\d+)");
+                    string batBlock = pl.Length >= 8 ? pl[7] : props;
+                    Match mBat = Regex.Match(batBlock, @"level:\s*(\d+)");
                     if (mBat.Success) res["bat"] = mBat.Groups[1].Value + "%";
 
                     if (!res.ContainsKey("port")) res["port"] = "ADB (" + adbSerial + ")";
                     if (!(bool)res["inDownloadMode"]) res["mode"] = "ADB + MTP Ready";
+                }
+                else if (!(bool)res["connected"] && !string.IsNullOrEmpty(sideloadSerial))
+                {
+                    string slBrand = IdentifyBrandFromUsbVid(GetConnectedUsbDeviceIds(), "");
+                    if (string.IsNullOrEmpty(slBrand))
+                    {
+                        try
+                        {
+                            Dictionary<string, string> miInfo = MiAssistantAdbClient.ReadDeviceInfo(sideloadSerial);
+                            if (miInfo != null && miInfo.ContainsKey("device") && !string.IsNullOrEmpty(miInfo["device"]))
+                            {
+                                slBrand = "xiaomi";
+                            }
+                        }
+                        catch { }
+                    }
+                    if (!string.IsNullOrEmpty(slBrand) && slBrand != "samsung")
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = slBrand.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} o che do Recovery Sideload — tu dong chuyen sang dung hang!", slBrand.ToUpperInvariant());
+                        return res;
+                    }
+                }
+            }
+
+            if (!(bool)res["connected"] && !res.ContainsKey("brandMismatch") && !string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 1800);
+                Match fm = Regex.Match(fbDev ?? "", @"^(\S+)\s+fastboot\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (fm.Success)
+                {
+                    string fbSer = fm.Groups[1].Value.Trim();
+                    string fbInfo = RunCmdCombined(tp.fastbootPath, "-s " + fbSer + " getvar product", 1800);
+                    Match mp = Regex.Match(fbInfo, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
+                    string fbProd = mp.Success ? mp.Groups[1].Value.Trim() : "";
+                    string fbBrand = IdentifyBrandFromUsbVid(GetConnectedUsbDeviceIds(), fbProd);
+                    if (string.IsNullOrEmpty(fbBrand) && _miCatalog != null && !string.IsNullOrEmpty(fbProd) && !string.IsNullOrEmpty(_miCatalog.LookupCommercialName(fbProd)))
+                    {
+                        fbBrand = "xiaomi";
+                    }
+                    if (!string.IsNullOrEmpty(fbBrand) && fbBrand != "samsung")
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = fbBrand.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua Fastboot — tu dong chuyen sang dung hang!", fbBrand.ToUpperInvariant(), string.IsNullOrEmpty(fbProd) ? fbBrand : fbProd);
+                        return res;
+                    }
                 }
             }
 
@@ -5578,6 +5656,7 @@ namespace TTMobileBridge
             try { if (!Directory.Exists(dir)) Directory.CreateDirectory(dir); } catch { }
             res["ok"] = true;
             res["path"] = chosenPath;
+            res["savePath"] = chosenPath;
             res["dir"] = dir;
             res["name"] = Path.GetFileName(chosenPath);
             return res;
@@ -5586,32 +5665,75 @@ namespace TTMobileBridge
         private Dictionary<string, object> RunDeviceAction(string action)
         {
             Dictionary<string, object> res = new Dictionary<string, object>();
+            if (action == "check-bootloader") return CheckBootloader();
+            if (action == "info" || action == "scan") return DetectSamsung();
+
             ToolPaths tp = LocateTools();
-            if (string.IsNullOrEmpty(tp.adbPath))
+            if (string.IsNullOrEmpty(tp.adbPath) && string.IsNullOrEmpty(tp.fastbootPath))
             {
                 res["ok"] = false;
-                res["error"] = "Chua co adb.exe trong Bridge PC. Hay bam 'Cai tu dong ADB / Fastboot'.";
+                res["error"] = "Chua co adb.exe/fastboot.exe trong Bridge PC. Hay bam 'Cai tu dong ADB / Fastboot'.";
                 return res;
             }
-            string args = "";
-            if (action == "reboot-download") args = "reboot download";
-            else if (action == "reboot-fastboot") args = "reboot bootloader";
-            else if (action == "reboot-system") args = "reboot";
-            else if (action == "check-bootloader") return CheckBootloader();
-            else if (action == "info" || action == "scan")
-            {
-                return DetectSamsung();
-            }
+
+            string adbArgs = "";
+            string fbArgs = "";
+            if (action == "reboot-download") adbArgs = "reboot download";
+            else if (action == "reboot-fastboot") { adbArgs = "reboot bootloader"; fbArgs = "reboot bootloader"; }
+            else if (action == "reboot-system") { adbArgs = "reboot"; fbArgs = "reboot"; }
             else
             {
                 res["ok"] = false;
                 res["error"] = "Lenh khong ho tro: " + action;
                 return res;
             }
-            string outTxt = RunCmd(tp.adbPath, args, 5000);
-            res["ok"] = true;
+
+            if (!string.IsNullOrEmpty(fbArgs) && !string.IsNullOrEmpty(tp.fastbootPath))
+            {
+                string fbDev = RunCmdCombined(tp.fastbootPath, "devices", 2000);
+                Match fm = Regex.Match(fbDev ?? "", @"^(\S+)\s+fastboot\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (fm.Success)
+                {
+                    string fbOut = RunCmdCombined(tp.fastbootPath, "-s " + fm.Groups[1].Value.Trim() + " " + fbArgs, 5000);
+                    bool fbErr = fbOut.IndexOf("FAILED", StringComparison.OrdinalIgnoreCase) >= 0 || fbOut.IndexOf("error:", StringComparison.OrdinalIgnoreCase) >= 0;
+                    res["ok"] = !fbErr;
+                    res["action"] = action;
+                    res["output"] = fbOut.Trim();
+                    if (fbErr) res["error"] = fbOut.Trim();
+                    return res;
+                }
+            }
+
+            if (string.IsNullOrEmpty(tp.adbPath))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua co adb.exe trong Bridge PC. Hay bam 'Cai tu dong ADB / Fastboot'.";
+                return res;
+            }
+            string devList = RunCmd(tp.adbPath, "devices", 2000);
+            string adbSer = "";
+            foreach (string rawLn in (devList ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string ln = rawLn.Trim();
+                if (ln.StartsWith("List of devices", StringComparison.OrdinalIgnoreCase)) continue;
+                Match dm = Regex.Match(ln, @"^(\S+)\s+device\b");
+                if (dm.Success) { adbSer = dm.Groups[1].Value.Trim(); break; }
+            }
+            if (string.IsNullOrEmpty(adbSer))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua thay thiet bi ADB san sang (hay bat Go loi USB hoac cho phep uy quyen tren dien thoai).";
+                return res;
+            }
+            string outTxt = RunCmdCombined(tp.adbPath, "-s " + adbSer + " " + adbArgs, 5000);
+            bool hasErr = outTxt.IndexOf("error:", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                          outTxt.IndexOf("no devices", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                          outTxt.IndexOf("unauthorized", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                          outTxt.IndexOf("offline", StringComparison.OrdinalIgnoreCase) >= 0;
+            res["ok"] = !hasErr;
             res["action"] = action;
             res["output"] = outTxt.Trim();
+            if (hasErr) res["error"] = outTxt.Trim();
             return res;
         }
 
@@ -5685,9 +5807,10 @@ namespace TTMobileBridge
                     bool adbOk = dev.ContainsKey("adbReady") && (bool)dev["adbReady"] && !string.IsNullOrEmpty(tp.adbPath);
                     if (adbOk)
                     {
+                        string adbSer = dev.ContainsKey("serial") ? Convert.ToString(dev["serial"] ?? "") : "";
                         AddFlashLog("Dang tu dong khoi dong dien thoai vao Download Mode qua ADB...");
                         SetFlashProgress(1, 0, 16, "—", "Dang chuyen may vao Download Mode (ADB)...");
-                        RunCmd(tp.adbPath, "reboot download", 4000);
+                        RunCmd(tp.adbPath, (string.IsNullOrEmpty(adbSer) ? "" : ("-s " + adbSer + " ")) + "reboot download", 4000);
                     }
                     else
                     {
@@ -6621,9 +6744,18 @@ namespace TTMobileBridge
                     {
                         ExecuteDriverMethod(primaryKind, primaryUrls, silentArgs, folderKey, brandNorm, label, detectKey);
                     }
-                    catch (System.ComponentModel.Win32Exception)
+                    catch (System.ComponentModel.Win32Exception w32)
                     {
-                        throw;
+                        if (w32.NativeErrorCode == 1223) throw;
+                        if (!string.IsNullOrEmpty(fallbackKind) && fallbackUrls != null && fallbackUrls.Length > 0)
+                        {
+                            LogLine("[WARN] Goi Driver chinh cho " + label + " gap loi (" + w32.Message + "), dang tu chuyen sang nguon du phong...");
+                            ExecuteDriverMethod(fallbackKind, fallbackUrls, silentArgs, folderKey, brandNorm, label, detectKey);
+                        }
+                        else
+                        {
+                            throw new InvalidOperationException(w32.Message, w32);
+                        }
                     }
                     catch (Exception primaryEx)
                     {
@@ -6648,14 +6780,26 @@ namespace TTMobileBridge
                     }
                     LogLine("[OK] Tu dong cai xong Driver " + label + " (detected=" + okNow + ").");
                 }
-                catch (System.ComponentModel.Win32Exception)
+                catch (System.ComponentModel.Win32Exception w32ex)
                 {
-                    lock (_drvSetupLock)
+                    if (w32ex.NativeErrorCode == 1223)
                     {
-                        _drvSetupStatus = "cancelled";
-                        _drvSetupMsg = "Da huy cap quyen Administrator (UAC).";
+                        lock (_drvSetupLock)
+                        {
+                            _drvSetupStatus = "cancelled";
+                            _drvSetupMsg = "Da huy cap quyen Administrator (UAC).";
+                        }
+                        LogLine("[WARN] Nguoi dung huy cap quyen Administrator khi cai USB Driver " + label + ".");
                     }
-                    LogLine("[WARN] Nguoi dung huy cap quyen Administrator khi cai USB Driver " + label + ".");
+                    else
+                    {
+                        lock (_drvSetupLock)
+                        {
+                            _drvSetupStatus = "error:" + w32ex.Message;
+                            _drvSetupMsg = w32ex.Message;
+                        }
+                        LogLine("[ERR] Install USB Driver (" + label + ") failed (Win32 " + w32ex.NativeErrorCode + "): " + w32ex.Message);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -7473,6 +7617,16 @@ namespace TTMobileBridge
                     string prod = "";
                     Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
                     if (mp.Success) prod = mp.Groups[1].Value.Trim().ToLowerInvariant();
+
+                    string pnpFb = GetConnectedUsbDeviceIds();
+                    string fbBrand = IdentifyBrandFromUsbVid(pnpFb, prod);
+                    if (!string.IsNullOrEmpty(fbBrand) && fbBrand != "xiaomi")
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = fbBrand.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua Fastboot — tu dong chuyen sang dung hang!", fbBrand.ToUpperInvariant(), string.IsNullOrEmpty(prod) ? fbBrand : prod);
+                        return res;
+                    }
 
                     bool? blUnlocked = null;
                     Match mu = Regex.Match(infoTxt, @"unlocked:\s*(\S+)", RegexOptions.IgnoreCase);
@@ -8883,6 +9037,20 @@ namespace TTMobileBridge
                     if (mp.Success) prod = mp.Groups[1].Value.Trim();
                     Match mpm = Regex.Match(infoTxt, @"(?:model:|get-product-model:)\s*([^\r\n]+)", RegexOptions.IgnoreCase);
                     string modelName = mpm.Success ? mpm.Groups[1].Value.Replace("(bootloader)", "").Trim() : prod;
+
+                    string fbBrand = IdentifyBrandFromUsbVid(GetConnectedUsbDeviceIds(), string.IsNullOrEmpty(modelName) ? prod : modelName);
+                    if (string.IsNullOrEmpty(fbBrand) && _miCatalog != null && !string.IsNullOrEmpty(prod) && !string.IsNullOrEmpty(_miCatalog.LookupCommercialName(prod)))
+                    {
+                        fbBrand = "xiaomi";
+                    }
+                    if (!string.IsNullOrEmpty(fbBrand) && fbBrand != brand)
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = fbBrand.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} ({1}) qua Fastboot — tu dong chuyen sang dung hang!", fbBrand.ToUpperInvariant(), string.IsNullOrEmpty(modelName) ? fbBrand : modelName);
+                        return res;
+                    }
+
                     Match mbn = Regex.Match(infoTxt, @"(?:build number:|get-build-number:)\s*([^\r\n]+)", RegexOptions.IgnoreCase);
                     string buildVer = mbn.Success ? mbn.Groups[1].Value.Replace("(bootloader)", "").Trim() : "";
                     Match mvc = Regex.Match(infoTxt, @"vendorcountry:\s*(\S+)", RegexOptions.IgnoreCase);
@@ -8896,8 +9064,8 @@ namespace TTMobileBridge
                         if (uv == "yes" || uv == "true" || uv == "1") blUnlocked = true;
                         else if (uv == "no" || uv == "false" || uv == "0") blUnlocked = false;
                     }
-                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*true|FB LockState:\s*UNLOCKED|USER LockState:\s*UNLOCKED|unlocked", RegexOptions.IgnoreCase)
-                             && !Regex.IsMatch(infoTxt, @"Device unlocked:\s*false|LOCKED", RegexOptions.IgnoreCase))
+                    else if (Regex.IsMatch(infoTxt, @"Device unlocked:\s*true|FB LockState:\s*UNLOCKED|USER LockState:\s*UNLOCKED", RegexOptions.IgnoreCase)
+                             && !Regex.IsMatch(infoTxt, @"Device unlocked:\s*false|FB LockState:\s*LOCKED|USER LockState:\s*LOCKED", RegexOptions.IgnoreCase))
                     {
                         blUnlocked = true;
                     }
@@ -8948,6 +9116,27 @@ namespace TTMobileBridge
 
                 if (!string.IsNullOrEmpty(sideloadSerial))
                 {
+                    string slBrand = IdentifyBrandFromUsbVid(GetConnectedUsbDeviceIds(), "");
+                    if (string.IsNullOrEmpty(slBrand))
+                    {
+                        try
+                        {
+                            Dictionary<string, string> miInfo = MiAssistantAdbClient.ReadDeviceInfo(sideloadSerial);
+                            if (miInfo != null && miInfo.ContainsKey("device") && !string.IsNullOrEmpty(miInfo["device"]))
+                            {
+                                slBrand = "xiaomi";
+                            }
+                        }
+                        catch { }
+                    }
+                    if (!string.IsNullOrEmpty(slBrand) && slBrand != brand)
+                    {
+                        res["brandMismatch"] = true;
+                        res["detectedBrand"] = slBrand.ToUpperInvariant();
+                        res["mismatchMsg"] = string.Format("Dang cam may {0} o che do Recovery Sideload — tu dong chuyen sang dung hang!", slBrand.ToUpperInvariant());
+                        return res;
+                    }
+
                     Dictionary<string, object> st = ResolveOemStrategy(brand, "sideload", null);
                     res["connected"] = true;
                     res["connType"] = "sideload";
@@ -8965,20 +9154,26 @@ namespace TTMobileBridge
                 if (!string.IsNullOrEmpty(adbSerial))
                 {
                     string sp = "-s " + adbSerial + " ";
-                    string adbBrand = RunCmd(tp.adbPath, sp + "shell getprop ro.product.brand", 2500).Trim();
-                    string adbMfr = RunCmd(tp.adbPath, sp + "shell getprop ro.product.manufacturer", 2500).Trim();
-                    string model = RunCmd(tp.adbPath, sp + "shell getprop ro.product.model", 2500).Trim();
-                    string device = RunCmd(tp.adbPath, sp + "shell getprop ro.product.device", 2500).Trim();
-                    string market = RunCmd(tp.adbPath, sp + "shell getprop ro.oppo.market.name", 2000).Trim();
-                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vendor.oplus.market.name", 2000).Trim();
-                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.market.name", 2000).Trim();
-                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop ro.config.marketing_name", 2000).Trim();
-                    if (string.IsNullOrEmpty(market)) market = RunCmd(tp.adbPath, sp + "shell getprop msc.config.marketing_name", 2000).Trim();
+                    string propsRaw = RunCmd(
+                        tp.adbPath,
+                        sp + "shell \"getprop ro.product.brand; echo '@@'; getprop ro.product.manufacturer; echo '@@'; getprop ro.product.model; echo '@@'; getprop ro.product.device; echo '@@'; getprop ro.oppo.market.name; echo '@@'; getprop ro.vendor.oplus.market.name; echo '@@'; getprop ro.vivo.market.name; echo '@@'; getprop ro.config.marketing_name; echo '@@'; getprop msc.config.marketing_name; echo '@@'; getprop ro.build.version.ota; echo '@@'; getprop ro.vivo.product.version; echo '@@'; getprop ro.comp.real.hl.product_base_version; echo '@@'; getprop ro.build.display.id; echo '@@'; getprop ro.oplus.regionmark; echo '@@'; getprop ro.vivo.country.code; echo '@@'; getprop ro.hw.country; echo '@@'; getprop ro.boot.flash.locked; echo '@@'; getprop ro.boot.verifiedbootstate; echo '@@'; getprop ro.boot.vbmeta.device_state; echo '@@'; getprop ro.secureboot.lockstate; echo '@@'; dumpsys battery\"",
+                        3500
+                    );
+                    string[] segs = (propsRaw ?? "").Split(new[] { "@@" }, StringSplitOptions.None);
+                    string adbBrand = segs.Length > 0 ? segs[0].Trim() : "";
+                    string adbMfr = segs.Length > 1 ? segs[1].Trim() : "";
+                    string model = segs.Length > 2 ? segs[2].Trim() : "";
+                    string device = segs.Length > 3 ? segs[3].Trim() : "";
+                    string market = segs.Length > 4 ? segs[4].Trim() : "";
+                    if (string.IsNullOrEmpty(market) && segs.Length > 5) market = segs[5].Trim();
+                    if (string.IsNullOrEmpty(market) && segs.Length > 6) market = segs[6].Trim();
+                    if (string.IsNullOrEmpty(market) && segs.Length > 7) market = segs[7].Trim();
+                    if (string.IsNullOrEmpty(market) && segs.Length > 8) market = segs[8].Trim();
 
-                    string buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.version.ota", 2000).Trim();
-                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.product.version", 2000).Trim();
-                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.comp.real.hl.product_base_version", 2000).Trim();
-                    if (string.IsNullOrEmpty(buildId)) buildId = RunCmd(tp.adbPath, sp + "shell getprop ro.build.display.id", 2000).Trim();
+                    string buildId = segs.Length > 9 ? segs[9].Trim() : "";
+                    if (string.IsNullOrEmpty(buildId) && segs.Length > 10) buildId = segs[10].Trim();
+                    if (string.IsNullOrEmpty(buildId) && segs.Length > 11) buildId = segs[11].Trim();
+                    if (string.IsNullOrEmpty(buildId) && segs.Length > 12) buildId = segs[12].Trim();
 
                     string detectedOem = IdentifyAdbBrand(adbBrand, adbMfr, model, market + " " + buildId);
                     if (!string.IsNullOrEmpty(detectedOem) && detectedOem != brand)
@@ -8989,9 +9184,9 @@ namespace TTMobileBridge
                         return res;
                     }
 
-                    string rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.oplus.regionmark", 2000).Trim();
-                    if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.vivo.country.code", 2000).Trim();
-                    if (string.IsNullOrEmpty(rgn)) rgn = RunCmd(tp.adbPath, sp + "shell getprop ro.hw.country", 2000).Trim();
+                    string rgn = segs.Length > 13 ? segs[13].Trim() : "";
+                    if (string.IsNullOrEmpty(rgn) && segs.Length > 14) rgn = segs[14].Trim();
+                    if (string.IsNullOrEmpty(rgn) && segs.Length > 15) rgn = segs[15].Trim();
                     if (string.IsNullOrEmpty(rgn) && brand == "honor" && !string.IsNullOrEmpty(buildId))
                     {
                         if (buildId.IndexOf("(C636", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "SEA/C636";
@@ -9001,16 +9196,16 @@ namespace TTMobileBridge
                         else if (buildId.IndexOf("(C675", StringComparison.OrdinalIgnoreCase) >= 0) rgn = "IN/C675";
                     }
 
-                    string flashLocked = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.flash.locked", 2000).Trim();
-                    string vbState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.verifiedbootstate", 2000).Trim();
-                    string vbmetaState = RunCmd(tp.adbPath, sp + "shell getprop ro.boot.vbmeta.device_state", 2000).Trim();
-                    string secLock = RunCmd(tp.adbPath, sp + "shell getprop ro.secureboot.lockstate", 2000).Trim();
+                    string flashLocked = segs.Length > 16 ? segs[16].Trim() : "";
+                    string vbState = segs.Length > 17 ? segs[17].Trim() : "";
+                    string vbmetaState = segs.Length > 18 ? segs[18].Trim() : "";
+                    string secLock = segs.Length > 19 ? segs[19].Trim() : "";
 
                     bool? blUnlocked = ParseBootloaderFromProps(flashLocked, vbState, vbmetaState, secLock);
 
-                    string batOut = RunCmd(tp.adbPath, sp + "shell dumpsys battery", 2500);
+                    string batOut = segs.Length > 20 ? segs[20] : "";
                     Match mb = Regex.Match(batOut ?? "", @"level:\s*(\d+)", RegexOptions.IgnoreCase);
-                    string bat = mb.Success ? (mb.Groups[1].Value + "%") : "-";
+                    string bat = mb.Success ? (mb.Groups[1].Value + "%") : "\u2014";
 
                     Dictionary<string, object> st = ResolveOemStrategy(brand, "adb", blUnlocked);
                     res["connected"] = true;
@@ -9543,6 +9738,7 @@ namespace TTMobileBridge
                 }
                 _oemFlash = new FlashJobState();
                 _oemFlash.running = true;
+                _oemFlash.model = GetStr(body, "model");
                 _oemFlash.stageMsg = "Dang khoi tao quy trinh " + brand.ToUpperInvariant() + "...";
                 _oemFlash.startedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.startedAtMs;
@@ -9936,10 +10132,18 @@ namespace TTMobileBridge
                     using (Process proc = Process.Start(psi))
                     {
                         lock (_oemFlashLock) _oemFlash.activeProc = proc;
-                        string errT = proc.StandardError.ReadToEnd();
-                        string outT = proc.StandardOutput.ReadToEnd();
+                        Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
+                        Task<string> errTask = proc.StandardError.ReadToEndAsync();
+                        while (!proc.WaitForExit(250))
+                        {
+                            if (IsOemAborted()) { try { proc.Kill(); } catch { } throw new OperationCanceledException(); }
+                        }
                         proc.WaitForExit();
                         lock (_oemFlashLock) _oemFlash.activeProc = null;
+                        string outT = "";
+                        string errT = "";
+                        try { if (outTask.Wait(400)) outT = outTask.Result; } catch { }
+                        try { if (errTask.Wait(400)) errT = errTask.Result; } catch { }
                         if (proc.ExitCode != 0 && !stp.IsReboot) throw new InvalidOperationException("Fastboot loi o " + stp.DisplayLabel + ": " + (errT + " " + outT).Trim());
                     }
                 }
@@ -9985,6 +10189,7 @@ namespace TTMobileBridge
                 res["done"] = _oemFlash.done;
                 res["pass"] = _oemFlash.pass;
                 res["aborted"] = _oemFlash.aborted;
+                res["model"] = _oemFlash.model;
                 res["stageIdx"] = _oemFlash.stageIdx;
                 res["partIdx"] = _oemFlash.partIdx;
                 res["pct"] = _oemFlash.pct;
