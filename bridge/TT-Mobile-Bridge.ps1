@@ -3062,7 +3062,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.7.0";
+        public const string BRIDGE_VERSION = "2.8.0";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
@@ -4444,6 +4444,16 @@ namespace TTMobileBridge
                                      RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem device-info", 2000);
                     Match mp = Regex.Match(infoTxt, @"product:\s*(\S+)", RegexOptions.IgnoreCase);
                     string prod = mp.Success ? mp.Groups[1].Value.Trim() : "";
+                    if (string.IsNullOrEmpty(prod) || pnpIds.ToUpperInvariant().Contains("VID_12D1") || pnpIds.ToUpperInvariant().Contains("VID_3517"))
+                    {
+                        string hModelOut = RunCmdCombined(tp.fastbootPath, "-s " + fbSerial + " oem get-product-model", 1800);
+                        Match hm = Regex.Match(hModelOut ?? "", @"(?:model:|get-product-model:)\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                        if (hm.Success)
+                        {
+                            string hmVal = hm.Groups[1].Value.Replace("(bootloader)", "").Trim();
+                            if (!string.IsNullOrEmpty(hmVal)) prod = hmVal;
+                        }
+                    }
 
                     bool? bl = null;
                     Match mu = Regex.Match(infoTxt, @"unlocked:\s*(\S+)", RegexOptions.IgnoreCase);
@@ -4509,6 +4519,42 @@ namespace TTMobileBridge
                 res["strategyHint"] = "Honor USB COM 1.0 \u2014 c\u1ea7n file board/Auth";
                 return res;
             }
+
+            try
+            {
+                using (ManagementObjectSearcher edlSearch = new ManagementObjectSearcher(
+                    "SELECT Name, DeviceID FROM Win32_PnPEntity WHERE Status='OK' AND (Name LIKE '%9008%' OR DeviceID LIKE '%PID_9008%' OR Name LIKE '%MediaTek%' OR DeviceID LIKE '%VID_0E8D%')"))
+                {
+                    foreach (ManagementObject mo in edlSearch.Get())
+                    {
+                        string name = Convert.ToString(mo["Name"] ?? "");
+                        string devId = Convert.ToString(mo["DeviceID"] ?? "").ToUpperInvariant();
+                        Match cm = Regex.Match(name, @"\(COM(\d+)\)");
+                        string com = cm.Success ? ("COM" + cm.Groups[1].Value) : "USB";
+                        if (devId.Contains("PID_9008") || name.IndexOf("9008", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            res["connected"] = true;
+                            res["brand"] = "edl_ambiguous";
+                            res["connType"] = "edl9008";
+                            res["port"] = com;
+                            res["mode"] = "Qualcomm 9008";
+                            res["strategyHint"] = "C\u1ed5ng c\u1ee9u boot s\u00e2u \u2014 b\u1ea5m ch\u1ecdn h\u00e3ng m\u00e1y b\u00ean d\u01b0\u1edbi";
+                            return res;
+                        }
+                        if (devId.Contains("VID_0E8D") && (devId.Contains("PID_0003") || devId.Contains("PID_2000") || name.IndexOf("PreLoader", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("USB Port", StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            res["connected"] = true;
+                            res["brand"] = "edl_ambiguous";
+                            res["connType"] = "mtk_brom";
+                            res["port"] = com;
+                            res["mode"] = "MediaTek BROM";
+                            res["strategyHint"] = "C\u1ed5ng c\u1ee9u boot s\u00e2u \u2014 b\u1ea5m ch\u1ecdn h\u00e3ng m\u00e1y b\u00ean d\u01b0\u1edbi";
+                            return res;
+                        }
+                    }
+                }
+            }
+            catch { }
 
             return res;
         }
