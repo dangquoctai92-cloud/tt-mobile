@@ -5737,10 +5737,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2515"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2520"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2515';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2520';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6388,6 +6388,7 @@ function ttRenderSharedConfigUi() {
     const diagSuffix = (diag && typeof diag === 'object')
       ? (' · Chờ đẩy: ' + (Number(diag.pending) || 0) +
          (diag.revision >= 0 ? ' · rev ' + diag.revision : '') +
+         (diag.stage && !['idle', 'done'].includes(diag.stage) ? ' · Bước: ' + diag.stage : '') +
          (diag.lastError ? ' · Lỗi: ' + diag.lastError : ''))
       : '';
     if (SETTINGS.sharedConfigVersion > 0) {
@@ -7789,27 +7790,93 @@ function recordUserActivity() {
 let _backgroundSyncPromise = null;
 let ttBgSyncForceFullPending = false;
 let _ttLastBgSyncResult = null;
+let _ttBgSyncStage = 'idle';
+let _ttBgSyncStartedAt = 0;
+let _ttBgSyncOutboxCount = 0;
+function ttSetBgSyncStage(stage, outboxCount) {
+  _ttBgSyncStage = String(stage || 'idle');
+  if (typeof outboxCount === 'number' && Number.isFinite(outboxCount)) {
+    _ttBgSyncOutboxCount = Math.max(0, outboxCount);
+  }
+  if (typeof isSyncingDrive !== 'undefined' && isSyncingDrive &&
+      _ttBgSyncStage && _ttBgSyncStage !== 'idle' && _ttBgSyncStage !== 'done' &&
+      typeof updateDriveStatus === 'function') {
+    const labels = {
+      auto_login: 'Đang xác thực Cloud…',
+      check_backend: 'Đang kiểm tra máy chủ…',
+      hydrate: 'Đang đọc kho dữ liệu máy…',
+      pull_init: 'Đang đồng bộ danh sách ban đầu từ Cloud…',
+      ensure_outbox: 'Đang kiểm tra hàng đợi đẩy…',
+      pull_snapshot: 'Đang tải danh sách phiếu mới nhất…'
+    };
+    const friendly = labels[_ttBgSyncStage] ||
+      (_ttBgSyncStage.startsWith('push:') ? ('Đang đẩy phiếu ' + _ttBgSyncStage.slice(5) + '…') :
+       _ttBgSyncStage.startsWith('delete:') ? ('Đang đồng bộ xóa ' + _ttBgSyncStage.slice(7) + '…') :
+       ('Đang đồng bộ Cloud (' + _ttBgSyncStage + ')…'));
+    updateDriveStatus('pending', friendly);
+  }
+}
+function ttApplyReassignedTicketIds(reassigned) {
+  if (!Array.isArray(reassigned) || reassigned.length === 0) return;
+  for (const pair of reassigned) {
+    if (selectedTicketId != null && String(selectedTicketId) === String(pair.oldId)) {
+      selectedTicketId = pair.newId;
+    }
+    if (editingTicketId != null && String(editingTicketId) === String(pair.oldId)) {
+      editingTicketId = pair.newId;
+      if (ttFormBase) ttFormBase.id = pair.newId;
+      const ft = document.getElementById('form-title');
+      if (ft) ft.textContent = ft.textContent.replace('#' + pair.oldId, '#' + pair.newId);
+      if (typeof toast === 'function') {
+        toast('Phiếu mới #' + pair.oldId + ' trùng số ở máy khác — đã tự đổi thành #' + pair.newId + ' để giữ nguyên dữ liệu.', 'warning');
+      }
+    }
+  }
+}
 async function backgroundSyncLoop(opts) {
   const forceFull = !!(opts && opts.forceFull);
   const interactive = !!(opts && opts.interactive);
+  const staleMs = (typeof window !== 'undefined' && Number(window.__ttBgSyncStaleMs) > 0) ? Number(window.__ttBgSyncStaleMs) : 35000;
+  if (_backgroundSyncPromise && _ttBgSyncStartedAt > 0 && (Date.now() - _ttBgSyncStartedAt) > staleMs) {
+    _backgroundSyncPromise = null;
+    _bgSyncActive = false;
+    _ttBgSyncStage = 'idle';
+    _ttBgSyncStartedAt = 0;
+    ttRefreshSyncLocks();
+  }
   if (_backgroundSyncPromise) {
-    ttBgSyncNeedsAnotherPass = true;
     if (forceFull) {
-      ttBgSyncForceFullPending = true;
+      ttSetBgSyncStage(_ttBgSyncStage);
+      const joinTimeoutMs = (typeof window !== 'undefined' && Number(window.__ttBgSyncJoinTimeoutMs) > 0) ? Number(window.__ttBgSyncJoinTimeoutMs) : 16000;
       const waitRes = await Promise.race([
         _backgroundSyncPromise.catch(() => null),
-        new Promise(r => setTimeout(() => r('__WAIT_TIMEOUT__'), 10000))
+        new Promise(r => setTimeout(() => r('__WAIT_TIMEOUT__'), joinTimeoutMs))
       ]);
       if (waitRes === '__WAIT_TIMEOUT__') {
-        return {
+        const timeoutDiag = {
           status: 'failed', pushed: 0, deleted: 0, imported: 0, updated: 0,
-          pending: 0, pullStatus: 'failed', lastError: 'SYNC_IN_PROGRESS_TIMEOUT'
+          pending: _ttBgSyncOutboxCount, pullStatus: 'failed', lastError: 'SYNC_IN_PROGRESS_TIMEOUT',
+          stage: _ttBgSyncStage,
+          elapsedSec: _ttBgSyncStartedAt ? Math.max(1, Math.round((Date.now() - _ttBgSyncStartedAt) / 1000)) : 0,
+          outboxCount: _ttBgSyncOutboxCount
         };
+        window.__ttLastSyncDiag = {
+          at: Date.now(), status: 'failed', pushed: 0, deleted: 0, imported: 0,
+          pending: _ttBgSyncOutboxCount, lastError: 'SYNC_IN_PROGRESS_TIMEOUT',
+          stage: _ttBgSyncStage, revision: _ttLastSnapshotRev.rev,
+          url: cleanScriptUrl(SETTINGS.scriptUrl), datasetId: ttBackendV2?.datasetId || '',
+          buildId: TT_EXPECTED_BUILD_ID
+        };
+        if (typeof ttRenderSharedConfigUi === 'function') ttRenderSharedConfigUi();
+        return timeoutDiag;
       }
-      if (ttBgSyncForceFullPending) {
+      if (waitRes && waitRes.status && waitRes.status !== 'complete') {
+        return waitRes;
+      }
+      if (ttBgSyncNeedsAnotherPass || ttBgSyncForceFullPending) {
         return backgroundSyncLoop({ forceFull: true, interactive });
       }
-      return _ttLastBgSyncResult || { status: 'complete', pushed: 0, deleted: 0, lastError: '' };
+      return waitRes || _ttLastBgSyncResult || { status: 'complete', pushed: 0, deleted: 0, lastError: '' };
     }
     return _backgroundSyncPromise;
   }
@@ -7826,9 +7893,23 @@ async function backgroundSyncLoop(opts) {
   const runPromise = (async () => {
     const runForceFull = forceFull || ttBgSyncForceFullPending;
     ttBgSyncForceFullPending = false;
+    _ttBgSyncStartedAt = Date.now();
+    _ttBgSyncOutboxCount = 0;
+    ttSetBgSyncStage('init', 0);
     lastSyncTime = Date.now();
     let pushed = 0, deleted = 0, failed = 0, totalImported = 0, lastErrMsg = '', didAutoRelogin = false;
+    const isBatchFatalError = (code, err) =>
+      ['OLDER_OPERATION_PENDING_RECOVERY', 'AUTH_REQUIRED', 'AUTH_REVOKED', 'PERMISSION_DENIED', 'ENDPOINT_OR_DATASET_ROTATED'].includes(code) ||
+      err?.name === 'AbortError' ||
+      (typeof ttIsTransientAckFailure === 'function' && ttIsTransientAckFailure(err)) ||
+      (typeof err?.httpStatus === 'number' && err.httpStatus >= 400);
+    const isNetworkOrAuthAbort = (code, err) =>
+      ['AUTH_REQUIRED', 'AUTH_REVOKED', 'ENDPOINT_OR_DATASET_ROTATED'].includes(code) ||
+      err?.name === 'AbortError' ||
+      (typeof ttIsTransientAckFailure === 'function' && ttIsTransientAckFailure(err)) ||
+      (typeof err?.httpStatus === 'number' && err.httpStatus >= 400);
     if (!ttCloudMode()) {
+      ttSetBgSyncStage('auto_login');
       try {
         const autoUser = await ttAutoLoginCloud(activeUrl);
         if (autoUser) {
@@ -7841,12 +7922,14 @@ async function backgroundSyncLoop(opts) {
       if (typeof updateDriveStatus === 'function') updateDriveStatus('offline', 'Chưa xác thực phiên Cloud v2');
       return { status: 'auth_required', pushed: 0, deleted: 0, reason: 'Chưa xác thực phiên Cloud v2' };
     }
+    ttSetBgSyncStage('check_backend');
     try { await ttRequireBackend(); } catch (e) {
       if (typeof updateDriveStatus === 'function') updateDriveStatus('error', 'Không kết nối được backend Apps Script v2');
       return { status: 'failed', pushed: 0, deleted: 0, reason: 'Backend v2 chưa sẵn sàng' };
     }
     SETTINGS.driveConnected = true;
     if (runForceFull && TTCandidateData.isReady() && typeof TTCandidateData.hydrate === 'function') {
+      ttSetBgSyncStage('hydrate');
       try { await TTCandidateData.hydrate(); } catch (_) {}
     }
     _bgSyncActive = true;
@@ -7857,26 +7940,67 @@ async function backgroundSyncLoop(opts) {
       const maxRounds = 2;
       for (let round = 0; round < maxRounds; round++) {
         let needReconcilePull = false;
+        let abortOutboxBatch = false, abortPullToo = false, didInitPull = false;
         failed = 0;
+        if (round === 0) {
+          let needInitialPrune = false;
+          try {
+            if (localStorage.getItem('tt_renumber_seq_20261206_v3') !== '1') needInitialPrune = true;
+          } catch (_) {}
+          const preView = TTCandidateData.isReady() ? TTCandidateData.getView() : null;
+          const preOutbox = (preView && Array.isArray(preView.outbox)) ? preView.outbox : [];
+          const activeDsInit = ttBackendV2?.datasetId || '';
+          const hasForeignDs = preOutbox.some(op => op && op.datasetId && activeDsInit && op.datasetId !== activeDsInit);
+          if (needInitialPrune || hasForeignDs || preOutbox.length > 3) {
+            ttSetBgSyncStage('pull_init', preOutbox.length);
+            try {
+              pulled = await autoSyncFromSheets({ forceFull: true });
+            } catch (e) {
+              pulled = { ok: false, status: 'failed', reason: e?.message || 'PULL_ERROR' };
+            }
+            if ((!pulled || pulled.ok !== true) && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(pulled?.reason || '')) && !didAutoRelogin) {
+              didAutoRelogin = true;
+              try {
+                const autoUser = await ttAutoLoginCloud(activeUrl);
+                if (autoUser) {
+                  ttApplyAuthenticatedCloudUser(autoUser);
+                  pulled = await autoSyncFromSheets({ forceFull: true });
+                }
+              } catch (_) {}
+            }
+            if (!pulled || pulled.ok !== true) {
+              failed++;
+              lastErrMsg = String(pulled?.reason || 'PULL_FAILED').slice(0, 80);
+              break;
+            }
+            didInitPull = true;
+            totalImported += Number(pulled.imported) || 0;
+            ttApplyReassignedTicketIds(pulled.reassigned);
+          }
+        }
         if (!fastIdle || TTCandidateData.hasPendingSync() || ttBgSyncNeedsAnotherPass) {
           if (fastIdle && TTCandidateData.hasPendingSync() && typeof updateDriveStatus === 'function') {
             updateDriveStatus('pending', 'Đang đẩy dữ liệu lên Cloud…');
           }
           do {
             ttBgSyncNeedsAnotherPass = false;
+            ttSetBgSyncStage('ensure_outbox');
             await TTCandidateData.ensureOutbox();
             const snapshot = await TTCandidateData.readCanonical();
-            const ids = [...new Set((snapshot.outbox || []).map(op => String(op.ticketId)))];
-            for (const id of ids) {
+            const activeDs = ttBackendV2?.datasetId || '';
+            const activeOutbox = (snapshot.outbox || []).filter(op => !op.datasetId || !activeDs || op.datasetId === activeDs);
+            const ids = [...new Set(activeOutbox.map(op => String(op.ticketId)))];
+            _ttBgSyncOutboxCount = ids.length;
+            const pushOpts = { maxRetriesOnTransient: 0, timeoutMs: interactive ? 20000 : 18000 };
+            for (let idIdx = 0; idIdx < ids.length; idIdx++) {
+              const id = ids[idIdx];
+              ttSetBgSyncStage('push:#' + id + ' (' + (idIdx + 1) + '/' + ids.length + ')', ids.length - idIdx);
               const bound = 50;
               for (let n = 0; n < bound; n++) {
                 const head = ((await TTCandidateData.readCanonical()).outbox || [])
-                  .find(op => String(op.ticketId) === id);
+                  .find(op => String(op.ticketId) === id && (!op.datasetId || !activeDs || op.datasetId === activeDs));
                 if (!head) break;
                 try {
-                  const pushOpts = interactive
-                    ? { maxRetriesOnTransient: 0, timeoutMs: 20000 }
-                    : { maxRetriesOnTransient: 1, retryDelayMs: 500 };
                   if (await ttPushTicket({ id: head.ticketId }, pushOpts)) {
                     pushed++;
                   } else if (!((await TTCandidateData.readCanonical()).outbox || []).some(x => x.operationId === head.operationId)) {
@@ -7905,80 +8029,87 @@ async function backgroundSyncLoop(opts) {
                     break;
                   }
                   failed++;
-                  lastErrMsg = code || String(e?.message || 'PUSH_ERROR').slice(0, 80);
+                  lastErrMsg = code || (e?.name === 'AbortError' ? 'AbortError' : String(e?.message || 'PUSH_ERROR').slice(0, 80));
                   console.warn('[v2 upsert pending]', id, e.message);
+                  if (isBatchFatalError(code, e)) {
+                    abortOutboxBatch = true;
+                    if (isNetworkOrAuthAbort(code, e)) abortPullToo = true;
+                  }
                   break;
                 }
               }
+              if (abortOutboxBatch) break;
             }
-            const postPushSnap = await TTCandidateData.readCanonical();
-            for (const op of (postPushSnap.tombstones || [])) {
-              if (((await TTCandidateData.readCanonical()).outbox || []).some(x => String(x.ticketId) === String(op.ticketId))) {
-                failed++; continue;
-              }
-              try {
-                if (await ttPushDelete(op)) deleted++;
-                else failed++;
-              } catch (e) {
-                const code = String(e?.errorCode || e?.code || '');
-                if (['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(code) && !didAutoRelogin) {
-                  didAutoRelogin = true;
-                  try {
-                    const autoUser = await ttAutoLoginCloud(activeUrl);
-                    if (autoUser && await ttPushDelete(op)) { deleted++; continue; }
-                  } catch (_) {}
+            if (!abortOutboxBatch) {
+              const postPushSnap = await TTCandidateData.readCanonical();
+              const activeTombs = (postPushSnap.tombstones || []).filter(op => !op.datasetId || !activeDs || op.datasetId === activeDs);
+              for (const op of activeTombs) {
+                ttSetBgSyncStage('delete:#' + op.ticketId);
+                if (((await TTCandidateData.readCanonical()).outbox || []).some(x => String(x.ticketId) === String(op.ticketId))) {
+                  failed++; continue;
                 }
-                if (['REVISION_CONFLICT', 'OPERATION_ID_REUSE', 'OPERATION_TERMINAL', 'REVISION_ROLLBACK'].includes(code)) {
-                  lastErrMsg = code;
-                  needReconcilePull = true;
-                  if (round + 1 >= maxRounds) failed++;
-                  continue;
+                try {
+                  if (await ttPushDelete(op, { timeoutMs: interactive ? 20000 : 18000 })) deleted++;
+                  else failed++;
+                } catch (e) {
+                  const code = String(e?.errorCode || e?.code || '');
+                  if (['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(code) && !didAutoRelogin) {
+                    didAutoRelogin = true;
+                    try {
+                      const autoUser = await ttAutoLoginCloud(activeUrl);
+                      if (autoUser && await ttPushDelete(op, { timeoutMs: interactive ? 20000 : 18000 })) { deleted++; continue; }
+                    } catch (_) {}
+                  }
+                  if (['REVISION_CONFLICT', 'OPERATION_ID_REUSE', 'OPERATION_TERMINAL', 'REVISION_ROLLBACK'].includes(code)) {
+                    lastErrMsg = code;
+                    needReconcilePull = true;
+                    if (round + 1 >= maxRounds) failed++;
+                    continue;
+                  }
+                  failed++;
+                  lastErrMsg = code || (e?.name === 'AbortError' ? 'AbortError' : String(e?.message || 'DELETE_ERROR').slice(0, 80));
+                  console.warn('[v2 delete pending]', op.ticketId, e.message);
+                  if (isBatchFatalError(code, e)) {
+                    abortOutboxBatch = true;
+                    if (isNetworkOrAuthAbort(code, e)) abortPullToo = true;
+                    break;
+                  }
                 }
-                failed++;
-                lastErrMsg = code || String(e?.message || 'DELETE_ERROR').slice(0, 80);
-                console.warn('[v2 delete pending]', op.ticketId, e.message);
               }
             }
-          } while (ttBgSyncNeedsAnotherPass && !_savingTicket && !needReconcilePull);
+          } while (ttBgSyncNeedsAnotherPass && !_savingTicket && !needReconcilePull && !abortOutboxBatch);
         }
-        if (pushed > 0 || deleted > 0 || needReconcilePull) _ttLastSnapshotRev.rev = -1;
-        try {
-          pulled = await autoSyncFromSheets({ forceFull: runForceFull || needReconcilePull || round > 0 });
-        } catch (e) {
-          pulled = { ok: false, status: 'failed', reason: e?.message || 'PULL_ERROR' };
-        }
-        if ((!pulled || pulled.ok !== true) && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(pulled?.reason || '')) && !didAutoRelogin) {
-          didAutoRelogin = true;
-          try {
-            const autoUser = await ttAutoLoginCloud(activeUrl);
-            if (autoUser) {
-              ttApplyAuthenticatedCloudUser(autoUser);
-              pulled = await autoSyncFromSheets({ forceFull: true });
-            }
-          } catch (_) {}
-        }
-        if (!pulled || pulled.ok !== true) {
-          failed++;
-          lastErrMsg = String(pulled?.reason || 'PULL_FAILED').slice(0, 80);
+        if (abortPullToo) {
+          pulled = { ok: false, status: 'failed', reason: lastErrMsg || 'PUSH_ABORTED' };
           break;
         }
-        totalImported += Number(pulled.imported) || 0;
-        if (Array.isArray(pulled.reassigned) && pulled.reassigned.length > 0) {
-          for (const pair of pulled.reassigned) {
-            if (selectedTicketId != null && String(selectedTicketId) === String(pair.oldId)) {
-              selectedTicketId = pair.newId;
-            }
-            if (editingTicketId != null && String(editingTicketId) === String(pair.oldId)) {
-              editingTicketId = pair.newId;
-              if (ttFormBase) ttFormBase.id = pair.newId;
-              const ft = document.getElementById('form-title');
-              if (ft) ft.textContent = ft.textContent.replace('#' + pair.oldId, '#' + pair.newId);
-              if (typeof toast === 'function') {
-                toast('Phiếu mới #' + pair.oldId + ' trùng số ở máy khác — đã tự đổi thành #' + pair.newId + ' để giữ nguyên dữ liệu.', 'warning');
-              }
-            }
+        if (pushed > 0 || deleted > 0 || needReconcilePull) _ttLastSnapshotRev.rev = -1;
+        if (!(didInitPull && pushed === 0 && deleted === 0 && !needReconcilePull && !ttBgSyncNeedsAnotherPass)) {
+          ttSetBgSyncStage('pull_snapshot');
+          try {
+            pulled = await autoSyncFromSheets({ forceFull: runForceFull || needReconcilePull || round > 0 });
+          } catch (e) {
+            pulled = { ok: false, status: 'failed', reason: e?.message || 'PULL_ERROR' };
           }
+          if ((!pulled || pulled.ok !== true) && ['AUTH_REQUIRED', 'AUTH_REVOKED'].includes(String(pulled?.reason || '')) && !didAutoRelogin) {
+            didAutoRelogin = true;
+            try {
+              const autoUser = await ttAutoLoginCloud(activeUrl);
+              if (autoUser) {
+                ttApplyAuthenticatedCloudUser(autoUser);
+                pulled = await autoSyncFromSheets({ forceFull: true });
+              }
+            } catch (_) {}
+          }
+          if (!pulled || pulled.ok !== true) {
+            failed++;
+            lastErrMsg = String(pulled?.reason || 'PULL_FAILED').slice(0, 80);
+            break;
+          }
+          totalImported += Number(pulled.imported) || 0;
+          ttApplyReassignedTicketIds(pulled.reassigned);
         }
+        if (abortOutboxBatch) break;
         const needFollowUpRound = needReconcilePull || (pulled.rebased > 0) || (pulled.rescued > 0) ||
           (Array.isArray(pulled.reassigned) && pulled.reassigned.length > 0) || ttBgSyncNeedsAnotherPass;
         if (needFollowUpRound && !_savingTicket && round + 1 < maxRounds) {
@@ -7995,10 +8126,11 @@ async function backgroundSyncLoop(opts) {
       }
 
       if (!failed && fastIdle && !TTCandidateData.hasPendingSync() && pushed === 0 && deleted === 0 && pulled && pulled.ok && pulled.unchanged === true) {
+        ttSetBgSyncStage('done', 0);
         const revNow = pulled.revision ?? _ttLastSnapshotRev.rev;
         window.__ttLastSyncDiag = {
           at: Date.now(), status: 'complete', pushed: 0, deleted: 0, imported: 0,
-          pending: 0, lastError: '', revision: revNow, url: activeUrl,
+          pending: 0, lastError: '', stage: 'done', revision: revNow, url: activeUrl,
           datasetId: ttBackendV2?.datasetId || '', buildId: TT_EXPECTED_BUILD_ID
         };
         if (typeof updateDriveStatus === 'function') {
@@ -8011,20 +8143,23 @@ async function backgroundSyncLoop(opts) {
       const left = await TTCandidateData.readCanonical();
       const remaining = (left.outbox || []).length + (left.tombstones || []).length +
         left.tickets.filter(t => t.needs_sync && !(left.outbox || []).some(op => String(op.ticketId) === String(t.id))).length;
+      const diagStage = _ttBgSyncStage;
       const finalRev = pulled?.revision ?? _ttLastSnapshotRev.rev;
       if (typeof updateDriveStatus === 'function') {
         if (failed === 0 && remaining === 0) {
+          ttSetBgSyncStage('done', 0);
           updateDriveStatus('ok', 'Đã đồng bộ Cloud · rev ' + finalRev + ' · ' + new Date().toLocaleTimeString('vi-VN'));
         } else if (failed === 0 && remaining > 0) {
           updateDriveStatus('pending', 'Đang đồng bộ ' + remaining + ' mục chờ...');
         } else {
-          updateDriveStatus('error', ttFormatSyncError(lastErrMsg || 'SYNC_FAILED') + (remaining ? ' (còn ' + remaining + ' mục chờ)' : ''));
+          updateDriveStatus('error', ttFormatSyncError(lastErrMsg || 'SYNC_FAILED', { stage: diagStage, outboxCount: remaining }) + (remaining ? ' (còn ' + remaining + ' mục chờ)' : ''));
         }
       }
       const finalStatus = (failed || remaining) ? 'partial' : 'complete';
       window.__ttLastSyncDiag = {
         at: Date.now(), status: finalStatus, pushed, deleted, imported: totalImported,
-        pending: remaining, lastError: lastErrMsg, revision: finalRev, url: activeUrl,
+        pending: remaining, lastError: lastErrMsg, stage: (failed || remaining) ? diagStage : 'done',
+        revision: finalRev, url: activeUrl,
         datasetId: ttBackendV2?.datasetId || '', buildId: TT_EXPECTED_BUILD_ID
       };
       if (typeof ttRenderSharedConfigUi === 'function') ttRenderSharedConfigUi();
@@ -8033,12 +8168,16 @@ async function backgroundSyncLoop(opts) {
         pushed, deleted, imported: totalImported,
         updated: 0,
         pending: remaining,
+        stage: (failed || remaining) ? diagStage : 'done',
         pullStatus: (pulled && pulled.status) || 'failed',
         lastError: lastErrMsg
       };
     } finally {
       _bgSyncActive = false;
       ttRefreshSyncLocks();
+      lastSyncTime = Date.now();
+      _ttBgSyncStage = 'idle';
+      _ttBgSyncStartedAt = 0;
       if (_backgroundSyncPromise === runPromise) _backgroundSyncPromise = null;
     }
   })();
@@ -8061,6 +8200,7 @@ function startSyncTimer() {
     if (document.visibilityState !== 'visible') return;
     if (window.__ttBusyUntil && Date.now() < window.__ttBusyUntil) return;
     if (!cleanScriptUrl(SETTINGS.scriptUrl)) return;
+    if (_backgroundSyncPromise) return;
 
     const now = Date.now();
     const timeSinceLastActivity = now - lastUserActivity;
@@ -10905,6 +11045,9 @@ function onStatusChange(val) {
 // ══════ RETRY UPLOAD ẢNH CHỜ LÊN DRIVE ══════
 async function retryPendingImageUploads() {
   // Use the same coordinator; never clear all sidecars on generic ok:true.
+  if (!window.TTCandidateData || !TTCandidateData.isReady() || !TTCandidateData.hasPendingSync()) {
+    return { status: 'idle', pushed: 0, deleted: 0 };
+  }
   return backgroundSyncLoop();
 }
 
@@ -12723,7 +12866,7 @@ async function pullFromSheets(opts) {
 }
 // ══════ DRIVE STATUS
 // ══════ DRIVE STATUS ══════
-function ttFormatSyncError(code) {
+function ttFormatSyncError(code, meta) {
   const c = String(code || '').trim() || 'UNKNOWN';
   if (c === 'OLDER_OPERATION_PENDING_RECOVERY') {
     return 'Máy chủ Sheets (OperationsV2) đang bị kẹt thao tác cũ (OLDER_OPERATION_PENDING_RECOVERY) — cần mở khóa trên Google Sheet để ghi tiếp.';
@@ -12732,7 +12875,16 @@ function ttFormatSyncError(code) {
     return 'Kết nối Cloud quá thời gian chờ (' + c + ') — kiểm tra mạng hoặc bấm Đồng bộ lại.';
   }
   if (c === 'SYNC_IN_PROGRESS_TIMEOUT') {
-    return 'Phiên đồng bộ nền trước đó đang phản hồi chậm (' + c + ') — thử bấm Đồng bộ lại.';
+    const st = meta && meta.stage && meta.stage !== 'idle' ? String(meta.stage) : '';
+    const sec = meta && Number(meta.elapsedSec) > 0 ? Number(meta.elapsedSec) : 0;
+    const ob = meta && Number(meta.outboxCount) > 0 ? Number(meta.outboxCount) : 0;
+    const parts = [];
+    if (st) parts.push('bước ' + st);
+    if (sec > 0) parts.push(sec + 's');
+    if (ob > 0) parts.push(ob + ' mục chờ');
+    return 'Phiên đồng bộ nền trước đó đang phản hồi chậm (' + c +
+      (parts.length ? ': ' + parts.join(' · ') : '') +
+      ') — thử bấm Đồng bộ lại hoặc tải lại trang.';
   }
   if (c === 'OFFLINE') {
     return 'Thiết bị đang mất kết nối mạng (OFFLINE).';
@@ -12853,7 +13005,7 @@ async function syncDrive() {
   let keepDoneLabel = false;
   const deadlineMs = (typeof window !== 'undefined' && Number(window.__ttSyncDeadlineMs) > 0)
     ? Number(window.__ttSyncDeadlineMs)
-    : 25000;
+    : 30000;
 
   try {
     const syncWork = (async () => {
@@ -12870,7 +13022,7 @@ async function syncDrive() {
       const stats = await backgroundSyncLoop({ forceFull: true, interactive: true });
       if (!stats || stats.status !== 'complete') {
         const code = (stats && (stats.lastError || stats.status)) || 'SYNC_FAILED';
-        const errDetail = ttFormatSyncError(code) + (stats?.pending ? ' (còn ' + stats.pending + ' mục chờ)' : '');
+        const errDetail = ttFormatSyncError(code, stats) + (stats?.pending ? ' (còn ' + stats.pending + ' mục chờ)' : '');
         throw Object.assign(new Error(errDetail), { syncCode: code });
       }
       return stats;
@@ -12878,8 +13030,9 @@ async function syncDrive() {
 
     const timeoutPromise = new Promise((_, reject) => {
       deadlineTimer = setTimeout(() => {
+        const stHint = (_ttBgSyncStage && _ttBgSyncStage !== 'idle' && _ttBgSyncStage !== 'done') ? (' ở bước ' + _ttBgSyncStage) : '';
         reject(Object.assign(
-          new Error('Đồng bộ quá thời gian (' + Math.round(deadlineMs / 1000) + ' giây) — kiểm tra mạng hoặc tải lại trang.'),
+          new Error('Đồng bộ quá thời gian (' + Math.round(deadlineMs / 1000) + ' giây' + stHint + ') — kiểm tra mạng hoặc tải lại trang.'),
           { syncCode: 'SYNC_TIMEOUT' }
         ));
       }, deadlineMs);
@@ -12933,12 +13086,12 @@ function ttDatasetBinding() {
     return b;
   }catch(e){return null;}
 }
-async function ttPushDelete(op) {
+async function ttPushDelete(op, opts = {}) {
   if(!op||op.action!=='delete'||!op.operationId||!op.datasetId)return false;
   if(op.endpoint!==cleanScriptUrl(SETTINGS.scriptUrl))return false;
   if(((await TTCandidateData.readCanonical()).outbox||[]).some(x=>String(x.ticketId)===String(op.ticketId)))return false;
   const ack=await ttPostAck({action:'delete',id:op.ticketId,expectedRevision:op.expectedRevision},
-    op.ticketId,op.operationId,op.revision);
+    op.ticketId,op.operationId,op.revision,{timeoutMs:Number(opts?.timeoutMs)||18000});
   if(!ttAcceptAck(ack,'delete',op.ticketId,op.operationId,op.revision,
     {datasetId:op.datasetId,url:op.endpoint}))return false;
   return TTCandidateData.acknowledgeDelete(ack,op);

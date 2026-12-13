@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2515';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2520';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -554,9 +554,21 @@ async function lock(callback){
     tx.oncomplete=()=>{try{for(const [k,v] of preAssets)idbAssetCache.set(k,clone(v));}catch(_){}done()};
     tx.onabort=()=>done();
     tx.onerror=()=>done();
-    if(typeof store.openCursor==='function'){
+    if(typeof store.openKeyCursor==='function'){
+     const req=store.openKeyCursor();
+     req.onsuccess=ev=>{
+      const cur=ev.target.result;if(!cur)return;
+      const k=String(cur.key);
+      if(k.startsWith('img:')&&!idbAssetCache.has(PREFIX+k.slice(4))){
+       const g=store.get(cur.key);
+       g.onsuccess=()=>{if(g.result!==undefined)preAssets.set(PREFIX+k.slice(4),g.result?.value??g.result)};
+      }
+      cur.continue();
+     };
+     req.onerror=()=>{try{tx.abort()}catch(_){};done()};
+    }else if(typeof store.openCursor==='function'){
      const req=store.openCursor();
-     req.onsuccess=ev=>{const cur=ev.target.result;if(!cur)return;const k=String(cur.key);if(k.startsWith('img:'))preAssets.set(PREFIX+k.slice(4),cur.value?.value??cur.value);cur.continue()};
+     req.onsuccess=ev=>{const cur=ev.target.result;if(!cur)return;const k=String(cur.key);if(k.startsWith('img:')&&!idbAssetCache.has(PREFIX+k.slice(4)))preAssets.set(PREFIX+k.slice(4),cur.value?.value??cur.value);cur.continue()};
      req.onerror=()=>{try{tx.abort()}catch(_){};done()};
     }else done();
    });
