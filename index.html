@@ -3438,8 +3438,8 @@ input:focus, select:focus, textarea:focus,
         <div>
           <div class="page-title" style="margin-bottom:16px"><i data-lucide="clipboard-list" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Danh Sách Phiếu</div>
         </div>
-        <button class="btn btn-ghost" style="padding:7px 14px; font-size:12px; display:flex; align-items:center; gap:8px; margin-top:4px;" onclick="syncDrive()">
-          <i data-lucide="refresh-cw" style="width:14px;height:14px"></i> Đồng bộ
+        <button id="btn-sync-drive" class="btn btn-ghost" style="padding:7px 14px; font-size:12px; display:flex; align-items:center; gap:8px; margin-top:4px;" onclick="syncDrive()">
+          <i data-lucide="refresh-cw" style="width:14px;height:14px"></i> <span id="btn-sync-label">Đồng bộ</span>
           <div class="drive-dot" id="drive-dot" style="width:8px; height:8px;"></div>
         </button>
       </div>
@@ -5737,10 +5737,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2510"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2515"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2510';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2515';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6684,7 +6684,7 @@ async function ttRequireBackend(candidateUrl) {
     return ttBackendV2;
   }
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),9000);
+  const timer=setTimeout(()=>controller.abort(),8000);
   try {
     const response=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({action:'capabilities',requestedProtocol:2}),signal:controller.signal});
@@ -6860,7 +6860,7 @@ async function ttLoginCloud(username,password,candidateUrl){
  try{
   cap=await ttRequireBackend(candidateUrl);
   const targetUser=String(username||'admin-0945').trim()||'admin-0945';
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
   let res;
   try{
    res=await fetch(cap.url,{method:'POST',
@@ -6931,7 +6931,7 @@ async function ttBackendRead(action,extra={}){
    sessionToken:ctx.token,...extra};
   if(cursor!==null)payload.pageToken=cursor;
   if(revision!==null)payload.snapshotRevision=revision;
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000);
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   let response;
   try{
    response=await fetch(cap.url,{method:'POST',
@@ -7791,15 +7791,25 @@ let ttBgSyncForceFullPending = false;
 let _ttLastBgSyncResult = null;
 async function backgroundSyncLoop(opts) {
   const forceFull = !!(opts && opts.forceFull);
+  const interactive = !!(opts && opts.interactive);
   if (_backgroundSyncPromise) {
     ttBgSyncNeedsAnotherPass = true;
     if (forceFull) {
       ttBgSyncForceFullPending = true;
-      try { await _backgroundSyncPromise; } catch (_) {}
-      if (ttBgSyncForceFullPending) {
-        return backgroundSyncLoop({ forceFull: true });
+      const waitRes = await Promise.race([
+        _backgroundSyncPromise.catch(() => null),
+        new Promise(r => setTimeout(() => r('__WAIT_TIMEOUT__'), 10000))
+      ]);
+      if (waitRes === '__WAIT_TIMEOUT__') {
+        return {
+          status: 'failed', pushed: 0, deleted: 0, imported: 0, updated: 0,
+          pending: 0, pullStatus: 'failed', lastError: 'SYNC_IN_PROGRESS_TIMEOUT'
+        };
       }
-      return _ttLastBgSyncResult || { status: 'complete', pushed: 0, deleted: 0 };
+      if (ttBgSyncForceFullPending) {
+        return backgroundSyncLoop({ forceFull: true, interactive });
+      }
+      return _ttLastBgSyncResult || { status: 'complete', pushed: 0, deleted: 0, lastError: '' };
     }
     return _backgroundSyncPromise;
   }
@@ -7864,7 +7874,10 @@ async function backgroundSyncLoop(opts) {
                   .find(op => String(op.ticketId) === id);
                 if (!head) break;
                 try {
-                  if (await ttPushTicket({ id: head.ticketId }, { maxRetriesOnTransient: 1, retryDelayMs: 500 })) {
+                  const pushOpts = interactive
+                    ? { maxRetriesOnTransient: 0, timeoutMs: 20000 }
+                    : { maxRetriesOnTransient: 1, retryDelayMs: 500 };
+                  if (await ttPushTicket({ id: head.ticketId }, pushOpts)) {
                     pushed++;
                   } else if (!((await TTCandidateData.readCanonical()).outbox || []).some(x => x.operationId === head.operationId)) {
                     pushed++; continue;
@@ -7978,7 +7991,7 @@ async function backgroundSyncLoop(opts) {
         const extras = [];
         if (typeof syncPersonalNotes === 'function') extras.push(syncPersonalNotes({ silent: true }));
         if (typeof ttChatFlush === 'function' && typeof chatPoll === 'function') extras.push(ttChatFlush().then(() => chatPoll()));
-        if (extras.length) await Promise.allSettled(extras);
+        if (extras.length) void Promise.allSettled(extras);
       }
 
       if (!failed && fastIdle && !TTCandidateData.hasPendingSync() && pushed === 0 && deleted === 0 && pulled && pulled.ok && pulled.unchanged === true) {
@@ -8035,7 +8048,7 @@ async function backgroundSyncLoop(opts) {
     return _ttLastBgSyncResult;
   } finally {
     if (_backgroundSyncPromise === runPromise) _backgroundSyncPromise = null;
-    if (ttBgSyncNeedsAnotherPass && !_savingTicket && cleanScriptUrl(SETTINGS.scriptUrl)) {
+    if (ttBgSyncNeedsAnotherPass && !ttBgSyncForceFullPending && !_savingTicket && cleanScriptUrl(SETTINGS.scriptUrl)) {
       const nextFull = ttBgSyncForceFullPending;
       setTimeout(() => void backgroundSyncLoop(nextFull ? { forceFull: true } : undefined), 0);
     }
@@ -12715,6 +12728,18 @@ function ttFormatSyncError(code) {
   if (c === 'OLDER_OPERATION_PENDING_RECOVERY') {
     return 'Máy chủ Sheets (OperationsV2) đang bị kẹt thao tác cũ (OLDER_OPERATION_PENDING_RECOVERY) — cần mở khóa trên Google Sheet để ghi tiếp.';
   }
+  if (c === 'SYNC_TIMEOUT' || c === 'AbortError') {
+    return 'Kết nối Cloud quá thời gian chờ (' + c + ') — kiểm tra mạng hoặc bấm Đồng bộ lại.';
+  }
+  if (c === 'SYNC_IN_PROGRESS_TIMEOUT') {
+    return 'Phiên đồng bộ nền trước đó đang phản hồi chậm (' + c + ') — thử bấm Đồng bộ lại.';
+  }
+  if (c === 'OFFLINE') {
+    return 'Thiết bị đang mất kết nối mạng (OFFLINE).';
+  }
+  if (c === 'COMPAT_BLOCKED_SW_MISMATCH') {
+    return 'Ứng dụng có bản mới chưa tải lại (' + c + ') — hãy tải lại trang rồi thử lại.';
+  }
   if (c === 'AUTH_REQUIRED' || c === 'AUTH_REVOKED' || c === 'auth_required') {
     return 'Phiên đăng nhập Cloud hết hạn (' + c + ').';
   }
@@ -12763,7 +12788,7 @@ function updateDriveStatus(stateOrBool, detail = '') {
   _ttLastDriveStatusKey = key;
   const dot = document.getElementById('drive-dot');
   const txt = document.getElementById('drive-status-text');
-  const syncBtn = document.querySelector('button[onclick="syncDrive()"]');
+  const syncBtn = document.getElementById('btn-sync-drive') || document.querySelector('button[onclick="syncDrive()"]');
   if (dot) {
     dot.style.background = '';
     dot.classList.toggle('inactive', mode === 'offline');
@@ -12790,61 +12815,111 @@ function updateDriveStatus(stateOrBool, detail = '') {
   if (syncBtn) syncBtn.title = msg;
 }
 let isSyncingDrive = false;
+let _ttSyncBtnResetTimer = null;
 async function syncDrive() {
-  if (cleanScriptUrl(SETTINGS.scriptUrl) && !ttCloudMode()) {
-    try {
-      const autoUser = await ttAutoLoginCloud(SETTINGS.scriptUrl);
-      if (autoUser) {
-        ttApplyAuthenticatedCloudUser(autoUser);
-        SETTINGS.driveConnected = true;
-        updateDriveStatus(true);
-      }
-    } catch (_) {}
-  }
-  if (!SETTINGS.driveConnected || !cleanScriptUrl(SETTINGS.scriptUrl) || !ttCloudMode()) {
-    showPage('settings');
-    toast('Vào Cài đặt bấm Lưu và kiểm tra để kết nối Google Drive', 'info');
-    return;
-  }
   if (isSyncingDrive) {
-    toast('Đang có phiên đồng bộ chạy, vui lòng chờ xong.', 'info');
+    toast('Đang đồng bộ rồi, vui lòng đợi vài giây…', 'warning');
     return;
   }
-  
-  // Tạo hiệu ứng xoay icon khi người dùng bấm
-  const syncBtnIcon = document.querySelector('button[onclick="syncDrive()"] i');
-  if (syncBtnIcon) syncBtnIcon.classList.add('spin-animation');
+  if (!ttHelperCompatible() || (window.TTCandidateData && TTCandidateData.isBlocked())) {
+    ttRenderCompatBlockedBanner('syncDrive');
+    toast('Phiên bản ứng dụng/kho dữ liệu cần tải lại trước khi đồng bộ.', 'error');
+    return;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    updateDriveStatus('offline', 'Thiết bị đang mất kết nối mạng (offline).');
+    toast('Thiết bị đang mất kết nối mạng — kiểm tra Wi-Fi/4G rồi thử lại.', 'error');
+    return;
+  }
+  const scriptUrl = cleanScriptUrl(SETTINGS.scriptUrl);
+  if (!scriptUrl) {
+    updateDriveStatus('offline', 'Chưa cấu hình URL Apps Script.');
+    showPage('settings');
+    toast('Chưa có URL Cloud — vào Cài đặt bấm Lưu và kiểm tra.', 'error');
+    return;
+  }
 
-  showCyberProgress(true, 40, 'ĐANG ĐỒNG BỘ DỮ LIỆU...');
+  clearTimeout(_ttSyncBtnResetTimer);
+  const syncBtn = document.getElementById('btn-sync-drive') || document.querySelector('button[onclick="syncDrive()"]');
+  const syncLbl = document.getElementById('btn-sync-label');
+  const syncBtnIcon = syncBtn ? syncBtn.querySelector('svg, i') : null;
+  if (syncBtn) syncBtn.disabled = true;
+  if (syncLbl) syncLbl.textContent = 'Đang đồng bộ…';
+  if (syncBtnIcon) syncBtnIcon.classList.add('spin-animation');
+  updateDriveStatus('pending', 'Đang đồng bộ với Cloud…');
+
   isSyncingDrive = true;
+  let deadlineTimer = null;
+  let keepDoneLabel = false;
+  const deadlineMs = (typeof window !== 'undefined' && Number(window.__ttSyncDeadlineMs) > 0)
+    ? Number(window.__ttSyncDeadlineMs)
+    : 25000;
+
   try {
-    const stats = await backgroundSyncLoop({ forceFull: true });
-    if (syncBtnIcon) syncBtnIcon.classList.remove('spin-animation');
-    
-    if (stats.status !== "complete") {
-      const code = stats.lastError || stats.status;
-      const errDetail = ttFormatSyncError(code) + (stats.pending ? ' (còn ' + stats.pending + ' mục chờ)' : '');
-      throw Object.assign(new Error(errDetail), { syncCode: code });
+    const syncWork = (async () => {
+      if (!ttCloudMode()) {
+        const autoUser = await ttAutoLoginCloud(scriptUrl);
+        if (autoUser) {
+          ttApplyAuthenticatedCloudUser(autoUser);
+          SETTINGS.driveConnected = true;
+        }
+      }
+      if (!SETTINGS.driveConnected || !ttCloudMode()) {
+        throw Object.assign(new Error('Chưa xác thực được phiên Cloud v2.'), { syncCode: 'AUTH_REQUIRED' });
+      }
+      const stats = await backgroundSyncLoop({ forceFull: true, interactive: true });
+      if (!stats || stats.status !== 'complete') {
+        const code = (stats && (stats.lastError || stats.status)) || 'SYNC_FAILED';
+        const errDetail = ttFormatSyncError(code) + (stats?.pending ? ' (còn ' + stats.pending + ' mục chờ)' : '');
+        throw Object.assign(new Error(errDetail), { syncCode: code });
+      }
+      return stats;
+    })();
+
+    const timeoutPromise = new Promise((_, reject) => {
+      deadlineTimer = setTimeout(() => {
+        reject(Object.assign(
+          new Error('Đồng bộ quá thời gian (' + Math.round(deadlineMs / 1000) + ' giây) — kiểm tra mạng hoặc tải lại trang.'),
+          { syncCode: 'SYNC_TIMEOUT' }
+        ));
+      }, deadlineMs);
+    });
+
+    const stats = await Promise.race([syncWork, timeoutPromise]);
+    clearTimeout(deadlineTimer);
+    deadlineTimer = null;
+
+    if (syncLbl) {
+      let summary = 'Đã đồng bộ ✔';
+      if (stats.pushed > 0 || stats.imported > 0 || stats.updated > 0 || stats.deleted > 0) {
+        const parts = [];
+        if (stats.pushed > 0) parts.push(`đẩy ${stats.pushed}`);
+        if (stats.imported > 0) parts.push(`tải ${stats.imported}`);
+        if (stats.updated > 0) parts.push(`cập ${stats.updated}`);
+        if (stats.deleted > 0) parts.push(`xóa ${stats.deleted}`);
+        summary = 'Xong (' + parts.join(', ') + ')';
+      }
+      syncLbl.textContent = summary;
+      keepDoneLabel = true;
+      _ttSyncBtnResetTimer = setTimeout(() => {
+        const l = document.getElementById('btn-sync-label');
+        if (l && !isSyncingDrive) l.textContent = 'Đồng bộ';
+      }, 1800);
     }
-    if (stats.pushed === 0 && stats.imported === 0 && stats.updated === 0 && stats.deleted === 0) {
-      showCyberProgress(false, 100, 'DỮ LIỆU ĐÃ MỚI NHẤT!');
-    } else {
-      let details = [];
-      if (stats.pushed > 0) details.push(`đẩy ${stats.pushed}`);
-      if (stats.imported > 0) details.push(`tải ${stats.imported}`);
-      if (stats.updated > 0) details.push(`cập ${stats.updated}`);
-      if (stats.deleted > 0) details.push(`xóa ${stats.deleted}`);
-      showCyberProgress(false, 100, 'ĐỒNG BỘ XONG: ' + details.join(', '));
-    }
-  } catch(e) {
-    if (syncBtnIcon) syncBtnIcon.classList.remove('spin-animation');
-    const code = e?.syncCode || e?.errorCode || e?.code || '';
+  } catch (e) {
+    const code = e?.syncCode || e?.errorCode || e?.code || (e?.name === 'AbortError' ? 'SYNC_TIMEOUT' : '');
     const errMsg = code ? e.message : ('Đồng bộ thất bại: ' + String(e?.message || 'vui lòng thử lại'));
+    updateDriveStatus('error', errMsg);
     toast(errMsg, 'error');
-    showCyberProgress(false, 100, code ? ('LỖI ĐỒNG BỘ: ' + code) : 'ĐỒNG BỘ THẤT BẠI!');
     console.warn('[syncDrive failed]', e);
   } finally {
+    if (deadlineTimer) clearTimeout(deadlineTimer);
     isSyncingDrive = false;
+    const btnNow = document.getElementById('btn-sync-drive') || document.querySelector('button[onclick="syncDrive()"]');
+    const iconNow = btnNow ? btnNow.querySelector('svg, i') : null;
+    if (btnNow) btnNow.disabled = false;
+    if (iconNow) iconNow.classList.remove('spin-animation');
+    if (!keepDoneLabel && syncLbl) syncLbl.textContent = 'Đồng bộ';
   }
 }
 async function syncToDrive(ticket) {
@@ -12948,6 +13023,11 @@ function showCyberProgress(show, percent = 0, msg = 'LOADING...', ownerToken = u
     document.getElementById('cyber-pct').textContent = Math.round(percent) + '%';
     document.getElementById('cyber-fill').style.width = Math.round(percent) + '%';
     clearTimeout(cyberProgressTimeout);
+    const activeOwner = hasOwner ? ownerToken : null;
+    cyberProgressTimeout = setTimeout(() => {
+      if (ttCyberProgressOwner !== activeOwner) return;
+      ttReleaseCyberProgress(activeOwner, activeOwner == null);
+    }, 15000);
   } else {
     if (hasOwner && ttCyberProgressOwner !== ownerToken) return;
     if (!hasOwner && ttCyberProgressOwner != null) return;
