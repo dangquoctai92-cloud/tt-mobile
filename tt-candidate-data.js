@@ -2,14 +2,19 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2490';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2500';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
 const clone=v=>JSON.parse(JSON.stringify(v));
 const parse=(x,def)=>{if(typeof x!=='string'||!x.trim())return def;try{const value=JSON.parse(x);return value===null?def:value}catch(e){return def}};
 
-const IDB_NAME='TT_MOBILE_SERIAL_V1', IDB_STORE='canonical';
+const IDB_NAME='TT_MOBILE_SERIAL_V1', IDB_STORE='canonical', EPOCH_SIGNAL_KEY='tt_v2_canonical_epoch';
+const syncChannel=(typeof BroadcastChannel==='function')?new BroadcastChannel('tt-mobile-canonical-v2'):null;
+function emitCrossTabSignal(epoch){
+ try{if(syncChannel)syncChannel.postMessage({type:'canonical-updated',epoch:Number(epoch)||0,at:Date.now()});}catch(_){}
+ try{if(typeof localStorage!=='undefined')localStorage.setItem(EPOCH_SIGNAL_KEY,String(Number(epoch)||0)+':'+Date.now());}catch(_){}
+}
 let activeRecord=null,activeStage=null,activePuts=null,activeDeletes=null,dbPromise=null;
 let canonicalCache=null,canonicalFromIdb=false,ready=false,bootstrapStatus='LOADING',bootstrapError=null,bootstrapPromise=null;
 let projectionStale=false,lastProjectionError=null,canonicalEpoch=0,currentLineageId=null,currentActiveBinding=null,pendingActiveBinding=null,versionChangeBlocked=false;
@@ -383,6 +388,7 @@ async function atomicTransaction(key,legacy,validate,work,projection){
       window.DB.nextId=next.nextId;
      }
      notifyHydrate(next,{epoch:nextEpoch,fromIdb:true,projectionStale});
+     emitCrossTabSignal(nextEpoch);
     }
     if(changed&&projection){
      try{
@@ -943,6 +949,75 @@ function ttPersistRemoteDeleteWatermark(db, marker){
  db.ackedDeletes=revised;
  return true;
 }
+const RENUMBER_CUTOFF_MS=1796535000000;
+function mergeVerifiedImageUrls(localRow,serverRow){
+ const merged={};
+ for(const attr of slots){
+  const localArr=localRow&&localRow[attr]!==undefined?strictArray(localRow[attr],attr):[];
+  const serverArr=serverRow&&serverRow[attr]!==undefined?strictArray(serverRow[attr],attr):[];
+  const byKey=new Map();
+  for(const item of [...localArr,...serverArr]){
+   if(!item||typeof item!=='object'||!item.url)continue;
+   const key=String(item.imageId||item.url);
+   const entry={url:item.url,imageId:item.imageId||'',sha256:item.sha256||''};
+   if(!byKey.has(key)||serverArr.includes(item))byKey.set(key,entry);
+  }
+  merged[attr]=JSON.stringify(Array.from(byKey.values()));
+ }
+ return merged;
+}
+function ticketBusinessContentEqual(a,b){
+ if(!a||!b)return false;
+ if(a.__imageRefs&&Object.keys(a.__imageRefs).length>0)return false;
+ if(b.__imageRefs&&Object.keys(b.__imageRefs).length>0)return false;
+ const ignored=new Set(['id','local_revision','server_revision','local_updated_at',
+  'pending_operation_id','needs_sync','__imageRefs','_lastOperationId','updated_by']);
+ const normSlot=v=>{
+  if(v===undefined)return [];
+  return strictArray(v,'img').map(x=>x&&typeof x==='object'&&!Array.isArray(x)
+   ?{imageId:x.imageId||'',sha256:x.sha256||'',url:x.url||'',data:x.data||''}:x);
+ };
+ const keys=new Set([...Object.keys(a),...Object.keys(b)]);
+ for(const k of keys){
+  if(ignored.has(k))continue;
+  if(slots.includes(k)){
+   try{if(!same(normSlot(a[k]),normSlot(b[k])))return false;}catch(_){return false;}
+   continue;
+  }
+  if(!same(a[k]??null,b[k]??null))return false;
+ }
+ return true;
+}
+function pruneUploadedRefsFromLocalRow(row,serverRow){
+ if(!row||!row.__imageRefs||typeof row.__imageRefs!=='object')return;
+ const nextRefs={...row.__imageRefs};
+ const puts=[];
+ let changedRefs=false;
+ for(const [attr,ptr] of Object.entries(row.__imageRefs)){
+  if(!slots.includes(attr)||typeof ptr!=='string'||!ptr)continue;
+  const serverArr=serverRow&&serverRow[attr]!==undefined?strictArray(serverRow[attr],attr):[];
+  const uploadedIds=new Set(serverArr.filter(x=>x&&x.url&&x.imageId).map(x=>String(x.imageId)));
+  if(!uploadedIds.size)continue;
+  const rawArr=resolveAssetArray(ptr);
+  if(!Array.isArray(rawArr)||!rawArr.length)continue;
+  const remaining=rawArr.filter(x=>!x||!x.imageId||!uploadedIds.has(String(x.imageId)));
+  if(remaining.length===rawArr.length)continue;
+  changedRefs=true;
+  if(remaining.length===0){
+   delete nextRefs[attr];
+  }else{
+   const newPtr=uid();
+   nextRefs[attr]=newPtr;
+   puts.push(['img:'+newPtr,remaining]);
+  }
+ }
+ if(changedRefs){
+  if(puts.length&&typeof window!=='undefined'&&window.TTAtomicStore&&typeof window.TTAtomicStore.stageSideEffects==='function'){
+   window.TTAtomicStore.stageSideEffects(puts,[]);
+  }
+  row.__imageRefs=nextRefs;
+ }
+}
 async function applyServerSnapshot(rows,binding){
  if(!binding||binding.appId!=='tt-mobile'||binding.protocolVersion!==2||
     !/^[A-Za-z0-9_-]{8,}$/.test(String(binding.datasetId||''))||
@@ -950,13 +1025,21 @@ async function applyServerSnapshot(rows,binding){
    fail('Snapshot thiếu binding đã xác minh.','SNAPSHOT_INVALID');
  return lock(()=>{
   const db=read(),pending=new Map(),deleted=new Map(),
-    updates=[],removals=[],graveUpdates=[],conflicts=[],skipped=[],seen=new Set();
-  let reboundEndpoint=false,rescued=0,pruned=0;
+    updates=[],removals=[],graveUpdates=[],conflicts=[],skipped=[],seen=new Set(),reassigned=[];
+  let reboundEndpoint=false,rescued=0,pruned=0,rebased=0,retired=0;
   const register=(map,id,revision,kind,source)=>{
    const key=String(id),previous=map.get(key);
    if(!previous||Number(previous.revision)<Number(revision))
      map.set(key,{revision:Number(revision),kind,source});
   };
+  let maxUsedSeqId=Math.max(0,(Number(db.nextId)||1)-1);
+  const bumpMaxSeq=rawId=>{
+   const n=Number(rawId);
+   if(Number.isSafeInteger(n)&&n>0&&n<1000000&&n>maxUsedSeqId)maxUsedSeqId=n;
+  };
+  for(const entry of rows)bumpMaxSeq(entry&&entry.ticketId);
+  for(const t of (db.tickets||[]))bumpMaxSeq(t&&t.id);
+  for(const op of (db.outbox||[]))bumpMaxSeq(op&&op.ticketId);
   if(binding.authoritativePrune===true){
    const serverActiveIds=new Set(),serverDeletedIds=new Set();
    for(const entry of rows){
@@ -964,16 +1047,17 @@ async function applyServerSnapshot(rows,binding){
     const sid=String(entry.ticketId);
     if(entry.deleted===true)serverDeletedIds.add(sid);else serverActiveIds.add(sid);
    }
-   const isSupersededId=(tid,rev,ds)=>{
+   const isSupersededId=(tid,rev,ds,createdAt)=>{
     const sid=String(tid??''),n=Number(sid);
     if(ds&&ds!==binding.datasetId)return true;
     if(Number.isSafeInteger(n)&&n>=1000000)return true;
     if(serverDeletedIds.has(sid))return true;
-    if(Number(rev||0)<20)return true;
+    // Never delete brand-new tickets created locally on a fresh device; only clear old pre-renumber ops already on server.
+    if(serverActiveIds.has(sid)&&Number(rev||0)<20&&Number(createdAt||0)<RENUMBER_CUTOFF_MS)return true;
     return false;
    };
    if(Array.isArray(db.outbox)){
-    const nextOut=db.outbox.filter(op=>!op||!isSupersededId(op.ticketId,op.revision,op.datasetId));
+    const nextOut=db.outbox.filter(op=>!op||!isSupersededId(op.ticketId,op.revision,op.datasetId,op.createdAt));
     if(nextOut.length!==db.outbox.length){db.outbox=nextOut;pruned++;}
    }
    if(Array.isArray(db.tombstones)){
@@ -981,48 +1065,46 @@ async function applyServerSnapshot(rows,binding){
      if(!tb)return false;
      const sid=String(tb.ticketId??''),n=Number(sid);
      const stale=(tb.datasetId&&tb.datasetId!==binding.datasetId)||
-      (Number.isSafeInteger(n)&&n>=1000000)||serverDeletedIds.has(sid)||serverActiveIds.has(sid);
+      (Number.isSafeInteger(n)&&n>=1000000)||serverDeletedIds.has(sid)||
+      (serverActiveIds.has(sid)&&Number(tb.createdAt||0)<RENUMBER_CUTOFF_MS);
      return !stale;
     });
     if(nextTomb.length!==db.tombstones.length){db.tombstones=nextTomb;pruned++;}
    }
    for(const t of db.tickets){
-    if(t&&(t.needs_sync||t.pending_operation_id)&&isSupersededId(t.id,t.local_revision,null)){
+    if(t&&(t.needs_sync||t.pending_operation_id)&&isSupersededId(t.id,t.local_revision,null,t.local_updated_at)){
      delete t.needs_sync;delete t.pending_operation_id;pruned++;
     }
    }
   }
   for(const op of [...(db.outbox||[]),...(db.tombstones||[])]){
    const id=String(op.ticketId),dataset=op.datasetId,endpoint=op.endpoint;
-   if(dataset&&dataset!==binding.datasetId)
-     register(pending,id,op.revision,'binding_mismatch',op);
-   else{
-     if(endpoint&&endpoint!==binding.url){op.endpoint=binding.url;reboundEndpoint=true;}
-     register(pending,id,op.revision,op.action==='delete'?'delete':'upsert',op);
-   }
+   if(dataset&&dataset!==binding.datasetId)continue;
+   if(endpoint&&endpoint!==binding.url){op.endpoint=binding.url;reboundEndpoint=true;}
+   register(pending,id,op.revision,op.action==='delete'?'delete':'upsert',op);
   }
   for(const t of db.tickets){
    if(t.needs_sync||t.pending_operation_id)
      register(pending,t.id,t.local_revision,'upsert',t);
   }
-  for(const tomb of db.tombstones||[])
-    register(deleted,tomb.ticketId,tomb.revision,'pending_delete',tomb);
-  if(binding.authoritativePrune===true&&Array.isArray(db.ackedDeletes)){
+  for(const tomb of db.tombstones||[]){
+   if(tomb.datasetId&&tomb.datasetId!==binding.datasetId)continue;
+   register(deleted,tomb.ticketId,tomb.revision,'pending_delete',tomb);
+  }
+  if(Array.isArray(db.ackedDeletes)){
    const nextAck=db.ackedDeletes.filter(x=>{
-    const n=Number(x&&x.ticketId);
-    const small=Number.isSafeInteger(n)&&n>0&&n<1000000;
-    const crossDs=!x||x.datasetId!==binding.datasetId;
-    return !(small||crossDs);
+    if(!x||x.datasetId!==binding.datasetId)return false;
+    if(binding.authoritativePrune===true){
+     const n=Number(x.ticketId);
+     if(Number.isSafeInteger(n)&&n>0&&n<1000000)return false;
+    }
+    return true;
    });
    if(nextAck.length!==db.ackedDeletes.length){db.ackedDeletes=nextAck;pruned++;}
   }
   for(const acked of db.ackedDeletes||[]){
-   if(acked.datasetId!==binding.datasetId)
-     register(pending,acked.ticketId,acked.revision,'binding_mismatch',acked);
-   else{
-     if(acked.endpoint!==binding.url){acked.endpoint=binding.url;reboundEndpoint=true;}
-     register(deleted,acked.ticketId,acked.revision,'acked_delete',acked);
-   }
+   if(acked.endpoint!==binding.url){acked.endpoint=binding.url;reboundEndpoint=true;}
+   register(deleted,acked.ticketId,acked.revision,'acked_delete',acked);
   }
   for(const entry of rows){
    if(!entry||entry.ticketId===null||entry.ticketId===undefined||
@@ -1032,97 +1114,166 @@ async function applyServerSnapshot(rows,binding){
    const id=String(entry.ticketId),rev=Number(entry.revision);
    if(seen.has(id))fail('Snapshot trùng ID phiếu.','SNAPSHOT_DUPLICATE');
    seen.add(id);
+   if(entry.deleted===true&&entry.row!==null&&entry.row!==undefined){
+    conflicts.push(id+':TOMBSTONE_WITH_ROW');continue;
+   }
+   if(entry.deleted===false){
+    if(!entry.row||typeof entry.row!=='object'||Array.isArray(entry.row)){
+     conflicts.push(id+':ROW_INVALID');continue;
+    }
+    if(String(entry.row.id??id)!==id){
+     conflicts.push(id+':ROW_ID_MISMATCH');continue;
+    }
+   }
    const old=db.tickets.find(t=>String(t.id)===id);
    const queued=pending.get(id),grave=deleted.get(id);
-   if(queued?.kind==='binding_mismatch'){
-     conflicts.push(id+':DATASET_OR_ENDPOINT');continue;
+   const buildCleanRow=()=>{
+    const clean={...entry.row,id:entry.ticketId,server_revision:rev,
+      local_revision:Math.max(Number(entry.row.local_revision)||0,rev)};
+    delete clean.__imageRefs;delete clean.pending_operation_id;delete clean.needs_sync;
+    assertRefs(clean);
+    return clean;
+   };
+   if(queued){
+    const ticketOps=(db.outbox||[]).filter(op=>String(op.ticketId)===id&&(!op.datasetId||op.datasetId===binding.datasetId))
+      .sort((a,b)=>Number(a.revision)-Number(b.revision));
+    const ticketTomb=(db.tombstones||[]).find(tb=>String(tb.ticketId)===id&&(!tb.datasetId||tb.datasetId===binding.datasetId));
+    if(ticketTomb&&!ticketOps.length){
+     if(entry.deleted===true){
+      db.tombstones=(db.tombstones||[]).filter(tb=>tb!==ticketTomb);
+      graveUpdates.push({id,revision:rev});
+      if(old)removals.push({id,revision:rev});
+      retired++;continue;
+     }
+     if(rev>Number(ticketTomb.expectedRevision||0)){
+      ticketTomb.expectedRevision=rev;
+      ticketTomb.revision=rev+1;
+      ticketTomb.operationId=uid();
+      rebased++;continue;
+     }
+     skipped.push({ticketId:id,reason:'PENDING_DELETE',serverRevision:rev,localRevision:ticketTomb.revision});continue;
+    }
+    if(entry.deleted===true){
+     const expRev=ticketOps.length?Number(ticketOps[0].expectedRevision||0):Number(old?.server_revision||0);
+     const watermark=Math.max(Number(queued.revision)||0,Number(grave?.revision)||0);
+     if(rev>=watermark||rev>expRev){
+      db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+      graveUpdates.push({id,revision:rev});
+      if(old)removals.push({id,revision:rev});
+      retired++;continue;
+     }
+     skipped.push({ticketId:id,reason:'LOCAL_OPERATION_PENDING',serverRevision:rev,localRevision:watermark});continue;
+    }
+    const clean=buildCleanRow();
+    const matchedIdx=entry.row._lastOperationId
+      ?ticketOps.findIndex(op=>op.operationId===entry.row._lastOperationId)
+      :-1;
+    if(matchedIdx>=0){
+     const matchedRev=Number(ticketOps[matchedIdx].revision)||0;
+     const remainingOps=ticketOps.slice(matchedIdx+1);
+     db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId)||Number(op.revision)>matchedRev);
+     if(remainingOps.length===0){
+      updates.push(clean);retired++;continue;
+     }
+     const baseLocal=old?clone(old):clone(remainingOps[remainingOps.length-1].row);
+     pruneUploadedRefsFromLocalRow(baseLocal,entry.row);
+     const mergedUrls=mergeVerifiedImageUrls(baseLocal,entry.row);
+     for(const attr of slots)baseLocal[attr]=mergedUrls[attr];
+     const newOpId=uid();
+     baseLocal.server_revision=rev;
+     baseLocal.local_revision=rev+1;
+     baseLocal.needs_sync=true;
+     baseLocal.pending_operation_id=newOpId;
+     if(old){const idx=db.tickets.indexOf(old);if(idx>=0)db.tickets[idx]=baseLocal;}
+     else db.tickets.push(baseLocal);
+     db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+     db.outbox.push({attempted:false,ticketId:baseLocal.id,operationId:newOpId,revision:rev+1,expectedRevision:rev,
+       datasetId:binding.datasetId,endpoint:binding.url,appId:'tt-mobile',protocolVersion:2,
+       action:'upsert',row:clone(baseLocal),createdAt:Date.now()});
+     rebased++;continue;
+    }
+    const firstOp=ticketOps[0]||null;
+    const expRev=firstOp?Number(firstOp.expectedRevision||0):Number(old?.server_revision||0);
+    const isBrandNewLocal=expRev===0;
+    if(isBrandNewLocal&&rev>=1){
+     const newId=++maxUsedSeqId;
+     const srcTicket=old?clone(old):clone(ticketOps[ticketOps.length-1].row);
+     const newOpId=uid();
+     srcTicket.id=newId;
+     srcTicket.server_revision=0;
+     srcTicket.local_revision=1;
+     srcTicket.needs_sync=true;
+     srcTicket.pending_operation_id=newOpId;
+     srcTicket.local_updated_at=Number(srcTicket.local_updated_at)||Date.now();
+     assertRefs(srcTicket);
+     db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+     db.outbox.push({attempted:false,ticketId:newId,operationId:newOpId,revision:1,expectedRevision:0,
+       datasetId:binding.datasetId,endpoint:binding.url,appId:'tt-mobile',protocolVersion:2,
+       action:'upsert',row:clone(srcTicket),createdAt:Date.now()});
+     db.tickets.unshift(srcTicket);
+     updates.push(clean);
+     reassigned.push({oldId:entry.ticketId,newId});
+     rebased++;continue;
+    }
+    const watermark=Math.max(Number(queued.revision)||0,Number(grave?.revision)||0);
+    if(rev>expRev||rev>=watermark){
+     if(old&&ticketBusinessContentEqual(old,entry.row)){
+      db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+      updates.push(clean);retired++;continue;
+     }
+     const baseLocal=old?clone(old):clone(ticketOps[ticketOps.length-1].row);
+     pruneUploadedRefsFromLocalRow(baseLocal,entry.row);
+     const mergedUrls=mergeVerifiedImageUrls(baseLocal,entry.row);
+     for(const attr of slots)baseLocal[attr]=mergedUrls[attr];
+     if(entry.row.created_by)baseLocal.created_by=entry.row.created_by;
+     const newOpId=uid();
+     baseLocal.id=entry.ticketId;
+     baseLocal.server_revision=rev;
+     baseLocal.local_revision=rev+1;
+     baseLocal.needs_sync=true;
+     baseLocal.pending_operation_id=newOpId;
+     baseLocal.local_updated_at=Math.max(Date.now(),Number(baseLocal.local_updated_at)||0);
+     assertRefs(baseLocal);
+     if(old){const idx=db.tickets.indexOf(old);if(idx>=0)db.tickets[idx]=baseLocal;}
+     else db.tickets.push(baseLocal);
+     db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+     db.outbox.push({attempted:false,ticketId:baseLocal.id,operationId:newOpId,revision:rev+1,expectedRevision:rev,
+       datasetId:binding.datasetId,endpoint:binding.url,appId:'tt-mobile',protocolVersion:2,
+       action:'upsert',row:clone(baseLocal),createdAt:Date.now()});
+     rebased++;continue;
+    }
+    skipped.push({ticketId:id,reason:'LOCAL_OPERATION_PENDING',serverRevision:rev,localRevision:watermark});continue;
    }
-   if(queued||grave){
-    const watermark=Math.max(Number(queued?.revision)||0,Number(grave?.revision)||0);
-    if(rev>=watermark&&queued){
-      conflicts.push(id+':REMOTE_CONFLICT_PENDING');continue;
+   if(grave){
+    if(entry.deleted===true){
+     if(rev>grave.revision){
+      graveUpdates.push({id,revision:rev});
+      if(old)removals.push({id,revision:rev});
+     }else{
+      skipped.push({ticketId:id,reason:'ALREADY_DELETED_AT_WATERMARK',serverRevision:rev,localRevision:grave.revision});
+     }
+     continue;
     }
-    if(rev>watermark&&grave){
-      if(!queued&&entry.deleted===true){
-       if(entry.row!==null&&entry.row!==undefined){
-        conflicts.push(id+':TOMBSTONE_WITH_ROW');continue;
-       }
-       if(old&&rev<=Number(old.server_revision||0)){
-        skipped.push({ticketId:id,reason:'STALE_DELETE_VS_LOCAL_ACK',
-          serverRevision:rev});continue;
-       }
-       graveUpdates.push({id,revision:rev});
-       if(old)removals.push({id,revision:rev});
-       continue;
-      }
-      conflicts.push(id+':REMOTE_NEWER_THAN_DELETE');continue;
+    if(rev>grave.revision){
+     // Remote ticket exists at a newer revision (e.g. after server renumber or recreate) — clear stale delete watermark.
+     db.ackedDeletes=(db.ackedDeletes||[]).filter(x=>!(String(x.ticketId)===id&&x.datasetId===binding.datasetId));
+     pruned++;
+     updates.push(buildCleanRow());continue;
     }
-    skipped.push({ticketId:id,reason:'LOCAL_OPERATION_OR_DELETE_WATERMARK',
-      serverRevision:rev,localRevision:watermark});continue;
+    skipped.push({ticketId:id,reason:'LOCAL_DELETE_WATERMARK',serverRevision:rev,localRevision:grave.revision});continue;
    }
    const known=Number(old?.server_revision)||0;
    if(!binding.authoritativePrune&&old&&rev<known){
-    skipped.push({ticketId:id,reason:'STALE_REMOTE_REVISION',
-      serverRevision:rev,localRevision:known});continue;
+    skipped.push({ticketId:id,reason:'STALE_REMOTE_REVISION',serverRevision:rev,localRevision:known});continue;
    }
    if(entry.deleted===true){
-    if(entry.row!==null&&entry.row!==undefined){
-      conflicts.push(id+':TOMBSTONE_WITH_ROW');continue;
-    }
-    if(!binding.authoritativePrune&&old&&rev===known){
-      conflicts.push(id+':EQUAL_REVISION_DELETE_MISMATCH');continue;
-    }
     graveUpdates.push({id,revision:rev});
     if(old)removals.push({id,revision:rev});
     continue;
    }
-   if(!entry.row||typeof entry.row!=='object'||Array.isArray(entry.row)){
-     conflicts.push(id+':ROW_INVALID');continue;
-   }
-   if(String(entry.row.id??id)!==id){
-     conflicts.push(id+':ROW_ID_MISMATCH');continue;
-   }
-   const clean={...entry.row,id:entry.ticketId,server_revision:rev,
-     local_revision:Math.max(Number(entry.row.local_revision)||0,rev)};
-   delete clean.__imageRefs;delete clean.pending_operation_id;delete clean.needs_sync;
-   assertRefs(clean);
-   if(!binding.authoritativePrune&&old&&rev===known){
-    const ignored=new Set(['id','local_revision','server_revision',
-      'local_updated_at','pending_operation_id','needs_sync','__imageRefs','_lastOperationId']);
-    const sameField=(k,a,b)=>{
-     if(same(a,b))return true;
-     if(k==='updated_by'&&a===undefined)return true;
-     if(slots.includes(k)){
-      try{
-       const norm=v=>strictArray(v,k).map(x=>x&&typeof x==='object'&&!Array.isArray(x)
-        ?{imageId:x.imageId??null,sha256:x.sha256??null,url:x.url??null,data:x.data??null,name:x.name??null}:x);
-       return same(norm(a),norm(b));
-      }catch(_){return false;}
-     }
-     return false;
-    };
-    const sameImageIdentity=(a,b)=>{
-     try{
-      const norm=v=>strictArray(v,'img').map(x=>x&&typeof x==='object'&&!Array.isArray(x)
-       ?{imageId:x.imageId??null,sha256:x.sha256??null}:x);
-      return same(norm(a),norm(b));
-     }catch(_){return false;}
-    };
-    let contentMismatch=false,urlMigrated=false;
-    for(const k of Object.keys(entry.row)){
-     if(ignored.has(k))continue;
-     if(sameField(k,old[k],entry.row[k]))continue;
-     if(slots.includes(k)&&sameImageIdentity(old[k],entry.row[k])){urlMigrated=true;continue;}
-     contentMismatch=true;break;
-    }
-    if(contentMismatch){
-      conflicts.push(id+':EQUAL_REVISION_CONTENT_MISMATCH');continue;
-    }
-    if(urlMigrated){
-      updates.push(clean);continue;
-    }
-    skipped.push({ticketId:id,reason:'ALREADY_ACKNOWLEDGED',
-      serverRevision:rev});continue;
+   const clean=buildCleanRow();
+   if(!binding.authoritativePrune&&old&&rev===known&&ticketBusinessContentEqual(old,entry.row)){
+    skipped.push({ticketId:id,reason:'ALREADY_ACKNOWLEDGED',serverRevision:rev});continue;
    }
    updates.push(clean);
   }
@@ -1165,8 +1316,8 @@ async function applyServerSnapshot(rows,binding){
    }
    db.tickets=nextTickets;
   }
-  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned)
-    return {applied:0,deleted:0,skipped:skipped.length,rescued:0,pruned:0,outbox:db.outbox.length,
+  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned&&!rebased&&!retired&&!reassigned.length)
+    return {applied:0,deleted:0,skipped:skipped.length,rescued:0,pruned:0,rebased:0,retired:0,reassigned:[],outbox:db.outbox.length,
       tombstones:db.tombstones.length};
   for(const r of graveUpdates)
    ttPersistRemoteDeleteWatermark(db,{ticketId:r.id,revision:r.revision,
@@ -1185,7 +1336,7 @@ async function applyServerSnapshot(rows,binding){
   db.nextId=maxSeqId+1;
   pendingActiveBinding={datasetId:binding.datasetId,endpoint:binding.url};
   const saved=stage(db,{});
-  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,rescued,pruned,
+  return {applied:updates.length,deleted:removals.length,skipped:skipped.length,rescued,pruned,rebased,retired,reassigned,
     outbox:saved.outbox.length,tombstones:saved.tombstones.length};
  });
 }
@@ -1683,6 +1834,7 @@ async function executeRestoreTransaction(pkg,validated,assetMap,mode,options){
       projectionStale=false;lastProjectionError=null;
      }catch(e){projectionStale=true;lastProjectionError=e;notifyProjectionStale(e);}
      notifyHydrate(validated,{epoch:nextEpoch,fromIdb:true,projectionStale});
+     emitCrossTabSignal(nextEpoch);
      settled=true;
      resolve({restored:true,tickets:validated.tickets.length,...resultMeta});
     }catch(e){failOnce(e)}
@@ -1793,8 +1945,13 @@ if(typeof window!=='undefined'){
  void bootstrap();
  if(typeof window.addEventListener==='function'){
   window.addEventListener('storage',ev=>{
-   if(ev&&ev.key===KEY)void hydrate();
+   if(ev&&(ev.key===KEY||ev.key===EPOCH_SIGNAL_KEY))void hydrate();
   });
+ }
+ if(syncChannel){
+  syncChannel.onmessage=ev=>{
+   if(ev&&ev.data&&ev.data.type==='canonical-updated')void hydrate();
+  };
  }
 }
 
