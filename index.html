@@ -5707,10 +5707,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2500"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2505"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2500';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2505';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -6822,10 +6822,14 @@ async function ttLoginCloud(username,password,candidateUrl){
  try{
   cap=await ttRequireBackend(candidateUrl);
   const targetUser=String(username||'admin-0945').trim()||'admin-0945';
-  const res=await fetch(cap.url,{method:'POST',
-   headers:{'Content-Type':'text/plain;charset=utf-8'},
-   body:JSON.stringify({action:'login',appId:TT_APP_ID,protocolVersion:2,
-    datasetId:cap.datasetId,username:targetUser,password:String(password||''),autoLogin:!password})});
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  let res;
+  try{
+   res=await fetch(cap.url,{method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctrl.signal,
+    body:JSON.stringify({action:'login',appId:TT_APP_ID,protocolVersion:2,
+     datasetId:cap.datasetId,username:targetUser,password:String(password||''),autoLogin:!password})});
+  }finally{clearTimeout(timer);}
   if(!res.ok)throw Object.assign(Error('CLOUD_LOGIN_HTTP_'+res.status),{errorCode:'CLOUD_LOGIN_HTTP_'+res.status});
   const body=await res.json().catch(()=>null);
   if(body?.ok!==true||body.action!=='login'||body.appId!==TT_APP_ID||
@@ -6889,9 +6893,13 @@ async function ttBackendRead(action,extra={}){
    sessionToken:ctx.token,...extra};
   if(cursor!==null)payload.pageToken=cursor;
   if(revision!==null)payload.snapshotRevision=revision;
-  const response=await fetch(cap.url,{method:'POST',
-   headers:{'Content-Type':'text/plain;charset=utf-8'},
-   body:JSON.stringify(payload)});
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000);
+  let response;
+  try{
+   response=await fetch(cap.url,{method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctrl.signal,
+    body:JSON.stringify(payload)});
+  }finally{clearTimeout(timer);}
   if(!response.ok)throw Error('BACKEND_READ_HTTP_'+response.status);
   const data=await response.json();
   if(!ttSameSession(ctx))throw Error('SESSION_CHANGED');
@@ -7960,8 +7968,8 @@ async function backgroundSyncLoop(opts) {
   })();
   _backgroundSyncPromise = runPromise;
   try {
-    _lastBgSyncResult = await runPromise;
-    return _lastBgSyncResult;
+    _ttLastBgSyncResult = await runPromise;
+    return _ttLastBgSyncResult;
   } finally {
     if (_backgroundSyncPromise === runPromise) _backgroundSyncPromise = null;
     if (ttBgSyncNeedsAnotherPass && !_savingTicket && cleanScriptUrl(SETTINGS.scriptUrl)) {
