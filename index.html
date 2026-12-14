@@ -729,8 +729,69 @@ body.pre-auth #app { display: none !important; }
   flex-shrink: 0;
 }
 .drive-dot.inactive { background: var(--text3); }
-.drive-dot.pending { background: var(--yellow); }
+.drive-dot.pending {
+  background: #38bdf8;
+  will-change: transform, opacity;
+  animation: ttDotPulse 1.3s ease-in-out infinite;
+}
 .drive-dot.error { background: var(--red); }
+@keyframes ttDotPulse {
+  0%, 100% { transform: scale(0.85); opacity: 0.55; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+.tt-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 6px;
+  margin-left: 5px;
+  vertical-align: middle;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.16));
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.16);
+  flex-shrink: 0;
+}
+.cel-id { white-space: nowrap; }
+.tt-sync-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  line-height: 1;
+}
+.tt-sync-dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #38bdf8;
+  will-change: transform, opacity;
+  animation: ttSyncDotBounce 1.15s ease-in-out infinite;
+}
+.tt-sync-dots span:nth-child(2) {
+  background: #818cf8;
+  animation-delay: 0.16s;
+}
+.tt-sync-dots span:nth-child(3) {
+  background: #c084fc;
+  animation-delay: 0.32s;
+}
+@keyframes ttSyncDotBounce {
+  0%, 80%, 100% {
+    transform: translateY(0) scale(0.76);
+    opacity: 0.38;
+  }
+  40% {
+    transform: translateY(-2.5px) scale(1.12);
+    opacity: 1;
+  }
+}
+#ticket-tbody tr.is-syncing-row {
+  box-shadow: inset 2px 0 0 rgba(56, 189, 248, 0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drive-dot.pending, .tt-sync-dots span { animation: none; opacity: 0.9; }
+}
 .drive-status-banner {
   display: none;
   align-items: center;
@@ -5737,10 +5798,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2520"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2525"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2520';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2525';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -10345,13 +10406,13 @@ function renderTable(tickets) {
     const chuCai = tenKH.trim().split(/\s+/).slice(-2).map(w => w[0] || '').join('').toUpperCase() || '?';
 
     return `
-    <tr onclick="selectRow(${t.id})" ondblclick="quickView(${t.id})" id="row-${t.id}" class="${t.id === selectedTicketId ? 'selected' : ''}" title="Nháy đúp để xem chi tiết">
+    <tr onclick="selectRow(${t.id})" ondblclick="quickView(${t.id})" id="row-${t.id}" class="${t.id === selectedTicketId ? 'selected' : ''}${raw.needs_sync ? ' is-syncing-row' : ''}" title="Nháy đúp để xem chi tiết">
       <td style="text-align:center"><input type="checkbox" class="row-chk" data-id="${t.id}" ${selectedIds.has(t.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleRowCheck(${t.id}, this.checked)" style="cursor:pointer;width:15px;height:15px"></td>
       <td>
         <div class="cel-phieu">
           ${badge}
           <div>
-            <div class="cel-id mono">#${t.id}${raw.needs_sync ? '<span class="badge badge-yellow" style="font-size:9px;padding:1px 5px;margin-left:4px;vertical-align:middle" title="Đang chờ đẩy lên Cloud">Chờ Cloud</span>' : ''}</div>
+            <div class="cel-id mono">#${t.id}${raw.needs_sync ? '<span class="tt-sync-pill" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>' : ''}</div>
             <div class="cel-sub">${t.date_received || ''}</div>
           </div>
         </div>
@@ -12952,14 +13013,14 @@ function updateDriveStatus(stateOrBool, detail = '') {
     : mode === 'error' ? 'Đồng bộ đang gặp lỗi • Bấm Đồng bộ để thử lại'
     : 'Chưa kết nối Google Sheets • Vào Cài đặt để cấu hình');
   if (txt) {
-    if (mode === 'ok') {
+    if (mode === 'ok' || mode === 'pending') {
       txt.style.display = 'none';
       txt.textContent = msg;
       txt.classList.remove('is-pending', 'is-error', 'is-offline');
     } else {
       txt.style.display = 'flex';
       txt.textContent = msg;
-      txt.classList.toggle('is-pending', mode === 'pending');
+      txt.classList.toggle('is-pending', false);
       txt.classList.toggle('is-error', mode === 'error');
       txt.classList.toggle('is-offline', mode === 'offline');
     }
