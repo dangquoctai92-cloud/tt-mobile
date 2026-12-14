@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const LOCK='tt-mobile:db:write-v2', KEY='suachua_db', PREFIX='tt_v2img_', DRAFT='tt_v2draft_', DRAFT_IMG='tt_v2draft_image_';
-const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2535';
+const LOCAL_SCHEMA_VERSION=3, CLIENT_PROTOCOL_VERSION=2, BUILD_ID='20261206-pwa-2540';
 const slots=['before_images','after_images','condition_images','repair_images'];
 let held=false;
 const RECOVERY='tt_v2_recovery_status',BACKUP='tt_v2_good_snapshot';
@@ -651,13 +651,21 @@ function stage(db,changed){
  return snapshot;
 }
 function idFor(db){
- let maxId=0;
- for(const t of (db.tickets||[])){
-  const n=Number(t&&t.id);
+ let maxId=Math.max(0,(Number(db.nextId)||1)-1);
+ const taken=new Set();
+ const scan=rawId=>{
+  if(rawId===null||rawId===undefined)return;
+  const s=String(rawId);
+  taken.add(s);
+  const n=Number(s);
   if(Number.isSafeInteger(n)&&n>0&&n<1000000&&n>maxId)maxId=n;
- }
+ };
+ for(const t of (db.tickets||[]))scan(t&&t.id);
+ for(const op of (db.outbox||[]))scan(op&&op.ticketId);
+ for(const tb of (db.tombstones||[]))scan(tb&&tb.ticketId);
+ for(const ad of (db.ackedDeletes||[]))scan(ad&&ad.ticketId);
  let cand=maxId+1;
- while((db.tickets||[]).some(t=>String(t.id)===String(cand)))cand++;
+ while(taken.has(String(cand)))cand++;
  return cand;
 }
 function fields(base,edited){
@@ -1052,6 +1060,8 @@ async function applyServerSnapshot(rows,binding){
   for(const entry of rows)bumpMaxSeq(entry&&entry.ticketId);
   for(const t of (db.tickets||[]))bumpMaxSeq(t&&t.id);
   for(const op of (db.outbox||[]))bumpMaxSeq(op&&op.ticketId);
+  for(const tb of (db.tombstones||[]))bumpMaxSeq(tb&&tb.ticketId);
+  for(const ad of (db.ackedDeletes||[]))bumpMaxSeq(ad&&ad.ticketId);
   if(binding.authoritativePrune===true){
    const serverActiveIds=new Set(),serverDeletedIds=new Set();
    for(const entry of rows){
@@ -1063,7 +1073,7 @@ async function applyServerSnapshot(rows,binding){
     const sid=String(tid??''),n=Number(sid);
     if(ds&&ds!==binding.datasetId)return true;
     if(Number.isSafeInteger(n)&&n>=1000000)return true;
-    if(serverDeletedIds.has(sid))return true;
+    if(serverDeletedIds.has(sid)&&Number(createdAt||0)<RENUMBER_CUTOFF_MS)return true;
     // Never delete brand-new tickets created locally on a fresh device; only clear old pre-renumber ops already on server.
     if(serverActiveIds.has(sid)&&Number(rev||0)<20&&Number(createdAt||0)<RENUMBER_CUTOFF_MS)return true;
     return false;
@@ -1166,7 +1176,32 @@ async function applyServerSnapshot(rows,binding){
      skipped.push({ticketId:id,reason:'PENDING_DELETE',serverRevision:rev,localRevision:ticketTomb.revision});continue;
     }
     if(entry.deleted===true){
-     const expRev=ticketOps.length?Number(ticketOps[0].expectedRevision||0):Number(old?.server_revision||0);
+     const firstOp=ticketOps[0]||null;
+     const expRev=firstOp?Number(firstOp.expectedRevision||0):Number(old?.server_revision||0);
+     const isBrandNewLocal=expRev===0;
+     if(isBrandNewLocal&&rev>=1){
+      // Brand-new local ticket collided with a historical deleted ID on server:
+      // reassign to next free sequential ID and preserve 100% of customer data/images.
+      const newId=++maxUsedSeqId;
+      const srcTicket=old?clone(old):clone(ticketOps[ticketOps.length-1].row);
+      const newOpId=uid();
+      srcTicket.id=newId;
+      srcTicket.server_revision=0;
+      srcTicket.local_revision=1;
+      srcTicket.needs_sync=true;
+      srcTicket.pending_operation_id=newOpId;
+      srcTicket.local_updated_at=Number(srcTicket.local_updated_at)||Date.now();
+      assertRefs(srcTicket);
+      db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
+      db.outbox.push({attempted:false,ticketId:newId,operationId:newOpId,revision:1,expectedRevision:0,
+        datasetId:binding.datasetId,endpoint:binding.url,appId:'tt-mobile',protocolVersion:2,
+        action:'upsert',row:clone(srcTicket),createdAt:Date.now()});
+      db.tickets.unshift(srcTicket);
+      graveUpdates.push({id,revision:rev});
+      if(old)removals.push({id,revision:rev});
+      reassigned.push({oldId:entry.ticketId,newId});
+      rebased++;continue;
+     }
      const watermark=Math.max(Number(queued.revision)||0,Number(grave?.revision)||0);
      if(rev>=watermark||rev>expRev){
       db.outbox=(db.outbox||[]).filter(op=>String(op.ticketId)!==id||(op.datasetId&&op.datasetId!==binding.datasetId));
@@ -1328,7 +1363,9 @@ async function applyServerSnapshot(rows,binding){
    }
    db.tickets=nextTickets;
   }
-  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned&&!rebased&&!retired&&!reassigned.length)
+  const nextIdTarget=Math.max(maxUsedSeqId+1,Number(db.nextId)||1);
+  const nextIdNeedsBump=nextIdTarget>(Number(db.nextId)||1);
+  if(!updates.length&&!removals.length&&!graveUpdates.length&&!reboundEndpoint&&!rescued&&!pruned&&!rebased&&!retired&&!reassigned.length&&!nextIdNeedsBump)
     return {applied:0,deleted:0,skipped:skipped.length,rescued:0,pruned:0,rebased:0,retired:0,reassigned:[],outbox:db.outbox.length,
       tombstones:db.tombstones.length};
   for(const r of graveUpdates)
@@ -1340,11 +1377,15 @@ async function applyServerSnapshot(rows,binding){
    const idx=db.tickets.findIndex(t=>String(t.id)===String(row.id));
    if(idx>=0)db.tickets[idx]=row;else db.tickets.push(row);
   }
-  let maxSeqId=0;
-  for(const t of db.tickets){
-   const numeric=Number(t&&t.id);
+  let maxSeqId=maxUsedSeqId;
+  const bumpFinal=rawId=>{
+   const numeric=Number(rawId);
    if(Number.isSafeInteger(numeric)&&numeric>0&&numeric<1000000&&numeric>maxSeqId)maxSeqId=numeric;
-  }
+  };
+  for(const t of db.tickets)bumpFinal(t&&t.id);
+  for(const op of (db.outbox||[]))bumpFinal(op&&op.ticketId);
+  for(const tb of (db.tombstones||[]))bumpFinal(tb&&tb.ticketId);
+  for(const ad of (db.ackedDeletes||[]))bumpFinal(ad&&ad.ticketId);
   db.nextId=maxSeqId+1;
   pendingActiveBinding={datasetId:binding.datasetId,endpoint:binding.url};
   const saved=stage(db,{});
