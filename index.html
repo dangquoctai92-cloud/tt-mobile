@@ -2847,6 +2847,17 @@ input:focus, select:focus, textarea:focus,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.cel-owner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+.tt-sync-pill--fallback { display: none; }
+@media (max-width: 1450px) {
+  .tt-sync-pill--fallback { display: inline-flex; }
+}
 
 .cel-tien {
   text-align: right;
@@ -5811,10 +5822,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2530"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2535"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2530';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2535';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -10402,6 +10413,12 @@ function renderTable(tickets) {
     }
 
     const ownerLabel = `<span style="color:var(--text3);font-size:11px">${escHtml(displayName)}</span>`;
+    const syncPillOwner = raw.needs_sync
+      ? '<span class="tt-sync-pill" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>'
+      : '';
+    const syncPillFallback = raw.needs_sync
+      ? '<span class="tt-sync-pill tt-sync-pill--fallback" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>'
+      : '';
     
     const isSale = (t.ticket_type === 'sale');
     const badge = isSale 
@@ -10443,10 +10460,10 @@ function renderTable(tickets) {
         <div class="cel-may">${may}</div>
         ${t.imei ? `<div class="cel-sub mono">${t.imei}</div>` : ''}
       </td>
-      <td class="cel-loi"><div class="cel-loi-row"><span class="cel-loi-txt">${isSale ? `Bán máy (BH: ${t.notes_warranty || 'Không'})` : (t.problem || '—')}</span>${raw.needs_sync ? '<span class="tt-sync-pill" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>' : ''}</div></td>
+      <td class="cel-loi"><div class="cel-loi-row"><span class="cel-loi-txt">${isSale ? `Bán máy (BH: ${t.notes_warranty || 'Không'})` : (t.problem || '—')}</span>${syncPillFallback}</div></td>
       <td class="cel-tien">${(t.total||0).toLocaleString('vi-VN')}<span>đ</span></td>
       <td>${statusBadge(t.status || (isSale ? 'Đã thanh toán' : 'Đang sửa'))}</td>
-      <td>${ownerLabel}</td>
+      <td><div class="cel-owner-row">${ownerLabel}${syncPillOwner}</div></td>
     </tr>`;
   }).join('');
   if (tbody._ttLastHtml !== nextHtml) {
