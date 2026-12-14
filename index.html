@@ -743,26 +743,24 @@ body.pre-auth #app { display: none !important; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 17px;
-  padding: 0 6px;
-  margin-left: 5px;
+  height: 20px;
+  padding: 0 9px;
   vertical-align: middle;
   border-radius: 999px;
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.16));
   border: 1px solid rgba(56, 189, 248, 0.36);
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.16);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
   flex-shrink: 0;
 }
-.cel-id { white-space: nowrap; }
 .tt-sync-dots {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   line-height: 1;
 }
 .tt-sync-dots span {
-  width: 4px;
-  height: 4px;
+  width: 4.5px;
+  height: 4.5px;
   border-radius: 50%;
   background: #38bdf8;
   will-change: transform, opacity;
@@ -2835,6 +2833,20 @@ input:focus, select:focus, textarea:focus,
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--text2); font-size: 12.5px;
 }
+.cel-loi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.cel-loi-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .cel-tien {
   text-align: right;
@@ -2990,6 +3002,7 @@ input:focus, select:focus, textarea:focus,
   }
 
   #page-list .tbl tbody .cel-loi    { font-size: 14.5px; color: var(--text2); white-space: normal; overflow-wrap: break-word; max-width: none; overflow: visible; text-align: justify; text-justify: inter-word; line-height: 1.45; }
+  #page-list .tbl tbody .cel-loi-txt { white-space: normal; overflow: visible; overflow-wrap: break-word; flex: 1 1 auto; }
   #page-list .tbl tbody .kh-ava     { width: 32px; height: 32px; font-size: 12px; border-radius: 10px; flex-shrink: 0; }
   #page-list .tbl tbody .cel-kh     { gap: 9px; align-items: center; overflow: visible; }
   #page-list .tbl tbody .cel-kh-txt { overflow: visible; min-width: 0; }
@@ -5798,10 +5811,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2525"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2530"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2525';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2530';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -10412,7 +10425,7 @@ function renderTable(tickets) {
         <div class="cel-phieu">
           ${badge}
           <div>
-            <div class="cel-id mono">#${t.id}${raw.needs_sync ? '<span class="tt-sync-pill" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>' : ''}</div>
+            <div class="cel-id mono">#${t.id}</div>
             <div class="cel-sub">${t.date_received || ''}</div>
           </div>
         </div>
@@ -10430,7 +10443,7 @@ function renderTable(tickets) {
         <div class="cel-may">${may}</div>
         ${t.imei ? `<div class="cel-sub mono">${t.imei}</div>` : ''}
       </td>
-      <td class="cel-loi">${isSale ? `Bán máy (BH: ${t.notes_warranty || 'Không'})` : (t.problem || '—')}</td>
+      <td class="cel-loi"><div class="cel-loi-row"><span class="cel-loi-txt">${isSale ? `Bán máy (BH: ${t.notes_warranty || 'Không'})` : (t.problem || '—')}</span>${raw.needs_sync ? '<span class="tt-sync-pill" title="Đang đồng bộ lên Cloud" aria-label="Đang đồng bộ lên Cloud"><span class="tt-sync-dots" aria-hidden="true"><span></span><span></span><span></span></span></span>' : ''}</div></td>
       <td class="cel-tien">${(t.total||0).toLocaleString('vi-VN')}<span>đ</span></td>
       <td>${statusBadge(t.status || (isSale ? 'Đã thanh toán' : 'Đang sửa'))}</td>
       <td>${ownerLabel}</td>
