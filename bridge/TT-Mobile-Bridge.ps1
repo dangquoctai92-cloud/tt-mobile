@@ -1807,6 +1807,41 @@ namespace TTMobileBridge
             "EU", "ID", "TW", "IN", "RU", "TR", "JP", "KR", "MI"
         };
 
+        private static readonly Dictionary<string, string> CodenameAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "gust", "gale" },
+            { "tides", "moon" },
+            { "pond", "lake" },
+            { "aether", "earth" },
+            { "wind", "fog" },
+            { "rain", "fog" },
+            { "iron", "gold" },
+            { "miel", "fleur" },
+            { "vida", "viva" },
+            { "selenes", "selene" },
+            { "camellian", "camellia" },
+            { "angelican", "angelica" },
+            { "cattail", "angelica" },
+            { "blossom", "dandelion" },
+            { "dandelion_c3l2", "dandelion" },
+            { "galahad", "lancelot" },
+            { "merlinnfc", "merlin" },
+            { "rubypro", "ruby" },
+            { "rubyplus", "ruby" },
+            { "pissarropro", "pissarro" },
+            { "flame", "air" },
+            { "citrine", "beryl" },
+            { "rosemary_p", "rosemary" },
+            { "emerald_r", "emerald" },
+            { "emerald_p", "emerald" },
+            { "begoniain", "begonia" },
+            { "sunny", "mojito" },
+            { "topaz", "tapas" },
+            { "sapphiren", "sapphire" },
+            { "spesn", "spes" },
+            { "sweet_k6a", "sweet" }
+        };
+
         public XiaomiFirmwareCatalog(string cacheDir)
         {
             try { if (!Directory.Exists(cacheDir)) Directory.CreateDirectory(cacheDir); } catch { }
@@ -1939,24 +1974,34 @@ namespace TTMobileBridge
 
             if (!cacheFresh)
             {
-                try
+                string[] ymlUrls = new[] {
+                    "https://raw.githubusercontent.com/XiaomiFirmwareUpdater/miui-updates-tracker/master/data/latest.yml",
+                    "https://cdn.jsdelivr.net/gh/XiaomiFirmwareUpdater/miui-updates-tracker@master/data/latest.yml"
+                };
+                for (int ui = 0; ui < ymlUrls.Length; ui++)
                 {
-                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://raw.githubusercontent.com/XiaomiFirmwareUpdater/miui-updates-tracker/master/data/latest.yml");
-                    req.Method = "GET";
-                    req.UserAgent = "TT-Mobile-Bridge/2.3";
-                    req.Timeout = 15000;
-                    req.ReadWriteTimeout = 15000;
-                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    try
                     {
-                        yaml = sr.ReadToEnd();
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ymlUrls[ui]);
+                        req.Method = "GET";
+                        req.UserAgent = "TT-Mobile-Bridge/2.9";
+                        req.Timeout = 25000;
+                        req.ReadWriteTimeout = 25000;
+                        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                        using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        {
+                            string candidate = sr.ReadToEnd();
+                            if (!string.IsNullOrEmpty(candidate) && candidate.Length > 50000)
+                            {
+                                yaml = candidate;
+                                try { File.WriteAllText(_cacheFile, yaml, Encoding.UTF8); } catch { }
+                                break;
+                            }
+                        }
                     }
-                    if (!string.IsNullOrEmpty(yaml) && yaml.Length > 50000)
-                    {
-                        try { File.WriteAllText(_cacheFile, yaml, Encoding.UTF8); } catch { }
-                    }
+                    catch { }
                 }
-                catch
+                if (string.IsNullOrEmpty(yaml))
                 {
                     try
                     {
@@ -1981,29 +2026,9 @@ namespace TTMobileBridge
             }
         }
 
-        public string LookupCommercialName(string codenameRaw)
+        private List<XiaomiFirmwareEntry> CollectEntriesForTarget(List<XiaomiFirmwareEntry> all, string target)
         {
-            string unused;
-            string target = StripRegionSuffix(codenameRaw, out unused);
-            if (string.IsNullOrEmpty(target)) return "";
-            List<XiaomiFirmwareEntry> all = GetEntries(false);
-            for (int i = 0; i < all.Count; i++)
-            {
-                if (string.Equals(all[i].BaseCodename, target, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(all[i].Name))
-                {
-                    return CleanCommercialName(all[i].Name);
-                }
-            }
-            return "";
-        }
-
-        public List<XiaomiFirmwareEntry> FindByCodename(string codenameRaw)
-        {
-            string unused;
-            string target = StripRegionSuffix(codenameRaw, out unused);
             List<XiaomiFirmwareEntry> result = new List<XiaomiFirmwareEntry>();
-            if (string.IsNullOrEmpty(target)) return result;
-            List<XiaomiFirmwareEntry> all = GetEntries(false);
             for (int i = 0; i < all.Count; i++)
             {
                 if (string.Equals(all[i].BaseCodename, target, StringComparison.OrdinalIgnoreCase))
@@ -2011,18 +2036,67 @@ namespace TTMobileBridge
                     result.Add(all[i]);
                 }
             }
-            if (result.Count == 0 && target.Length > 4 && (target.EndsWith("n") || target.EndsWith("_4g")))
+            if (result.Count == 0)
             {
-                string alt = target.EndsWith("n") ? target.Substring(0, target.Length - 1) : target;
-                for (int i = 0; i < all.Count; i++)
+                string mapped;
+                if (CodenameAliases.TryGetValue(target, out mapped) && !string.Equals(mapped, target, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(all[i].BaseCodename, alt, StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < all.Count; i++)
                     {
-                        result.Add(all[i]);
+                        if (string.Equals(all[i].BaseCodename, mapped, StringComparison.OrdinalIgnoreCase))
+                        {
+                            result.Add(all[i]);
+                        }
+                    }
+                }
+            }
+            if (result.Count == 0 && target.Length > 4)
+            {
+                string alt = "";
+                if (target.EndsWith("_4g", StringComparison.OrdinalIgnoreCase)) alt = target.Substring(0, target.Length - 3);
+                else if (target.EndsWith("_p", StringComparison.OrdinalIgnoreCase) || target.EndsWith("_r", StringComparison.OrdinalIgnoreCase)) alt = target.Substring(0, target.Length - 2);
+                else if (target.EndsWith("n", StringComparison.OrdinalIgnoreCase)) alt = target.Substring(0, target.Length - 1);
+                if (!string.IsNullOrEmpty(alt))
+                {
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        if (string.Equals(all[i].BaseCodename, alt, StringComparison.OrdinalIgnoreCase))
+                        {
+                            result.Add(all[i]);
+                        }
                     }
                 }
             }
             return result;
+        }
+
+        public string LookupCommercialName(string codenameRaw)
+        {
+            string unused;
+            string target = StripRegionSuffix(codenameRaw, out unused);
+            if (string.IsNullOrEmpty(target)) return "";
+            List<XiaomiFirmwareEntry> matched = CollectEntriesForTarget(GetEntries(false), target);
+            for (int i = 0; i < matched.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(matched[i].Name))
+                {
+                    return CleanCommercialName(matched[i].Name);
+                }
+            }
+            return "";
+        }
+
+        public List<XiaomiFirmwareEntry> FindByCodename(string codenameRaw, bool forceRefresh)
+        {
+            string unused;
+            string target = StripRegionSuffix(codenameRaw, out unused);
+            if (string.IsNullOrEmpty(target)) return new List<XiaomiFirmwareEntry>();
+            return CollectEntriesForTarget(GetEntries(forceRefresh), target);
+        }
+
+        public List<XiaomiFirmwareEntry> FindByCodename(string codenameRaw)
+        {
+            return FindByCodename(codenameRaw, false);
         }
     }
 
@@ -2616,28 +2690,289 @@ namespace TTMobileBridge
         private readonly Dictionary<string, List<Dictionary<string, object>>> _cache = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _cacheTime = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
-        public List<Dictionary<string, object>> FindLatest(string modelRaw)
+        private sealed class OplusServerSpec
         {
-            string model = (modelRaw ?? "").Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(model)) return new List<Dictionary<string, object>>();
+            public string Code;
+            public string Url;
+            public string PubKey;
+            public string Negotiation;
+        }
 
-            lock (_lock)
+        private sealed class OplusRegionProbe
+        {
+            public string Region;
+            public string Nv;
+            public string Carrier;
+            public string Server;
+        }
+
+        private static readonly Dictionary<string, OplusServerSpec> Servers = new Dictionary<string, OplusServerSpec>(StringComparer.OrdinalIgnoreCase)
+        {
             {
-                DateTime ts;
-                List<Dictionary<string, object>> cached;
-                if (_cache.TryGetValue(model, out cached) && _cacheTime.TryGetValue(model, out ts))
-                {
-                    if ((DateTime.UtcNow - ts).TotalMinutes < 10) return cached;
+                "EU", new OplusServerSpec {
+                    Code = "EU",
+                    Url = "https://component-otapc-eu.allawnos.com/update/v3",
+                    PubKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAh8/EThsK3f0WyyPgrtXb/D0Xni6UZNppaQHUqHWo976cybl92VxmehE0ISObnxERaOtrlYmTPIxkVC9MMueDvTwZ1l0KxevZVKU0sJRxNR9AFcw6D7k9fPzzpNJmhSlhpNbt3BEepdgibdRZbacF3NWy3ejOYWHgxC+I/Vj1v7QU5gD+1OhgWeRDcwuV4nGY1ln2lvkRj8EiJYXfkSq/wUI5AvPdNXdEqwou4FBcf6mD84G8pKDyNTQwwuk9lvFlcq4mRqgYaFg9DAgpDgqVK4NTJWM7tQS1GZuRA6PhupfDqnQExyBFhzCefHkEhcFywNyxlPe953NWLFWwbGvFKwIDAQAB",
+                    Negotiation = "1615897067573"
+                }
+            },
+            {
+                "GL", new OplusServerSpec {
+                    Code = "GL",
+                    Url = "https://component-otapc-sg.allawnos.com/update/v3",
+                    PubKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkA980wxi+eTGcFDiw2I6RrUeO4jL/Aj3Yw4dNuW7tYt+O1sRTHgrzxPD9SrOqzz7G0KgoSfdFHe3JVLPN+U1waK+T0HfLusVJshDaMrMiQFDUiKajb+QKr+bXQhVofH74fjat+oRJ8vjXARSpFk4/41x5j1Bt/2bHoqtdGPcUizZ4whMwzap+hzVlZgs7BNfepo24PWPRujsN3uopl+8u4HFpQDlQl7GdqDYDj2zNOHdFQI2UpSf0aIeKCKOpSKF72KDEESpJVQsqO4nxMwEi2jMujQeCHyTCjBZ+W35RzwT9+0pyZv8FB3c7FYY9FdF/+lvfax5mvFEBd9jO+dpMQIDAQAB",
+                    Negotiation = "1615895993238"
+                }
+            },
+            {
+                "IN", new OplusServerSpec {
+                    Code = "IN",
+                    Url = "https://component-otapc-in.allawnos.com/update/v3",
+                    PubKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwYtghkzeStC9YvAwOQmWylbp74Tj8hhi3f9IlK7A/CWrGbLgzz/BeKxNb45zBN8pgaaEOwAJ1qZQV5G4nProWCPOP1ro1PkemFJvw/vzOOT5uN0ADnHDzZkZXCU/knxqUSfLcwQlHXsYhNsAm7uOKjY9YXF4zWzYN0eFPkML3Pj/zg7hl/ov9clB2VeyI1/blMHFfcNA/fvqDTENXcNBIhgJvXiCpLcZqp+aLZPC5AwY/sCb3j5jTWer0Rk0ZjQBZE1AncwYvUx4mA65U59cWpTyl4c47J29MsQ66hqWv6eBHlDNZSEsQpHePUqgsf7lmO5Wd7teB8ugQki2oz1Y5QIDAQAB",
+                    Negotiation = "1615896309308"
+                }
+            },
+            {
+                "CN", new OplusServerSpec {
+                    Code = "CN",
+                    Url = "https://component-otapc-cn.allawntech.com/update/v3",
+                    PubKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApXYGXQpNL7gmMzzvajHaoZIHQQvBc2cOEhJc7/tsaO4sT0unoQnwQKfNQCuv7qC1Nu32eCLuewe9LSYhDXr9KSBWjOcCFXVXteLO9WCaAh5hwnUoP/5/Wz0jJwBA+yqs3AaGLA9wJ0+B2lB1vLE4FZNE7exUfwUc03fJxHG9nCLKjIZlrnAAHjRCd8mpnADwfkCEIPIGhnwq7pdkbamZcoZfZud1+fPsELviB9u447C6bKnTU4AaMcR9Y2/uI6TJUTcgyCp+ilgU0JxemrSIPFk3jbCbzamQ6Shkw/jDRzYoXpBRg/2QDkbq+j3ljInu0RHDfOeXf3VBfHSnQ66HCwIDAQAB",
+                    Negotiation = "1615879139745"
                 }
             }
+        };
 
+        private static readonly OplusRegionProbe[] RegionProbes = new[] {
+            new OplusRegionProbe { Region = "VN",  Nv = "NV3C", Carrier = "00111100", Server = "EU" },
+            new OplusRegionProbe { Region = "GLO", Nv = "NVA7", Carrier = "00011011", Server = "GL" },
+            new OplusRegionProbe { Region = "EU",  Nv = "NV44", Carrier = "01000100", Server = "EU" },
+            new OplusRegionProbe { Region = "IN",  Nv = "NV1B", Carrier = "00011011", Server = "IN" },
+            new OplusRegionProbe { Region = "ID",  Nv = "NV33", Carrier = "00110011", Server = "EU" },
+            new OplusRegionProbe { Region = "CN",  Nv = "NV97", Carrier = "10010111", Server = "CN" }
+        };
+
+        private static byte[] AesCtrTransform(byte[] key, byte[] iv, byte[] input)
+        {
+            byte[] output = new byte[input.Length];
+            byte[] counter = new byte[16];
+            Buffer.BlockCopy(iv, 0, counter, 0, 16);
+            byte[] ks = new byte[16];
+            using (Aes aes = Aes.Create())
+            {
+                aes.KeySize = key.Length * 8;
+                aes.Key = key;
+                aes.Mode = CipherMode.ECB;
+                aes.Padding = PaddingMode.None;
+                using (ICryptoTransform enc = aes.CreateEncryptor())
+                {
+                    for (int off = 0; off < input.Length; off += 16)
+                    {
+                        enc.TransformBlock(counter, 0, 16, ks, 0);
+                        int n = Math.Min(16, input.Length - off);
+                        for (int j = 0; j < n; j++) output[off + j] = (byte)(input[off + j] ^ ks[j]);
+                        for (int k = 15; k >= 0; k--) { counter[k]++; if (counter[k] != 0) break; }
+                    }
+                }
+            }
+            return output;
+        }
+
+        private static int ReadAsnLen(byte[] d, ref int pos)
+        {
+            int b = d[pos++];
+            if ((b & 0x80) == 0) return b;
+            int n = b & 0x7F;
+            int len = 0;
+            for (int i = 0; i < n; i++) len = (len << 8) | d[pos++];
+            return len;
+        }
+
+        private static RSAParameters ParseSpkiRsa(string b64)
+        {
+            byte[] d = Convert.FromBase64String(b64);
+            int pos = 0;
+            if (d[pos++] != 0x30) throw new Exception("Invalid SPKI outer sequence");
+            ReadAsnLen(d, ref pos);
+            if (d[pos++] != 0x30) throw new Exception("Invalid SPKI algorithm id");
+            int algLen = ReadAsnLen(d, ref pos);
+            pos += algLen;
+            if (d[pos++] != 0x03) throw new Exception("Invalid SPKI bitstring");
+            ReadAsnLen(d, ref pos);
+            pos++;
+            if (d[pos++] != 0x30) throw new Exception("Invalid RSA key sequence");
+            ReadAsnLen(d, ref pos);
+            if (d[pos++] != 0x02) throw new Exception("Invalid RSA modulus");
+            int mLen = ReadAsnLen(d, ref pos);
+            while (mLen > 0 && d[pos] == 0x00) { pos++; mLen--; }
+            byte[] mod = new byte[mLen];
+            Buffer.BlockCopy(d, pos, mod, 0, mLen);
+            pos += mLen;
+            if (d[pos++] != 0x02) throw new Exception("Invalid RSA exponent");
+            int eLen = ReadAsnLen(d, ref pos);
+            while (eLen > 0 && d[pos] == 0x00) { pos++; eLen--; }
+            byte[] exp = new byte[eLen];
+            Buffer.BlockCopy(d, pos, exp, 0, eLen);
+            RSAParameters rp = new RSAParameters();
+            rp.Modulus = mod;
+            rp.Exponent = exp;
+            return rp;
+        }
+
+        private static string ExtractOtaLetter(string otaVersionHint)
+        {
+            if (string.IsNullOrEmpty(otaVersionHint)) return "A";
+            Match m = Regex.Match(otaVersionHint, @"_11\.([A-Z])\.", RegexOptions.IgnoreCase);
+            if (m.Success) return m.Groups[1].Value.ToUpperInvariant();
+            return "A";
+        }
+
+        private static Dictionary<string, object> QueryOplusV3(string model, OplusRegionProbe rp, string letter)
+        {
+            OplusServerSpec srv;
+            if (!Servers.TryGetValue(rp.Server, out srv)) return null;
+            string otaVer = model + rp.Nv + "_11." + letter + ".01_0001_100001010000";
+            string prefix = model + rp.Nv + "_11." + letter;
+            JavaScriptSerializer ser = new JavaScriptSerializer();
+            ser.MaxJsonLength = 4 * 1024 * 1024;
+            long now = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+            string devHash;
+            using (SHA256 sha = SHA256.Create())
+            {
+                devHash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes("0"))).Replace("-", "").ToLowerInvariant();
+            }
+
+            Dictionary<string, object> body = new Dictionary<string, object>();
+            body["language"] = srv.Code == "CN" ? "zh-CN" : "en-EN";
+            body["romVersion"] = prefix;
+            body["otaVersion"] = otaVer;
+            body["androidVersion"] = "Android15.0";
+            body["colorOSVersion"] = "ColorOS15";
+            body["model"] = model;
+            body["uRegion"] = srv.Code;
+            body["trackRegion"] = srv.Code;
+            body["imei"] = "000000000000000";
+            body["imei1"] = "000000000000000";
+            body["deviceId"] = devHash;
+            body["productName"] = model;
+            body["operator"] = "unknown";
+            body["mode"] = "0";
+            body["registrationId"] = "unknown";
+            body["version"] = "3";
+            body["type"] = "1";
+            body["otaPrefix"] = prefix;
+            body["isRealme"] = "0";
+            body["time"] = now.ToString();
+            body["canCheckSelf"] = "0";
+            body["gray"] = "0";
+            body["reqMode"] = "manual";
+
+            byte[] key = new byte[32];
+            byte[] iv = new byte[16];
+            using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider()) { rng.GetBytes(key); rng.GetBytes(iv); }
+            byte[] cipher = AesCtrTransform(key, iv, Encoding.UTF8.GetBytes(ser.Serialize(body)));
+            string protKey;
+            using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider())
+            {
+                rsa.ImportParameters(ParseSpkiRsa(srv.PubKey));
+                protKey = Convert.ToBase64String(rsa.Encrypt(Encoding.UTF8.GetBytes(Convert.ToBase64String(key)), true));
+            }
+            string protHdr = ser.Serialize(new Dictionary<string, object> {
+                { "SCENE_1", new Dictionary<string, object> {
+                    { "protectedKey", protKey },
+                    { "version", (now + 86400000L).ToString() },
+                    { "negotiationVersion", srv.Negotiation }
+                } }
+            });
+            string paramsJson = ser.Serialize(new Dictionary<string, object> {
+                { "cipher", Convert.ToBase64String(cipher) },
+                { "iv", Convert.ToBase64String(iv) }
+            });
+            byte[] postBytes = Encoding.UTF8.GetBytes(ser.Serialize(new Dictionary<string, object> { { "params", paramsJson } }));
+
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(srv.Url);
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.Accept = "application/json";
+            req.UserAgent = "NULL";
+            req.Timeout = 8000;
+            req.ReadWriteTimeout = 8000;
+            req.Headers["language"] = (string)body["language"];
+            req.Headers["romVersion"] = prefix;
+            req.Headers["otaVersion"] = otaVer;
+            req.Headers["androidVersion"] = "Android15.0";
+            req.Headers["colorOSVersion"] = "ColorOS15";
+            req.Headers["model"] = model;
+            req.Headers["uRegion"] = srv.Code;
+            req.Headers["trackRegion"] = srv.Code;
+            req.Headers["imei"] = "000000000000000";
+            req.Headers["imei1"] = "000000000000000";
+            req.Headers["deviceId"] = devHash;
+            req.Headers["infVersion"] = "1";
+            req.Headers["operator"] = "unknown";
+            req.Headers["nvCarrier"] = rp.Carrier;
+            req.Headers["mode"] = "manual";
+            req.Headers["channel"] = "pc";
+            req.Headers["version"] = "2";
+            req.Headers["protectedKey"] = protHdr;
+            req.ContentLength = postBytes.Length;
+            using (Stream st = req.GetRequestStream()) st.Write(postBytes, 0, postBytes.Length);
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                Dictionary<string, object> obj = ser.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                if (obj == null || !obj.ContainsKey("responseCode") || Convert.ToInt32(obj["responseCode"]) != 200 || !obj.ContainsKey("body")) return null;
+                Dictionary<string, object> wrapped = ser.Deserialize<Dictionary<string, object>>(Convert.ToString(obj["body"]));
+                if (wrapped == null || !wrapped.ContainsKey("cipher") || !wrapped.ContainsKey("iv")) return null;
+                byte[] dec = AesCtrTransform(key, Convert.FromBase64String(Convert.ToString(wrapped["iv"])), Convert.FromBase64String(Convert.ToString(wrapped["cipher"])));
+                Dictionary<string, object> root = ser.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(dec));
+                if (root == null) return null;
+                if (root.ContainsKey("body") && root["body"] is Dictionary<string, object>) root = (Dictionary<string, object>)root["body"];
+                if (root.ContainsKey("checkFailReason") && root["checkFailReason"] != null && !string.IsNullOrEmpty(Convert.ToString(root["checkFailReason"]))) return null;
+                object[] comps = root.ContainsKey("components") ? (root["components"] as object[]) : null;
+                if (comps == null && root.ContainsKey("components") && root["components"] is System.Collections.ArrayList)
+                {
+                    comps = ((System.Collections.ArrayList)root["components"]).ToArray();
+                }
+                if (comps == null || comps.Length == 0) return null;
+                Dictionary<string, object> c0 = comps[0] as Dictionary<string, object>;
+                if (c0 == null || !c0.ContainsKey("componentPackets")) return null;
+                Dictionary<string, object> pk = c0["componentPackets"] as Dictionary<string, object>;
+                if (pk == null) return null;
+                string linkRaw = (pk.ContainsKey("manualUrl") && pk["manualUrl"] != null) ? Convert.ToString(pk["manualUrl"]) : (pk.ContainsKey("url") ? Convert.ToString(pk["url"]) : "");
+                string link = Regex.Replace(linkRaw ?? "", @"\s+", "");
+                if (string.IsNullOrEmpty(link)) return null;
+
+                long sz = 0;
+                if (pk.ContainsKey("size") && pk["size"] != null) long.TryParse(Convert.ToString(pk["size"]), out sz);
+                string ver = (root.ContainsKey("realVersionName") && root["realVersionName"] != null) ? Convert.ToString(root["realVersionName"]) : (root.ContainsKey("versionName") ? Convert.ToString(root["versionName"]) : "");
+                string ota = (root.ContainsKey("realOtaVersion") && root["realOtaVersion"] != null) ? Convert.ToString(root["realOtaVersion"]) : (root.ContainsKey("otaVersion") ? Convert.ToString(root["otaVersion"]) : "");
+
+                Dictionary<string, object> item = new Dictionary<string, object>();
+                item["region"] = rp.Region;
+                item["regionLabel"] = MapRegionLabel(rp.Region);
+                item["device"] = model;
+                item["model"] = model;
+                item["version"] = ver;
+                item["otaVersion"] = ota;
+                item["securityPatch"] = root.ContainsKey("securityPatch") ? Convert.ToString(root["securityPatch"] ?? "") : "";
+                item["md5"] = pk.ContainsKey("md5") ? Convert.ToString(pk["md5"] ?? "") : "";
+                item["sizeBytes"] = sz;
+                item["size"] = sz > 0 ? FirmwareZipExtractor.FormatSize(sz) : "-";
+                item["link"] = link;
+                item["method"] = "OTA ZIP";
+                return item;
+            }
+        }
+
+        private static List<Dictionary<string, object>> FetchDanielSpringer(string model)
+        {
             List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
             try
             {
                 string url = "https://roms.danielspringer.at/api/ota.php?model=" + Uri.EscapeDataString(model) + "&latest=1";
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.Method = "GET";
-                req.UserAgent = "TT-Mobile-Bridge/2.4.0";
+                req.UserAgent = "TT-Mobile-Bridge/2.9";
                 req.Timeout = 8000;
                 req.ReadWriteTimeout = 8000;
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -2693,16 +3028,103 @@ namespace TTMobileBridge
                 }
             }
             catch { }
+            return list;
+        }
 
-            if (list.Count > 0)
+        public List<Dictionary<string, object>> FindLatest(string modelRaw)
+        {
+            return FindLatest(modelRaw, "", "", false);
+        }
+
+        public List<Dictionary<string, object>> FindLatest(string modelRaw, string regionHint, string otaVersionHint, bool forceRefresh)
+        {
+            string model = (modelRaw ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(model)) return new List<Dictionary<string, object>>();
+
+            string letter = ExtractOtaLetter(otaVersionHint);
+            string cacheKey = model + "|" + letter;
+            if (!forceRefresh)
             {
                 lock (_lock)
                 {
-                    _cache[model] = list;
-                    _cacheTime[model] = DateTime.UtcNow;
+                    DateTime ts;
+                    List<Dictionary<string, object>> cached;
+                    if (_cache.TryGetValue(cacheKey, out cached) && _cacheTime.TryGetValue(cacheKey, out ts))
+                    {
+                        if ((DateTime.UtcNow - ts).TotalMinutes < 10) return cached;
+                    }
                 }
             }
-            return list;
+
+            bool looksCn = string.Equals((regionHint ?? "").Trim(), "CN", StringComparison.OrdinalIgnoreCase)
+                || Regex.IsMatch(model, @"^(?:P[A-Z]{2}\d{3}|RMX\d{4}CN)$");
+
+            List<Task<Dictionary<string, object>>> v3Tasks = new List<Task<Dictionary<string, object>>>();
+            for (int i = 0; i < RegionProbes.Length; i++)
+            {
+                OplusRegionProbe rp = RegionProbes[i];
+                if (rp.Region == "CN" && !looksCn) continue;
+                v3Tasks.Add(Task.Run(delegate
+                {
+                    try
+                    {
+                        Dictionary<string, object> r = QueryOplusV3(model, rp, letter);
+                        if (r == null && letter != "A") r = QueryOplusV3(model, rp, "A");
+                        return r;
+                    }
+                    catch { return null; }
+                }));
+            }
+            Task<List<Dictionary<string, object>>> dsTask = Task.Run(delegate { return FetchDanielSpringer(model); });
+
+            try
+            {
+                List<Task> allWait = new List<Task>();
+                for (int i = 0; i < v3Tasks.Count; i++) allWait.Add(v3Tasks[i]);
+                allWait.Add(dsTask);
+                Task.WaitAll(allWait.ToArray(), 11000);
+            }
+            catch { }
+
+            List<Dictionary<string, object>> merged = new List<Dictionary<string, object>>();
+            Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < v3Tasks.Count; i++)
+            {
+                if (!v3Tasks[i].IsCompleted || v3Tasks[i].IsFaulted) continue;
+                Dictionary<string, object> item = v3Tasks[i].Result;
+                if (item == null) continue;
+                string reg = Convert.ToString(item["region"]);
+                if (!seen.ContainsKey(reg))
+                {
+                    seen[reg] = true;
+                    merged.Add(item);
+                }
+            }
+
+            if (dsTask.IsCompleted && !dsTask.IsFaulted && dsTask.Result != null)
+            {
+                List<Dictionary<string, object>> dsList = dsTask.Result;
+                for (int i = 0; i < dsList.Count; i++)
+                {
+                    string reg = Convert.ToString(dsList[i]["region"]);
+                    if (!seen.ContainsKey(reg))
+                    {
+                        seen[reg] = true;
+                        merged.Add(dsList[i]);
+                    }
+                }
+            }
+
+            if (merged.Count > 0)
+            {
+                lock (_lock)
+                {
+                    _cache[cacheKey] = merged;
+                    _cacheTime[cacheKey] = DateTime.UtcNow;
+                }
+            }
+            return merged;
         }
 
         private static string MapRegionLabel(string code)
@@ -2714,6 +3136,227 @@ namespace TTMobileBridge
             if (code == "CN" || code == "CHINA") return "China (Noi dia)";
             if (code == "ID") return "Indonesia (ID)";
             return code;
+        }
+    }
+
+    public class VivoOtaCatalog
+    {
+        private sealed class VivoIndexItem
+        {
+            public string Region;
+            public string Id;
+            public string Name;
+            public string Norm;
+        }
+
+        private readonly object _lock = new object();
+        private List<VivoIndexItem> _index = null;
+        private DateTime _indexTime = DateTime.MinValue;
+        private readonly Dictionary<string, List<Dictionary<string, object>>> _cache = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, DateTime> _cacheTime = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        private static string NormalizeName(string raw)
+        {
+            string s = (raw ?? "").Trim().ToUpperInvariant();
+            s = Regex.Replace(s, @"^(?:VIVO|IQOO)\s+", "");
+            s = Regex.Replace(s, @"[^A-Z0-9]+", "");
+            return s;
+        }
+
+        private static string FetchHtml(string url)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36";
+            req.Timeout = 10000;
+            req.ReadWriteTimeout = 10000;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        private List<VivoIndexItem> GetIndex(bool forceRefresh)
+        {
+            lock (_lock)
+            {
+                if (!forceRefresh && _index != null && _index.Count > 0 && (DateTime.UtcNow - _indexTime).TotalHours < 6)
+                {
+                    return _index;
+                }
+            }
+
+            List<VivoIndexItem> fresh = new List<VivoIndexItem>();
+            string[] regs = new[] { "VN", "IN" };
+            for (int r = 0; r < regs.Length; r++)
+            {
+                string regCode = regs[r];
+                string slug = regCode.ToLowerInvariant();
+                try
+                {
+                    string html = FetchHtml("https://www.vivo.com/" + slug + "/support/system-update");
+                    MatchCollection mc = Regex.Matches(html ?? "", @"<[^>]+data-id=[""'](\d+)[""'][^>]*>\s*([^<]{1,60})\s*<", RegexOptions.IgnoreCase);
+                    Dictionary<string, bool> seenId = new Dictionary<string, bool>();
+                    for (int i = 0; i < mc.Count; i++)
+                    {
+                        string pid = mc[i].Groups[1].Value.Trim();
+                        string nm = mc[i].Groups[2].Value.Trim();
+                        if (string.IsNullOrEmpty(pid) || string.IsNullOrEmpty(nm)) continue;
+                        if (nm.IndexOf("Tất cả", StringComparison.OrdinalIgnoreCase) >= 0 || nm.IndexOf("Tat ca", StringComparison.OrdinalIgnoreCase) >= 0 || nm.StartsWith("All", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (seenId.ContainsKey(pid)) continue;
+                        seenId[pid] = true;
+                        VivoIndexItem it = new VivoIndexItem();
+                        it.Region = regCode;
+                        it.Id = pid;
+                        it.Name = nm;
+                        it.Norm = NormalizeName(nm);
+                        if (!string.IsNullOrEmpty(it.Norm)) fresh.Add(it);
+                    }
+                }
+                catch { }
+            }
+
+            if (fresh.Count > 0)
+            {
+                lock (_lock)
+                {
+                    _index = fresh;
+                    _indexTime = DateTime.UtcNow;
+                }
+                return fresh;
+            }
+            lock (_lock)
+            {
+                return _index ?? new List<VivoIndexItem>();
+            }
+        }
+
+        private static Dictionary<string, object> FetchPackageDetail(VivoIndexItem item)
+        {
+            try
+            {
+                string slug = item.Region.ToLowerInvariant();
+                string html = FetchHtml("https://www.vivo.com/" + slug + "/support/upgradePackageData?id=" + Uri.EscapeDataString(item.Id));
+                MatchCollection zc = Regex.Matches(html ?? "", @"https?://[^\s""'<>\\]+(?:vivoglobal\.com|vivo\.com)[^\s""'<>\\]*\.zip(?:\?[^\s""'<>\\]*)?", RegexOptions.IgnoreCase);
+                string zipUrl = "";
+                for (int i = 0; i < zc.Count; i++)
+                {
+                    string u = zc[i].Value;
+                    if (u.IndexOf("vivo-Log_ACES_Profiles", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (u.IndexOf("/resource/", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    zipUrl = u;
+                    break;
+                }
+                if (string.IsNullOrEmpty(zipUrl)) return null;
+
+                string ver = "";
+                Match mv = Regex.Match(html ?? "", @"PD\d{4}[A-Z0-9._-]+", RegexOptions.IgnoreCase);
+                if (mv.Success) ver = mv.Value;
+                if (string.IsNullOrEmpty(ver))
+                {
+                    Match mz = Regex.Match(zipUrl, @"(PD\d{4}[A-Z0-9._-]+?)(?:-update|\.zip)", RegexOptions.IgnoreCase);
+                    if (mz.Success) ver = mz.Groups[1].Value;
+                }
+
+                string sizeTxt = "-";
+                Match ms = Regex.Match(html ?? "", @"(\d+(?:\.\d+)?\s*[GM]B)", RegexOptions.IgnoreCase);
+                if (ms.Success) sizeTxt = ms.Groups[1].Value.ToUpperInvariant();
+
+                Dictionary<string, object> dict = new Dictionary<string, object>();
+                dict["region"] = item.Region;
+                dict["regionLabel"] = item.Region == "VN" ? "Vietnam (VN)" : "India (IN)";
+                dict["device"] = item.Name;
+                dict["model"] = item.Name;
+                dict["version"] = string.IsNullOrEmpty(ver) ? (item.Name + " OTA") : ver;
+                dict["otaVersion"] = ver;
+                dict["securityPatch"] = "";
+                dict["md5"] = "";
+                dict["sizeBytes"] = 0L;
+                dict["size"] = sizeTxt;
+                dict["link"] = zipUrl;
+                dict["method"] = "OTA ZIP";
+                return dict;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public List<Dictionary<string, object>> FindLatest(string modelRaw, string marketNameRaw, string regionHint, bool forceRefresh)
+        {
+            string nModel = NormalizeName(modelRaw);
+            string nMkt = NormalizeName(marketNameRaw);
+            if (string.IsNullOrEmpty(nModel) && string.IsNullOrEmpty(nMkt)) return new List<Dictionary<string, object>>();
+
+            string cacheKey = nModel + "|" + nMkt;
+            if (!forceRefresh)
+            {
+                lock (_lock)
+                {
+                    DateTime ts;
+                    List<Dictionary<string, object>> cached;
+                    if (_cache.TryGetValue(cacheKey, out cached) && _cacheTime.TryGetValue(cacheKey, out ts))
+                    {
+                        if ((DateTime.UtcNow - ts).TotalMinutes < 20) return cached;
+                    }
+                }
+            }
+
+            List<VivoIndexItem> idx = GetIndex(forceRefresh);
+            Dictionary<string, VivoIndexItem> bestByRegion = new Dictionary<string, VivoIndexItem>(StringComparer.OrdinalIgnoreCase);
+            string[] candidates = (!string.IsNullOrEmpty(nMkt) && nMkt != nModel) ? new[] { nMkt, nModel } : new[] { string.IsNullOrEmpty(nMkt) ? nModel : nMkt };
+
+            for (int c = 0; c < candidates.Length; c++)
+            {
+                string cand = candidates[c];
+                if (string.IsNullOrEmpty(cand)) continue;
+                for (int i = 0; i < idx.Count; i++)
+                {
+                    if (bestByRegion.ContainsKey(idx[i].Region)) continue;
+                    if (string.Equals(idx[i].Norm, cand, StringComparison.OrdinalIgnoreCase))
+                    {
+                        bestByRegion[idx[i].Region] = idx[i];
+                    }
+                }
+            }
+            if (bestByRegion.Count == 0)
+            {
+                for (int c = 0; c < candidates.Length; c++)
+                {
+                    string cand = candidates[c];
+                    if (string.IsNullOrEmpty(cand) || cand.Length < 2) continue;
+                    for (int i = 0; i < idx.Count; i++)
+                    {
+                        if (bestByRegion.ContainsKey(idx[i].Region)) continue;
+                        if (cand.Contains(idx[i].Norm) || idx[i].Norm.Contains(cand))
+                        {
+                            bestByRegion[idx[i].Region] = idx[i];
+                        }
+                    }
+                }
+            }
+
+            List<Dictionary<string, object>> results = new List<Dictionary<string, object>>();
+            string[] regOrder = new[] { "VN", "IN" };
+            for (int i = 0; i < regOrder.Length; i++)
+            {
+                VivoIndexItem matched;
+                if (!bestByRegion.TryGetValue(regOrder[i], out matched)) continue;
+                Dictionary<string, object> pkg = FetchPackageDetail(matched);
+                if (pkg != null) results.Add(pkg);
+            }
+
+            if (results.Count > 0)
+            {
+                lock (_lock)
+                {
+                    _cache[cacheKey] = results;
+                    _cacheTime[cacheKey] = DateTime.UtcNow;
+                }
+            }
+            return results;
         }
     }
 
@@ -3058,6 +3701,7 @@ namespace TTMobileBridge
         private DownloadJobState _miDl = new DownloadJobState();
         private XiaomiFirmwareCatalog _miCatalog = null;
         private readonly OplusOtaCatalog _oplusCatalog = new OplusOtaCatalog();
+        private readonly VivoOtaCatalog _vivoCatalog = new VivoOtaCatalog();
         private readonly object _oemFlashLock = new object();
         private FlashJobState _oemFlash = new FlashJobState();
         private readonly object _oemDlLock = new object();
@@ -3065,7 +3709,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.8.1";
+        public const string BRIDGE_VERSION = "2.9.0";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
@@ -3891,7 +4535,9 @@ namespace TTMobileBridge
                 string xr; query.TryGetValue("region", out xr);
                 string xct; query.TryGetValue("connType", out xct);
                 string xu; query.TryGetValue("unlocked", out xu);
-                return CheckXiaomiFw(xc, xr, xct, xu);
+                string xref; query.TryGetValue("refresh", out xref);
+                bool miForce = string.Equals(xref, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(xref, "true", StringComparison.OrdinalIgnoreCase);
+                return CheckXiaomiFw(xc, xr, xct, xu, miForce);
             }
             if (path == "/api/xiaomi/local-fw")
             {
@@ -3958,7 +4604,11 @@ namespace TTMobileBridge
                 string model = query.ContainsKey("model") ? query["model"] : "";
                 string region = query.ContainsKey("region") ? query["region"] : "";
                 string exactPath = query.ContainsKey("exactPath") ? query["exactPath"] : "";
-                return CheckOemFw(brand, model, region, exactPath);
+                string otaVersion = query.ContainsKey("otaVersion") ? query["otaVersion"] : "";
+                string marketName = query.ContainsKey("marketName") ? query["marketName"] : "";
+                string refresh = query.ContainsKey("refresh") ? query["refresh"] : "";
+                bool oemForce = string.Equals(refresh, "1", StringComparison.OrdinalIgnoreCase) || string.Equals(refresh, "true", StringComparison.OrdinalIgnoreCase);
+                return CheckOemFw(brand, model, region, exactPath, otaVersion, marketName, oemForce);
             }
             if (path == "/api/oem/local-fw")
             {
@@ -7844,6 +8494,11 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> CheckXiaomiFw(string codenameRaw, string regionRaw, string connType, string unlockedRaw)
         {
+            return CheckXiaomiFw(codenameRaw, regionRaw, connType, unlockedRaw, false);
+        }
+
+        private Dictionary<string, object> CheckXiaomiFw(string codenameRaw, string regionRaw, string connType, string unlockedRaw, bool forceRefresh)
+        {
             Dictionary<string, object> res = new Dictionary<string, object>();
             string unused;
             string baseCode = XiaomiFirmwareCatalog.StripRegionSuffix(codenameRaw, out unused);
@@ -7852,7 +8507,7 @@ namespace TTMobileBridge
             res["regions"] = new object[0];
             if (string.IsNullOrEmpty(baseCode)) return res;
 
-            List<XiaomiFirmwareEntry> list = _miCatalog.FindByCodename(baseCode);
+            List<XiaomiFirmwareEntry> list = _miCatalog.FindByCodename(baseCode, forceRefresh);
             Dictionary<string, XiaomiFirmwareEntry[]> byRegion = new Dictionary<string, XiaomiFirmwareEntry[]>(StringComparer.OrdinalIgnoreCase);
             string commName = "";
 
@@ -7948,7 +8603,7 @@ namespace TTMobileBridge
                                     pItem["erase"] = pkgs[pi].ContainsKey("Erase") ? Convert.ToString(pkgs[pi]["Erase"] ?? "") : "";
                                     if (!string.IsNullOrEmpty(verStr) && !string.IsNullOrEmpty(fnStr))
                                     {
-                                        pItem["link"] = "https://bigota.d.miui.com/" + verStr + "/" + fnStr;
+                                        pItem["link"] = "https://cdnorg.d.miui.com/" + verStr + "/" + fnStr;
                                     }
                                     allowed.Add(pItem);
                                 }
@@ -8166,30 +8821,93 @@ namespace TTMobileBridge
             return ok;
         }
 
-        private void ExecuteXiaomiDownload(string url, string targetPath)
+        private static bool IsOplusCdnUrl(string url)
         {
-            string partPath = targetPath + ".part";
+            string u = (url ?? "").ToLowerInvariant();
+            return u.Contains("allawnos.com") || u.Contains("allawntech.com") || u.Contains("allawnofs.com")
+                || u.Contains("allawnfs.com") || u.Contains("heytapdownload.com") || u.Contains("oppomobile.com")
+                || u.Contains("downloadcheck");
+        }
+
+        private static List<string> BuildXiaomiMirrorCandidates(string rawUrl)
+        {
+            List<string> urls = new List<string>();
+            if (string.IsNullOrEmpty(rawUrl)) return urls;
             try
             {
-                string dir = Path.GetDirectoryName(targetPath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                Uri u = new Uri(rawUrl);
+                string host = u.Host.ToLowerInvariant();
+                if (host.EndsWith(".d.miui.com") || host == "d.miui.com" || host.Contains("miui-ota-update"))
+                {
+                    string path = u.PathAndQuery;
+                    string[] hosts = (host == "bigota.d.miui.com" || host == "ultimateota.d.miui.com" || host == "airtelbigota.d.miui.com")
+                        ? new[] {
+                            "https://cdnorg.d.miui.com" + path,
+                            "https://bn.d.miui.com" + path,
+                            "https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com" + path
+                        }
+                        : new[] {
+                            rawUrl,
+                            "https://cdnorg.d.miui.com" + path,
+                            "https://bn.d.miui.com" + path,
+                            "https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com" + path
+                        };
+                    for (int i = 0; i < hosts.Length; i++)
+                    {
+                        if (!urls.Contains(hosts[i])) urls.Add(hosts[i]);
+                    }
+                    return urls;
+                }
+            }
+            catch { }
+            urls.Add(rawUrl);
+            return urls;
+        }
 
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "GET";
-                req.UserAgent = "Mozilla/5.0";
-                req.Timeout = 30000;
-                req.ReadWriteTimeout = 30000;
-                lock (_miDlLock) _miDl.activeReq = req;
+        private static bool IsInvalidFirmwareContentType(string contentType)
+        {
+            string ct = (contentType ?? "").Trim().ToLowerInvariant();
+            return ct.StartsWith("application/json") || ct.StartsWith("text/html") || ct.StartsWith("text/plain") || ct.StartsWith("application/xml") || ct.StartsWith("text/xml");
+        }
 
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+        private void StreamHttpDownloadToDisk(
+            HttpWebRequest req,
+            object dlLock,
+            DownloadJobState dlState,
+            string stageText,
+            string partPath,
+            string targetPath,
+            long minBytes)
+        {
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            {
+                if (IsInvalidFirmwareContentType(resp.ContentType))
+                {
+                    string snippet = "";
+                    try
+                    {
+                        using (StreamReader er = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        {
+                            char[] cb = new char[200];
+                            int cn = er.Read(cb, 0, cb.Length);
+                            if (cn > 0) snippet = new string(cb, 0, cn).Trim();
+                        }
+                    }
+                    catch { }
+                    throw new Exception("May chu tra ve du lieu khong hop le (" + resp.ContentType + ")" + (string.IsNullOrEmpty(snippet) ? "" : (": " + snippet)));
+                }
+                long total = resp.ContentLength;
+                if (total > 0 && minBytes > 0 && total < minBytes)
+                {
+                    throw new Exception("Kich thuoc goi ROM qua nho (" + total + " bytes) — link tai khong hop le.");
+                }
                 using (Stream netIn = resp.GetResponseStream())
                 using (FileStream fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
                 {
-                    long total = resp.ContentLength;
-                    lock (_miDlLock)
+                    lock (dlLock)
                     {
-                        _miDl.totalBytes = total;
-                        _miDl.stage = "Dang tai Firmware Xiaomi...";
+                        dlState.totalBytes = total;
+                        dlState.stage = stageText;
                     }
                     byte[] buf = new byte[262144];
                     long doneBytes = 0;
@@ -8200,10 +8918,7 @@ namespace TTMobileBridge
 
                     while (true)
                     {
-                        lock (_miDlLock)
-                        {
-                            if (_miDl.aborted) throw new OperationCanceledException();
-                        }
+                        lock (dlLock) { if (dlState.aborted) throw new OperationCanceledException(); }
                         int nr = netIn.Read(buf, 0, buf.Length);
                         if (nr <= 0) break;
                         fs.Write(buf, 0, nr);
@@ -8222,24 +8937,73 @@ namespace TTMobileBridge
                         {
                             lastUi = now;
                             double p = total > 0 ? Math.Min(99.9, (doneBytes * 100.0) / total) : 0;
-                            lock (_miDlLock)
+                            lock (dlLock)
                             {
-                                _miDl.downloadedBytes = doneBytes;
-                                _miDl.pctExact = Math.Round(p, 1);
-                                _miDl.pct = (int)Math.Round(p);
-                                _miDl.speed = lastSpd;
-                                _miDl.updatedAtMs = NowUnixMs();
+                                dlState.downloadedBytes = doneBytes;
+                                dlState.pctExact = Math.Round(p, 1);
+                                dlState.pct = (int)Math.Round(p);
+                                dlState.speed = lastSpd;
+                                dlState.updatedAtMs = NowUnixMs();
                             }
                         }
                     }
                 }
+            }
+            lock (dlLock) { if (dlState.aborted) throw new OperationCanceledException(); }
+            FileInfo partFi = new FileInfo(partPath);
+            if (!partFi.Exists || (minBytes > 0 && partFi.Length < minBytes))
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                throw new Exception("File tai ve khong du dung luong ROM hop le.");
+            }
+            if (File.Exists(targetPath)) File.Delete(targetPath);
+            File.Move(partPath, targetPath);
+        }
 
-                lock (_miDlLock)
+        private void ExecuteXiaomiDownload(string url, string targetPath)
+        {
+            string partPath = targetPath + ".part";
+            try
+            {
+                string dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                List<string> candidates = BuildXiaomiMirrorCandidates(url);
+                Exception lastErr = null;
+                bool downloadedOk = false;
+
+                for (int ci = 0; ci < candidates.Count; ci++)
                 {
-                    if (_miDl.aborted) throw new OperationCanceledException();
+                    lock (_miDlLock) { if (_miDl.aborted) throw new OperationCanceledException(); }
+                    try
+                    {
+                        try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                        lock (_miDlLock)
+                        {
+                            _miDl.stage = ci == 0 ? "Dang ket noi may chu Xiaomi CDN..." : ("Dang thu may chu du phong Xiaomi (" + (ci + 1) + "/" + candidates.Count + ")...");
+                            _miDl.updatedAtMs = NowUnixMs();
+                        }
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(candidates[ci]);
+                        req.Method = "GET";
+                        req.UserAgent = "Mozilla/5.0";
+                        req.Timeout = 30000;
+                        req.ReadWriteTimeout = 30000;
+                        lock (_miDlLock) _miDl.activeReq = req;
+                        StreamHttpDownloadToDisk(req, _miDlLock, _miDl, "Dang tai Firmware Xiaomi...", partPath, targetPath, 1048576L);
+                        downloadedOk = true;
+                        break;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception mirrorEx)
+                    {
+                        lastErr = mirrorEx;
+                    }
                 }
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                File.Move(partPath, targetPath);
+
+                if (!downloadedOk)
+                {
+                    throw (lastErr != null ? lastErr : new Exception("Khong tai duoc ROM Xiaomi tu tat ca may chu CDN."));
+                }
 
                 FileInfo finalFi = new FileInfo(targetPath);
                 lock (_miDlLock)
@@ -9357,6 +10121,11 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> CheckOemFw(string brandRaw, string modelRaw, string regionRaw, string exactPath)
         {
+            return CheckOemFw(brandRaw, modelRaw, regionRaw, exactPath, "", "", false);
+        }
+
+        private Dictionary<string, object> CheckOemFw(string brandRaw, string modelRaw, string regionRaw, string exactPath, string otaVersion, string marketName, bool forceRefresh)
+        {
             string brand = (brandRaw ?? "oppo").Trim().ToLowerInvariant();
             string model = (modelRaw ?? "").Trim().ToUpperInvariant();
             Dictionary<string, object> res = new Dictionary<string, object>();
@@ -9368,9 +10137,18 @@ namespace TTMobileBridge
             res["regions"] = new object[0];
             res["selectedRegion"] = string.IsNullOrEmpty(regionRaw) ? "GLO" : regionRaw.Trim().ToUpperInvariant();
 
+            List<Dictionary<string, object>> releases = null;
             if ((brand == "oppo" || brand == "realme") && !string.IsNullOrEmpty(model))
             {
-                List<Dictionary<string, object>> releases = _oplusCatalog.FindLatest(model);
+                releases = _oplusCatalog.FindLatest(model, regionRaw, otaVersion, forceRefresh);
+            }
+            else if (brand == "vivo" && (!string.IsNullOrEmpty(model) || !string.IsNullOrEmpty(marketName)))
+            {
+                releases = _vivoCatalog.FindLatest(model, marketName, regionRaw, forceRefresh);
+            }
+
+            if (releases != null)
+            {
                 res["regions"] = releases.ToArray();
                 if (releases.Count > 0)
                 {
@@ -9480,6 +10258,79 @@ namespace TTMobileBridge
             return ok;
         }
 
+        private HttpWebRequest CreateOemDownloadRequest(string url, bool allowAutoRedirect)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = 30000;
+            req.AllowAutoRedirect = allowAutoRedirect;
+            if (IsOplusCdnUrl(url))
+            {
+                req.UserAgent = "okhttp/3.12.12";
+                req.Headers["userId"] = "oplus-ota|16002018";
+                req.Accept = "*/*";
+            }
+            else
+            {
+                req.UserAgent = "Dalvik/2.1.0 (Linux; U; Android 14)";
+            }
+            return req;
+        }
+
+        private string ResolveOplusRedirectIfAny(string url)
+        {
+            if (!IsOplusCdnUrl(url)) return url;
+            string current = url;
+            for (int hop = 0; hop < 3; hop++)
+            {
+                HttpWebRequest headReq = (HttpWebRequest)WebRequest.Create(current);
+                headReq.Method = "HEAD";
+                headReq.AllowAutoRedirect = false;
+                headReq.Timeout = 15000;
+                headReq.ReadWriteTimeout = 15000;
+                headReq.UserAgent = "okhttp/3.12.12";
+                headReq.Headers["userId"] = "oplus-ota|16002018";
+                headReq.Accept = "*/*";
+                lock (_oemDlLock) _oemDl.activeReq = headReq;
+                try
+                {
+                    using (HttpWebResponse resp = (HttpWebResponse)headReq.GetResponse())
+                    {
+                        int sc = (int)resp.StatusCode;
+                        string loc = resp.Headers["Location"];
+                        if (sc >= 300 && sc < 400 && !string.IsNullOrEmpty(loc))
+                        {
+                            current = new Uri(new Uri(current), loc).ToString();
+                            continue;
+                        }
+                        if (IsInvalidFirmwareContentType(resp.ContentType))
+                        {
+                            throw new Exception("Link OTA OPlus tra ve " + resp.ContentType + " — khong phai file ROM.");
+                        }
+                        break;
+                    }
+                }
+                catch (WebException wex)
+                {
+                    HttpWebResponse hr = wex.Response as HttpWebResponse;
+                    if (hr != null)
+                    {
+                        int sc = (int)hr.StatusCode;
+                        string loc = hr.Headers["Location"];
+                        hr.Close();
+                        if (sc >= 300 && sc < 400 && !string.IsNullOrEmpty(loc))
+                        {
+                            current = new Uri(new Uri(current), loc).ToString();
+                            continue;
+                        }
+                    }
+                    break;
+                }
+            }
+            return current;
+        }
+
         private void ExecuteOemDownload(string url, string targetPath)
         {
             string partPath = targetPath + ".part";
@@ -9488,64 +10339,11 @@ namespace TTMobileBridge
                 string dir = Path.GetDirectoryName(targetPath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "GET";
-                req.UserAgent = "Dalvik/2.1.0 (Linux; U; Android 14)";
-                req.Timeout = 30000;
-                req.ReadWriteTimeout = 30000;
-                lock (_oemDlLock) _oemDl.activeReq = req;
-
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                using (Stream netIn = resp.GetResponseStream())
-                using (FileStream fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
-                {
-                    long total = resp.ContentLength;
-                    lock (_oemDlLock)
-                    {
-                        _oemDl.totalBytes = total;
-                        _oemDl.stage = "Dang tai Firmware OTA...";
-                    }
-                    byte[] buf = new byte[262144];
-                    long doneBytes = 0;
-                    long winBytes = 0;
-                    DateTime winStart = DateTime.UtcNow;
-                    DateTime lastUi = DateTime.MinValue;
-                    string lastSpd = "0 MB/s";
-
-                    while (true)
-                    {
-                        lock (_oemDlLock) { if (_oemDl.aborted) throw new OperationCanceledException(); }
-                        int nr = netIn.Read(buf, 0, buf.Length);
-                        if (nr <= 0) break;
-                        fs.Write(buf, 0, nr);
-                        doneBytes += nr;
-                        winBytes += nr;
-                        DateTime now = DateTime.UtcNow;
-                        double ws = (now - winStart).TotalSeconds;
-                        if (ws >= 0.45)
-                        {
-                            lastSpd = FirmwareZipExtractor.FormatSize((long)(winBytes / ws)) + "/s";
-                            winStart = now;
-                            winBytes = 0;
-                        }
-                        if ((now - lastUi).TotalMilliseconds >= 80)
-                        {
-                            lastUi = now;
-                            double p = total > 0 ? Math.Min(99.9, (doneBytes * 100.0) / total) : 0;
-                            lock (_oemDlLock)
-                            {
-                                _oemDl.downloadedBytes = doneBytes;
-                                _oemDl.pctExact = Math.Round(p, 1);
-                                _oemDl.pct = (int)Math.Round(p);
-                                _oemDl.speed = lastSpd;
-                                _oemDl.updatedAtMs = NowUnixMs();
-                            }
-                        }
-                    }
-                }
+                string finalUrl = ResolveOplusRedirectIfAny(url);
                 lock (_oemDlLock) { if (_oemDl.aborted) throw new OperationCanceledException(); }
-                if (File.Exists(targetPath)) File.Delete(targetPath);
-                File.Move(partPath, targetPath);
+                HttpWebRequest req = CreateOemDownloadRequest(finalUrl, true);
+                lock (_oemDlLock) _oemDl.activeReq = req;
+                StreamHttpDownloadToDisk(req, _oemDlLock, _oemDl, "Dang tai Firmware OTA...", partPath, targetPath, 1048576L);
 
                 FileInfo finalFi = new FileInfo(targetPath);
                 lock (_oemDlLock)

@@ -4562,7 +4562,6 @@ input:focus, select:focus, textarea:focus,
                   </div>
                   <div class="sam-fw-meta" id="sam-fw-meta">—</div>
                 </div>
-                <a class="sam-fw-link" id="sam-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Link nguồn SamFW ↗</a>
               </div>
 
               <div class="sam-dl-actions">
@@ -4751,12 +4750,14 @@ input:focus, select:focus, textarea:focus,
                   </div>
                   <div class="sam-fw-meta" id="mi-fw-meta">—</div>
                 </div>
-                <a class="sam-fw-link" id="mi-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Mở XM Firmware ↗</a>
               </div>
 
               <div class="sam-dl-actions">
                 <button type="button" class="btn btn-blue sam-btn-primary" id="mi-btn-download" onclick="ttMiDownloadFw()">
                   ⬇ Tải Firmware
+                </button>
+                <button type="button" class="btn btn-ghost" id="mi-btn-retry-fw" onclick="ttMiRetryFwCheck()" style="display:none">
+                  ↻ Tìm lại ROM
                 </button>
                 <button type="button" class="btn btn-ghost sam-local-pick" id="mi-btn-pick-local" onclick="ttMiPickLocalFile()">
                   Đã có file trên PC? Chọn file...
@@ -4963,12 +4964,14 @@ input:focus, select:focus, textarea:focus,
                   </div>
                   <div class="sam-fw-meta" id="oem-fw-meta">—</div>
                 </div>
-                <a class="sam-fw-link" id="oem-fw-ext-link" href="#" target="_blank" rel="noopener noreferrer">Cổng tải ROM hãng ↗</a>
               </div>
 
               <div class="sam-dl-actions">
                 <button type="button" class="btn btn-blue sam-btn-primary" id="oem-btn-download" onclick="ttOemDownloadFw()" style="display:none">
                   ⬇ Tải Firmware OTA
+                </button>
+                <button type="button" class="btn btn-ghost" id="oem-btn-retry-fw" onclick="ttOemRetryFwCheck()" style="display:none">
+                  ↻ Tìm lại ROM
                 </button>
                 <button type="button" class="btn btn-ghost sam-local-pick" id="oem-btn-pick-local" onclick="ttOemPickLocalFile()">
                   Chọn file ROM trên PC...
@@ -5822,10 +5825,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2540"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2545"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2540';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2545';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -18358,18 +18361,6 @@ if ('serviceWorker' in navigator) {
   color: var(--text3);
   margin-top: 4px;
 }
-.sam-fw-link {
-  padding: 6px 11px;
-  border-radius: 9px;
-  background: rgba(56,189,248,.13);
-  border: 1px solid rgba(56,189,248,.34);
-  color: #7dd3fc;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.sam-fw-link:hover { background: rgba(56,189,248,.22); color: #e0f2fe; }
 
 .sam-data-choice {
   display: grid;
@@ -20067,7 +20058,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const TT_REQUIRED_BRIDGE_VER = '2.8.1';
+  const TT_REQUIRED_BRIDGE_VER = '2.9.0';
 
   const FL_ICONS = {
     key: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#7dd3fc"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -20088,7 +20079,7 @@ input:focus, select:focus, textarea:focus {
       ],
       slotsByMode: {
         odin_zip: [
-          { id: 'ZIP', label: 'File ROM ZIP gốc Samsung', hint: 'SamFW / Frija (.zip chứa BL, AP, CP, CSC)', required: true },
+          { id: 'ZIP', label: 'File ROM ZIP gốc Samsung', hint: 'FUS / Tar (.zip chứa BL, AP, CP, CSC)', required: true },
           { id: 'CSC_PREF', label: 'Ưu tiên HOME_CSC (giữ dữ liệu)', hint: 'Tự lọc HOME_CSC nếu có trong file ZIP', required: false, defaultOn: true }
         ],
         odin_files: [
@@ -21976,7 +21967,6 @@ input:focus, select:focus, textarea:focus {
       sizeText: preset.size,
       bit: preset.bit,
       csc,
-      url: `https://samfw.com/firmware/${modelCode}/${csc}`,
       packageName: `${modelCode}_${csc}_${preset.build}.zip`,
       ready: false
     };
@@ -22077,10 +22067,8 @@ input:focus, select:focus, textarea:focus {
       if (fwBox) fwBox.style.display = '';
       const bEl = document.getElementById('sam-fw-build');
       const mEl = document.getElementById('sam-fw-meta');
-      const lEl = document.getElementById('sam-fw-ext-link');
       if (bEl) bEl.textContent = sam.fw.build;
       if (mEl) mEl.textContent = `${sam.detected ? sam.detected.modelCode : ''} · CSC ${sam.fw.csc} · ${sam.fw.os} · ~${sam.fw.sizeText}`;
-      if (lEl) { lEl.href = sam.fw.url; lEl.textContent = state.bridgeStatus === 'online' ? 'Mở SamFW dự phòng ↗' : 'Link chuẩn SamFW ↗'; }
       samSetBadge('sam-s2-badge', sam.dlDone ? 'Firmware sẵn sàng ✓' : 'Đã khớp bản chuẩn', sam.dlDone ? 'is-ok' : 'is-run');
     } else {
       if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
@@ -22677,22 +22665,9 @@ input:focus, select:focus, textarea:focus {
     samRenderSteps();
   };
 
-  function renderDlWaitLabel(dlFileEl, dirTxt, modelCode, fwUrl) {
+  function renderDlWaitLabel(dlFileEl, dirTxt, modelCode) {
     if (!dlFileEl) return;
-    dlFileEl.replaceChildren();
-    dlFileEl.appendChild(document.createTextNode(`Nơi lưu: ${dirTxt} — Đang chờ tải gói ${modelCode} (`));
-    if (fwUrl) {
-      const a = document.createElement('a');
-      a.href = fwUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.style.cssText = 'color:#60a5fa;text-decoration:underline;font-weight:600';
-      a.textContent = 'Mở link tải SamFW ↗';
-      dlFileEl.appendChild(a);
-    } else {
-      dlFileEl.appendChild(document.createTextNode('Link nguồn SamFW ↗'));
-    }
-    dlFileEl.appendChild(document.createTextNode(')'));
+    dlFileEl.textContent = `Nơi lưu: ${dirTxt} — Chưa tải được trực tiếp gói ${modelCode}. Bấm "⬇ Tải Firmware" để thử lại hoặc "Chọn file..." nếu đã có sẵn trên PC.`;
   }
 
   function startFwDownloadWatcher(modelCode, build, saveDir, fwUrl) {
@@ -22814,9 +22789,9 @@ input:focus, select:focus, textarea:focus {
             if (typeof toast === 'function') toast('Tải Firmware xong 100% — Bấm "▶ Bắt đầu" để nạp máy ngay!', 'success');
           } else if (!st.aborted) {
             const errMsg = st.error || 'Không tải được trực tiếp từ máy chủ Samsung.';
-            samSetBadge('sam-s2-badge', 'Lỗi tải — thử nguồn dự phòng', 'is-warn');
+            samSetBadge('sam-s2-badge', 'Lỗi tải — bấm thử lại', 'is-warn');
             samLog('Lỗi tải FUS: ' + errMsg, 'err');
-            renderDlWaitLabel(dlFile, sam.saveDir || 'Downloads', (sam.detected && sam.detected.modelCode) || '', st.fallbackUrl || fallbackUrl);
+            renderDlWaitLabel(dlFile, sam.saveDir || 'Downloads', (sam.detected && sam.detected.modelCode) || '');
             if (typeof toast === 'function') toast(errMsg, 'error');
           }
         }
@@ -22835,6 +22810,21 @@ input:focus, select:focus, textarea:focus {
     }
 
     const btn = document.getElementById('sam-btn-download');
+    if (state.bridgeStatus !== 'online') {
+      window.ttFlashOpenBridgeModal();
+      if (typeof toast === 'function') toast('Hãy mở Bridge PC để tự động tải thẳng Firmware Samsung trong app!', 'warning');
+      return;
+    }
+
+    const bVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
+    const useDirectFus = (!!bVer && compareBridgeVer(bVer, '2.1.0') >= 0) ||
+      !!(state.bridgeInfo && state.bridgeInfo.tools && state.bridgeInfo.tools.fusDirect);
+    if (!useDirectFus) {
+      if (typeof toast === 'function') toast(`Bridge PC trên máy là bản cũ — đang cập nhật lên v${TT_REQUIRED_BRIDGE_VER} để tải thẳng trong app!`, 'info');
+      window.ttFlashDownloadBridge();
+      return;
+    }
+
     sam.pickingSave = true;
     if (btn) {
       btn.disabled = true;
@@ -22843,113 +22833,53 @@ input:focus, select:focus, textarea:focus {
 
     try {
       const safePkg = String(sam.fw.packageName || 'Samsung_Firmware.zip').replace(/[\\/:*?"<>|]+/g, '_');
-      const bVer = (state.bridgeInfo && state.bridgeInfo.version) ? String(state.bridgeInfo.version) : '';
-      const useDirectFus = state.bridgeStatus === 'online' && (
-        (!!bVer && compareBridgeVer(bVer, '2.1.0') >= 0) ||
-        !!(state.bridgeInfo && state.bridgeInfo.tools && state.bridgeInfo.tools.fusDirect)
-      );
-
-      if (useDirectFus) {
-        let chosenSavePath = '';
-        try {
-          const pickRes = await fetch(state.bridgeUrl + '/api/samsung/pick-save-path', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ suggestedName: safePkg })
-          });
-          if (pickRes.ok) {
-            const picked = await pickRes.json();
-            if (picked && picked.cancelled) return;
-            if (picked && picked.ok) {
-              if (picked.dir) sam.saveDir = picked.dir;
-              if (picked.path) chosenSavePath = picked.path;
-              samLog(`Đã chọn nơi lưu Firmware: ${chosenSavePath || sam.saveDir}`, 'ok');
-            }
+      let chosenSavePath = '';
+      try {
+        const pickRes = await fetch(state.bridgeUrl + '/api/samsung/pick-save-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ suggestedName: safePkg })
+        });
+        if (pickRes.ok) {
+          const picked = await pickRes.json();
+          if (picked && picked.cancelled) return;
+          if (picked && picked.ok) {
+            if (picked.dir) sam.saveDir = picked.dir;
+            if (picked.path) chosenSavePath = picked.path;
+            samLog(`Đã chọn nơi lưu Firmware: ${chosenSavePath || sam.saveDir}`, 'ok');
           }
-        } catch (_) {}
-        if (!sam.detected || !sam.fw) return;
-
-        try {
-          const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: sam.detected.modelCode,
-              csc: sam.fw.csc,
-              build: sam.fw.build,
-              dataMode: sam.dataMode,
-              savePath: chosenSavePath,
-              saveDir: sam.saveDir
-            })
-          });
-          if (res.ok) {
-            const r = await res.json();
-            if (r && r.alreadyExists && r.localFile) {
-              samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trong thư mục vừa chọn');
-              if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trong thư mục vừa chọn!', 'success');
-              return;
-            }
-            if (r && r.ok && r.mode === 'direct_fus') {
-              startDirectFusProgressPoller(r.fallbackUrl || sam.fw.url);
-              samLog(`Bắt đầu tải trực tiếp Firmware Samsung về: ${r.targetPath}`, 'cmd');
-              if (typeof toast === 'function') toast('Đang tải trực tiếp Firmware từ máy chủ Samsung về PC...', 'info');
-              return;
-            }
-            if (r && !r.ok && r.error) {
-              if (typeof toast === 'function') toast(r.error, 'warning');
-              return;
-            }
-          }
-        } catch (_) {}
-      }
-
-      // Path B: Offline or pre-v2.1.0 Bridge — native browser folder/file picker fallback
-      let chosenLabel = '';
-      if (typeof window.showDirectoryPicker === 'function') {
-        try {
-          const dirH = await window.showDirectoryPicker({ id: 'tt-samsung-fw', startIn: 'downloads' });
-          chosenLabel = (dirH && dirH.name) ? dirH.name : 'Thư mục đã chọn';
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
         }
-      } else if (typeof window.showSaveFilePicker === 'function') {
-        try {
-          const handle = await window.showSaveFilePicker({
-            suggestedName: safePkg,
-            types: [{ description: 'Firmware Samsung (.zip)', accept: { 'application/zip': ['.zip'] } }]
-          });
-          chosenLabel = (handle && handle.name) ? handle.name : safePkg;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
+      } catch (_) {}
+      if (!sam.detected || !sam.fw) return;
 
-      if (chosenLabel) sam.saveDir = chosenLabel;
-      const fallbackUrl = sam.fw.url;
-      let opened = null;
-      try { opened = window.open(fallbackUrl, '_blank', 'noopener,noreferrer'); } catch (_) {}
-
-      if (state.bridgeStatus === 'online' && sam.detected && sam.detected.modelCode) {
-        startFwDownloadWatcher(sam.detected.modelCode, sam.fw.build, '', fallbackUrl);
-      } else {
-        const dlWrap = document.getElementById('sam-dl-progress-wrap');
-        const dlFill = document.getElementById('sam-dl-fill');
-        const dlPct = document.getElementById('sam-dl-pct');
-        const dlSpd = document.getElementById('sam-dl-spd');
-        const dlFile = document.getElementById('sam-dl-file');
-        if (dlWrap) dlWrap.style.display = '';
-        if (dlFill) dlFill.style.transform = 'scaleX(0.18)';
-        if (dlPct) dlPct.textContent = 'Đang chờ...';
-        if (dlSpd) dlSpd.textContent = 'Tải từ SamFW';
-        renderDlWaitLabel(dlFile, chosenLabel || 'Downloads', (sam.detected && sam.detected.modelCode) || '', fallbackUrl);
+      const res = await fetch(state.bridgeUrl + '/api/samsung/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: sam.detected.modelCode,
+          csc: sam.fw.csc,
+          build: sam.fw.build,
+          dataMode: sam.dataMode,
+          savePath: chosenSavePath,
+          saveDir: sam.saveDir
+        })
+      });
+      if (!res.ok) throw new Error('Bridge PC không phản hồi lệnh tải Firmware.');
+      const r = await res.json();
+      if (r && r.alreadyExists && r.localFile) {
+        samApplyLocalDiskFile(r.localFile, 'Đã có sẵn gói ROM trong thư mục vừa chọn');
+        if (typeof toast === 'function') toast('Đã tìm thấy sẵn file Firmware trong thư mục vừa chọn!', 'success');
+        return;
       }
-
-      samLog(`Nơi lưu: ${chosenLabel || 'Mặc định trình duyệt'} · Link tải: ${fallbackUrl}.`, 'cmd');
-      if (typeof toast === 'function') {
-        toast(opened
-          ? `Cần cập nhật App PC v${TT_REQUIRED_BRIDGE_VER} để tự tải thẳng — tạm thời bấm tải ở tab SamFW vừa mở!`
-          : `Cần cập nhật App PC v${TT_REQUIRED_BRIDGE_VER} để tự tải thẳng — hoặc bấm "Mở link tải SamFW ↗" bên dưới!`, 'info');
+      if (r && r.ok && r.mode === 'direct_fus') {
+        startDirectFusProgressPoller('');
+        samLog(`Bắt đầu tải trực tiếp Firmware Samsung về: ${r.targetPath}`, 'cmd');
+        if (typeof toast === 'function') toast('Đang tải trực tiếp Firmware từ máy chủ Samsung về PC...', 'info');
+        return;
       }
+      if (typeof toast === 'function') toast((r && r.error) || 'Không bắt đầu được tải trực tiếp từ máy chủ Samsung.', 'error');
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi tải Firmware Samsung: ' + (e && e.message ? e.message : 'Kiểm tra kết nối mạng hoặc chọn file sẵn trên PC.'), 'error');
     } finally {
       sam.pickingSave = false;
       if (btn) btn.textContent = '⬇ Tải Firmware';
@@ -23260,6 +23190,7 @@ input:focus, select:focus, textarea:focus {
     pickingSave: false,
     scanning: false,
     verifyingFw: false,
+    checkingFw: false,
     detected: null,
     catalog: null,
     selectedRegion: 'MI',
@@ -23616,22 +23547,39 @@ input:focus, select:focus, textarea:focus {
       const bEl = document.getElementById('mi-fw-build');
       const tEl = document.getElementById('mi-fw-tag');
       const mEl = document.getElementById('mi-fw-meta');
-      const lEl = document.getElementById('mi-fw-ext-link');
-      if (bEl) bEl.textContent = mi.fw.version || (mi.fw.localPath ? 'Gói ROM trên PC' : 'Chọn file ROM trên PC');
+      const btnDl = document.getElementById('mi-btn-download');
+      const btnRetry = document.getElementById('mi-btn-retry-fw');
+      if (bEl) {
+        bEl.textContent = mi.checkingFw
+          ? 'Đang tìm bản ROM chuẩn...'
+          : (mi.fw.version || (mi.fw.localPath ? 'Gói ROM trên PC' : 'Chọn file ROM trên PC'));
+      }
       if (tEl) {
-        tEl.textContent = mi.fw.verifiedMiota
-          ? '✓ Đã duyệt miotaV3 · Recovery (.zip)'
-          : (strategy.mode === 'sideload' ? 'Recovery Sideload (.zip)' : 'Fastboot ROM (.tgz)');
+        tEl.textContent = mi.checkingFw
+          ? 'Đang tra cứu máy chủ Xiaomi...'
+          : (mi.fw.verifiedMiota
+            ? '✓ Đã duyệt miotaV3 · Recovery (.zip)'
+            : (strategy.mode === 'sideload' ? 'Recovery Sideload (.zip)' : 'Fastboot ROM (.tgz)'));
       }
       if (mEl) {
-        mEl.textContent = mi.fw.link
-          ? `${mi.detected.codename} · Vùng ${mi.selectedRegion} · Android ${mi.fw.android || '-'} · ${mi.fw.size || '-'}`
-          : `Chưa có bản ${mi.fw.method || (strategy.mode === 'sideload' ? 'Recovery' : 'Fastboot')} trên catalog cho vùng ${mi.selectedRegion} — bấm "Chọn file..." nếu đã có sẵn trên PC.`;
+        if (mi.checkingFw) {
+          mEl.textContent = `Đang kiểm tra bản HyperOS / MIUI mới nhất cho ${mi.detected.codename} (${mi.selectedRegion})...`;
+        } else if (mi.fw.link) {
+          mEl.textContent = `${mi.detected.codename} · Vùng ${mi.selectedRegion} · Android ${mi.fw.android || '-'} · ${mi.fw.size || '-'}`;
+        } else {
+          mEl.textContent = `Chưa tìm thấy bản ${mi.fw.method || (strategy.mode === 'sideload' ? 'Recovery' : 'Fastboot')} cho vùng ${mi.selectedRegion} — bấm "↻ Tìm lại ROM" hoặc chọn file sẵn trên PC.`;
+        }
       }
-      if (lEl) lEl.href = `https://xmfirmwareupdater.com/hyperos/${encodeURIComponent(mi.detected.codename)}/`;
-      const btnDl = document.getElementById('mi-btn-download');
-      if (btnDl) btnDl.disabled = !mi.fw.link || !!mi.dlPollTimer || !!window.__ttMiRunning;
-      samSetBadge('mi-s2-badge', mi.dlDone ? 'Firmware sẵn sàng ✓' : 'Đã ghép bản chuẩn', mi.dlDone ? 'is-ok' : 'is-run');
+      if (btnDl) {
+        if (!mi.pickingSave) btnDl.textContent = mi.checkingFw ? '⏳ Đang tra cứu...' : '⬇ Tải Firmware';
+        btnDl.disabled = mi.checkingFw || !mi.fw.link || !!mi.dlPollTimer || !!mi.pickingSave || !!window.__ttMiRunning;
+      }
+      if (btnRetry) btnRetry.style.display = (!mi.checkingFw && !mi.fw.link && !mi.dlDone) ? '' : 'none';
+      samSetBadge(
+        'mi-s2-badge',
+        mi.dlDone ? 'Firmware sẵn sàng ✓' : (mi.checkingFw ? 'Đang tìm ROM...' : (mi.fw.link ? 'Đã ghép bản chuẩn' : 'Chưa có link OTA')),
+        mi.dlDone ? 'is-ok' : (mi.fw.link ? 'is-run' : 'is-wait')
+      );
     } else {
       if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
       if (fwEmpty) fwEmpty.style.display = '';
@@ -23826,11 +23774,67 @@ input:focus, select:focus, textarea:focus {
     return Object.assign({}, chosen);
   }
 
+  function miNormalizeCdnUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s) return '';
+    return s.replace(/^https?:\/\/(?:bigota|ultimateota|airtelbigota)\.d\.miui\.com\//i, 'https://cdnorg.d.miui.com/');
+  }
+
+  function miFetchCatalog(d, forceRefresh) {
+    if (!d || !d.codename || state.bridgeStatus !== 'online') return;
+    const unlockedParam = d.bootloaderUnlocked === true ? 'true' : (d.bootloaderUnlocked === false ? 'false' : '');
+    const q = `codename=${encodeURIComponent(d.codename)}&region=${encodeURIComponent(mi.selectedRegion)}&connType=${encodeURIComponent(d.connType || '')}&unlocked=${encodeURIComponent(unlockedParam)}${forceRefresh ? '&refresh=1' : ''}`;
+    mi.checkingFw = true;
+    miRenderSteps();
+    fetch(`${state.bridgeUrl}/api/xiaomi/fw-check?${q}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(cat => {
+        if (!mi.detected || mi.detected.codename !== d.codename) return;
+        mi.checkingFw = false;
+        if (!cat) { miRenderSteps(); return; }
+        mi.catalog = cat;
+        if (cat.commercialName) mi.detected.commercialName = cat.commercialName;
+        const sNow = miResolveStrategy(mi.detected);
+        let entry = miPickEntryFromCatalog(cat, cat.selectedRegion || mi.selectedRegion) || { method: sNow.mode === 'sideload' ? 'Recovery' : 'Fastboot', link: '' };
+        if (sNow.mode === 'sideload' && Array.isArray(cat.miotaAllowed) && cat.miotaAllowed.length) {
+          const verified = cat.miotaAllowed.find(x => x && x.link && x.version);
+          if (verified) {
+            entry = Object.assign({}, entry, {
+              method: 'Recovery',
+              version: verified.version,
+              fileName: verified.fileName || entry.fileName,
+              md5: verified.md5 || entry.md5,
+              link: miNormalizeCdnUrl(verified.link),
+              verifiedMiota: true
+            });
+          }
+        }
+        if (entry.link) entry.link = miNormalizeCdnUrl(entry.link);
+        mi.fw = entry;
+        if (cat.localFile && cat.localFile.path) {
+          miApplyLocalDiskFile(cat.localFile, 'Đã có sẵn gói ROM khớp máy trên PC');
+          if (typeof toast === 'function') toast(`Tìm thấy sẵn ROM ${cat.localFile.name} trên PC!`, 'success');
+        } else {
+          miRenderSteps();
+        }
+      })
+      .catch(() => {
+        if (mi.detected && mi.detected.codename === d.codename) {
+          mi.checkingFw = false;
+          miRenderSteps();
+        }
+      });
+  }
+
+  window.ttMiRetryFwCheck = function() {
+    if (!mi.detected || mi.checkingFw) return;
+    miFetchCatalog(mi.detected, true);
+  };
+
   function miApplyDetectedDevice(d) {
     mi.detected = d;
     mi.catalog = null;
     mi.selectedMethod = '';
-    mi.fw = null;
     mi.dlDone = false;
     mi.flashDone = false;
     mi.disconnectStreak = 0;
@@ -23842,49 +23846,24 @@ input:focus, select:focus, textarea:focus {
     const dlWrap = document.getElementById('mi-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
     miResetFlashHud('Hoàn tất tải ROM ở Bước 02 để bật nút Bắt đầu');
-    miRenderSteps();
 
     if (!d.codename || d.connType === 'edl9008' || d.connType === 'mtk_brom') {
+      mi.checkingFw = false;
+      mi.fw = null;
+      miRenderSteps();
       miLog(d.edlAuthWarning || `Đã phát hiện ${d.commercialName || d.port}.`, 'warn');
       return;
     }
 
     mi.selectedRegion = d.regionHint || 'MI';
     const strat = miResolveStrategy(d);
+    mi.fw = { method: strat.mode === 'sideload' ? 'Recovery' : 'Fastboot', version: '', link: '' };
+    mi.checkingFw = state.bridgeStatus === 'online';
+    miRenderSteps();
     miLog(`Nhận diện ${d.commercialName || d.codename} (${d.codename}) · ${d.mode} → ${strat.badge}.`, 'ok');
 
     if (state.bridgeStatus === 'online') {
-      const unlockedParam = d.bootloaderUnlocked === true ? 'true' : (d.bootloaderUnlocked === false ? 'false' : '');
-      const q = `codename=${encodeURIComponent(d.codename)}&region=${encodeURIComponent(mi.selectedRegion)}&connType=${encodeURIComponent(d.connType || '')}&unlocked=${encodeURIComponent(unlockedParam)}`;
-      fetch(`${state.bridgeUrl}/api/xiaomi/fw-check?${q}`)
-        .then(r => r.ok ? r.json() : null)
-        .then(cat => {
-          if (!cat || !mi.detected || mi.detected.codename !== d.codename) return;
-          mi.catalog = cat;
-          if (cat.commercialName) mi.detected.commercialName = cat.commercialName;
-          const sNow = miResolveStrategy(mi.detected);
-          let entry = miPickEntryFromCatalog(cat, cat.selectedRegion || mi.selectedRegion) || { method: sNow.mode === 'sideload' ? 'Recovery' : 'Fastboot' };
-          if (sNow.mode === 'sideload' && Array.isArray(cat.miotaAllowed) && cat.miotaAllowed.length) {
-            const verified = cat.miotaAllowed.find(x => x && x.link && x.version);
-            if (verified) {
-              entry = Object.assign({}, entry, {
-                method: 'Recovery',
-                version: verified.version,
-                fileName: verified.fileName || entry.fileName,
-                md5: verified.md5 || entry.md5,
-                link: verified.link,
-                verifiedMiota: true
-              });
-            }
-          }
-          mi.fw = entry;
-          if (cat.localFile && cat.localFile.path) {
-            miApplyLocalDiskFile(cat.localFile, 'Đã có sẵn gói ROM khớp máy trên PC');
-            if (typeof toast === 'function') toast(`Tìm thấy sẵn ROM ${cat.localFile.name} trên PC!`, 'success');
-          } else {
-            miRenderSteps();
-          }
-        }).catch(() => {});
+      miFetchCatalog(d, false);
       if (typeof miSyncFlashStatusFromBridge === 'function') miSyncFlashStatusFromBridge();
     }
   }
@@ -24004,6 +23983,7 @@ input:focus, select:focus, textarea:focus {
     mi.detected = null;
     mi.catalog = null;
     mi.selectedMethod = '';
+    mi.checkingFw = false;
     mi.fw = null;
     mi.dlDone = false;
     mi.flashDone = false;
@@ -24285,7 +24265,7 @@ input:focus, select:focus, textarea:focus {
       const r = await fetch(state.bridgeUrl + '/api/xiaomi/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: mi.fw.link, fileName: suggestedName, savePath: chosenPath, saveDir: chosenDir })
+        body: JSON.stringify({ url: miNormalizeCdnUrl(mi.fw.link), fileName: suggestedName, savePath: chosenPath, saveDir: chosenDir })
       });
       const d = await r.json().catch(() => ({}));
       if (!d || !d.ok) {
@@ -24583,8 +24563,7 @@ input:focus, select:focus, textarea:focus {
       s2Title: 'Bản ColorOS / OTA chuẩn & Chọn file ROM',
       secTitle: 'OTA Push / ADB Sideload',
       edlTitle: 'EDL 9008 / MTK BROM',
-      authLabel: 'OPlus Auth / Tool chuyên dụng',
-      portalDefault: 'https://support.oppo.com/vn/software-update/'
+      authLabel: 'OPlus Auth / Tool chuyên dụng'
     },
     realme: {
       name: 'Realme',
@@ -24593,8 +24572,7 @@ input:focus, select:focus, textarea:focus {
       s2Title: 'Bản Realme UI / OTA chuẩn & Chọn file ROM',
       secTitle: 'OTA Push / ADB Sideload',
       edlTitle: 'EDL 9008 / MTK BROM',
-      authLabel: 'OPlus Auth / Tool chuyên dụng',
-      portalDefault: 'https://www.realme.com/vn/support/software-update'
+      authLabel: 'OPlus Auth / Tool chuyên dụng'
     },
     vivo: {
       name: 'Vivo',
@@ -24603,8 +24581,7 @@ input:focus, select:focus, textarea:focus {
       s2Title: 'Bản Funtouch OS / OriginOS & Chọn file ROM',
       secTitle: 'OTA Push / ADB Sideload',
       edlTitle: 'EDL 9008 / MTK BROM',
-      authLabel: 'Vivo Auth Server / Tool chuyên dụng',
-      portalDefault: 'https://www.vivo.com/vn/support/system-update'
+      authLabel: 'Vivo Auth Server / Tool chuyên dụng'
     },
     honor: {
       name: 'Honor',
@@ -24613,8 +24590,7 @@ input:focus, select:focus, textarea:focus {
       s2Title: 'Bản MagicOS (UPDATE.APP / dload / ZIP)',
       secTitle: 'USB OTG dload / Sideload',
       edlTitle: 'USB COM 1.0 / EDL 9008',
-      authLabel: 'Honor Auth / Box dịch vụ',
-      portalDefault: 'https://www.honor.com/vn/support/'
+      authLabel: 'Honor Auth / Box dịch vụ'
     }
   };
 
@@ -24630,6 +24606,7 @@ input:focus, select:focus, textarea:focus {
     pickingSave: false,
     scanning: false,
     verifyingFw: false,
+    checkingFw: false,
     detected: null,
     catalog: null,
     selectedRegion: 'GLO',
@@ -24972,29 +24949,47 @@ input:focus, select:focus, textarea:focus {
       const bEl = document.getElementById('oem-fw-build');
       const tEl = document.getElementById('oem-fw-tag');
       const mEl = document.getElementById('oem-fw-meta');
-      const lEl = document.getElementById('oem-fw-ext-link');
-      if (bEl) bEl.textContent = fw.version || fw.fileName || (oem.brand === 'honor' ? 'Chọn UPDATE.APP / dload ZIP trên PC' : 'Chọn gói ROM (.zip/.ozip) trên PC');
+      const btnDl = document.getElementById('oem-btn-download');
+      const btnRetry = document.getElementById('oem-btn-retry-fw');
+      if (bEl) {
+        bEl.textContent = oem.checkingFw
+          ? 'Đang tra cứu máy chủ OTA chính hãng...'
+          : (fw.version || fw.fileName || (oem.brand === 'honor' ? 'Chọn UPDATE.APP / dload ZIP trên PC' : 'Chọn gói ROM (.zip/.ozip) trên PC'));
+      }
       if (tEl) {
-        tEl.textContent = (fw.inspect && fw.inspect.label)
-          ? fw.inspect.label
-          : (fw.link ? '✓ OTA chính hãng' : `Trang hỗ trợ ${meta.name}`);
+        tEl.textContent = oem.checkingFw
+          ? 'Đang tìm ROM OTA...'
+          : ((fw.inspect && fw.inspect.label)
+            ? fw.inspect.label
+            : (fw.link ? '✓ OTA chính hãng' : (oem.brand === 'honor' ? 'Yêu cầu file dload / eRecovery' : `Không có link OTA trực tiếp`)));
       }
       if (mEl) {
-        if (fw.inspect && fw.inspect.summary) {
+        if (oem.checkingFw) {
+          mEl.textContent = `Đang kiểm tra gói OTA cho ${oem.detected.model || meta.name} (${oem.selectedRegion})...`;
+        } else if (fw.inspect && fw.inspect.summary) {
           mEl.textContent = fw.inspect.summary;
         } else if (fw.link) {
           mEl.textContent = `${oem.detected.model || ''} · Vùng ${oem.selectedRegion} · ${fw.size || '-'}${fw.securityPatch ? (' · Patch ' + fw.securityPatch) : ''}`;
+        } else if (oem.brand === 'honor') {
+          mEl.textContent = 'Honor MagicOS yêu cầu file UPDATE.APP / dload hoặc eRecovery Wi-Fi — chọn file ROM trên PC nếu đã có sẵn.';
         } else {
-          mEl.textContent = `Tải ROM ${meta.name} từ cổng chính hãng rồi bấm "Chọn file ROM trên PC...".`;
+          mEl.textContent = `Chưa tìm thấy gói OTA trực tiếp cho mã máy/vùng này — bấm "↻ Tìm lại ROM" hoặc "Chọn file ROM trên PC...".`;
         }
       }
-      if (lEl) lEl.href = (oem.catalog && oem.catalog.portalUrl) ? oem.catalog.portalUrl : meta.portalDefault;
-      const btnDl = document.getElementById('oem-btn-download');
       if (btnDl) {
-        btnDl.style.display = fw.link ? '' : 'none';
-        btnDl.disabled = !fw.link || !!oem.dlPollTimer || !!window.__ttOemRunning;
+        const showDl = oem.checkingFw || !!fw.link;
+        btnDl.style.display = showDl ? '' : 'none';
+        if (!oem.pickingSave) btnDl.textContent = oem.checkingFw ? '⏳ Đang tra cứu...' : '⬇ Tải Firmware OTA';
+        btnDl.disabled = oem.checkingFw || !fw.link || !!oem.dlPollTimer || !!oem.pickingSave || !!window.__ttOemRunning;
       }
-      samSetBadge('oem-s2-badge', oem.dlDone ? 'Firmware sẵn sàng ✓' : (fw.link ? 'Có OTA chính hãng' : 'Chọn file ROM'), oem.dlDone ? 'is-ok' : 'is-run');
+      if (btnRetry) {
+        btnRetry.style.display = (!oem.checkingFw && !fw.link && oem.brand !== 'honor' && !oem.dlDone) ? '' : 'none';
+      }
+      samSetBadge(
+        'oem-s2-badge',
+        oem.dlDone ? 'Firmware sẵn sàng ✓' : (oem.checkingFw ? 'Đang tìm ROM...' : (fw.link ? 'Có OTA chính hãng' : 'Chọn file ROM')),
+        oem.dlDone ? 'is-ok' : (fw.link ? 'is-run' : 'is-wait')
+      );
     } else {
       if (s2) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
       if (fwEmpty) fwEmpty.style.display = '';
@@ -25208,6 +25203,43 @@ input:focus, select:focus, textarea:focus {
     oemRenderSteps();
   }
 
+  function oemFetchCatalog(d, forceRefresh) {
+    if (!d || state.bridgeStatus !== 'online') return;
+    const reqBrand = oem.brand;
+    const reqModel = d.model || d.codename || '';
+    const q = `brand=${encodeURIComponent(reqBrand)}&model=${encodeURIComponent(reqModel)}&region=${encodeURIComponent(oem.selectedRegion)}&otaVersion=${encodeURIComponent(d.currentBuild || '')}&marketName=${encodeURIComponent(d.commercialName || '')}${forceRefresh ? '&refresh=1' : ''}`;
+    oem.checkingFw = true;
+    oemRenderSteps();
+    fetch(`${state.bridgeUrl}/api/oem/fw-check?${q}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(cat => {
+        if (!oem.detected || oem.brand !== reqBrand || (oem.detected.model || oem.detected.codename || '') !== reqModel) return;
+        oem.checkingFw = false;
+        if (!cat) { oemRenderSteps(); return; }
+        oem.catalog = cat;
+        if (cat.selectedRegion) oem.selectedRegion = cat.selectedRegion;
+        const regs = Array.isArray(cat.regions) ? cat.regions : [];
+        const picked = regs.find(r => r.region === oem.selectedRegion) || regs[0] || {};
+        oem.fw = Object.assign({ method: 'OTA' }, picked);
+        if (cat.localFile && cat.localFile.path) {
+          oemApplyLocalDiskFile(cat.localFile, 'Tìm thấy sẵn ROM trên PC');
+        } else {
+          oemRenderSteps();
+        }
+      })
+      .catch(() => {
+        if (oem.detected && oem.brand === reqBrand && (oem.detected.model || oem.detected.codename || '') === reqModel) {
+          oem.checkingFw = false;
+          oemRenderSteps();
+        }
+      });
+  }
+
+  window.ttOemRetryFwCheck = function() {
+    if (!oem.detected || oem.checkingFw) return;
+    oemFetchCatalog(oem.detected, true);
+  };
+
   function oemApplyDetectedDevice(d) {
     oem.detected = d;
     oem.catalog = null;
@@ -25225,36 +25257,22 @@ input:focus, select:focus, textarea:focus {
     const dlWrap = document.getElementById('oem-dl-progress-wrap');
     if (dlWrap) dlWrap.style.display = 'none';
     oemResetFlashHud('Chọn hoặc tải ROM ở Bước 02 để bật nút Bắt đầu');
-    oemRenderSteps();
 
     if (d.connType === 'edl9008' || d.connType === 'mtk_brom' || d.connType === 'huawei_com1') {
+      oem.checkingFw = false;
+      oemRenderSteps();
       oemLog(d.edlAuthWarning || `Đã phát hiện ${d.commercialName || d.port}.`, 'warn');
       return;
     }
 
     oem.selectedRegion = d.regionHint || 'GLO';
     const strat = oemResolveStrategy(oem.brand, d);
+    oem.checkingFw = state.bridgeStatus === 'online' && oem.brand !== 'honor';
+    oemRenderSteps();
     oemLog(`Nhận diện ${d.commercialName || d.model || oemMeta().name} · ${d.mode} → ${strat.badge}.`, 'ok');
 
     if (state.bridgeStatus === 'online') {
-      const reqBrand = oem.brand;
-      const reqModel = d.model || d.codename || '';
-      const q = `brand=${encodeURIComponent(reqBrand)}&model=${encodeURIComponent(reqModel)}&region=${encodeURIComponent(oem.selectedRegion)}`;
-      fetch(`${state.bridgeUrl}/api/oem/fw-check?${q}`)
-        .then(r => r.ok ? r.json() : null)
-        .then(cat => {
-          if (!cat || !oem.detected || oem.brand !== reqBrand || (oem.detected.model || oem.detected.codename || '') !== reqModel) return;
-          oem.catalog = cat;
-          if (cat.selectedRegion) oem.selectedRegion = cat.selectedRegion;
-          const regs = Array.isArray(cat.regions) ? cat.regions : [];
-          const picked = regs.find(r => r.region === oem.selectedRegion) || regs[0] || {};
-          oem.fw = Object.assign({ method: 'OTA' }, picked);
-          if (cat.localFile && cat.localFile.path) {
-            oemApplyLocalDiskFile(cat.localFile, 'Tìm thấy sẵn ROM trên PC');
-          } else {
-            oemRenderSteps();
-          }
-        }).catch(() => {});
+      oemFetchCatalog(d, false);
       if (typeof oemSyncFlashStatusFromBridge === 'function') oemSyncFlashStatusFromBridge();
     }
   }
@@ -25272,6 +25290,7 @@ input:focus, select:focus, textarea:focus {
     oem.detected = null;
     oem.catalog = null;
     oem.selectedMethod = '';
+    oem.checkingFw = false;
     oem.fw = null;
     oem.dlDone = false;
     oem.flashDone = false;
@@ -25577,18 +25596,19 @@ input:focus, select:focus, textarea:focus {
     oem.pickingSave = true;
     if (btn) { btn.disabled = true; btn.textContent = 'Đang mở bảng chọn nơi lưu...'; }
     try {
-      const pRes = await fetch(state.bridgeUrl + '/api/oem/pick-save-path', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ suggestedName })
-      });
-      const pData = pRes.ok ? await pRes.json().catch(() => ({})) : {};
-      if (pData && pData.cancelled) return;
-      const chosenSavePath = (pData && (pData.path || pData.savePath)) || '';
-      if (!pData || !pData.ok || !chosenSavePath) {
-        if (typeof toast === 'function') toast('Không mở được hộp thoại chọn thư mục lưu.', 'warning');
-        return;
-      }
+      let chosenSavePath = '';
+      try {
+        const pRes = await fetch(state.bridgeUrl + '/api/oem/pick-save-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ suggestedName })
+        });
+        const pData = pRes.ok ? await pRes.json().catch(() => ({})) : {};
+        if (pData && pData.cancelled) return;
+        if (pData && pData.ok && (pData.path || pData.savePath)) {
+          chosenSavePath = pData.path || pData.savePath;
+        }
+      } catch (_) {}
       if (!oem.fw || !oem.fw.link) return;
       const r = await fetch(state.bridgeUrl + '/api/oem/download', {
         method: 'POST',
