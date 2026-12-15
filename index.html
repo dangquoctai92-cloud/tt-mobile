@@ -3466,6 +3466,9 @@ input:focus, select:focus, textarea:focus,
       <div class="nav-item" onclick="showPage('flash')" id="nav-flash">
         <span class="nav-ico"><i data-lucide="cpu"></i></span><span class="nav-txt">Up ROM / Flash</span>
       </div>
+      <div class="nav-item" onclick="showPage('backup')" id="nav-backup">
+        <span class="nav-ico"><i data-lucide="hard-drive"></i></span><span class="nav-txt">Sao lưu máy</span>
+      </div>
 
       <div class="nav-group-label">Hệ thống</div>
       <div class="nav-item" onclick="showPage('accounts')" id="nav-accounts">
@@ -4442,6 +4445,7 @@ input:focus, select:focus, textarea:focus,
           <div class="page-title"><i data-lucide="cpu" style="width:20px;height:20px;vertical-align:middle;margin-right:8px"></i>Up ROM / Flash</div>
           <div class="fl-home-actions">
             <span class="fl-autodetect-pill" id="fl-home-autodetect" style="display:none" title="Cắm cáp USB bất kỳ máy nào (Samsung, Xiaomi, OPPO, Vivo, Realme, Honor) để tự nhận hãng &amp; Bootloader">⚡ Cắm cáp tự nhận hãng</span>
+            <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12.5px" onclick="showPage('backup')" title="Sao lưu &amp; khôi phục dữ liệu máy khách sang PC">Sao lưu máy</button>
             <a class="fl-bridge-dl-btn" id="fl-btn-dl-bridge-home" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows để đồng bộ USB &amp; Up ROM">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Tải App PC</span>
@@ -4474,6 +4478,7 @@ input:focus, select:focus, textarea:focus,
               <span class="fl-bridge-host">127.0.0.1:47890</span>
             </button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="sam-btn-guide" onclick="ttFlashOpenGuideModal('samsung')">Hướng dẫn</button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="showPage('backup')" title="Mở tab Sao lưu máy khách trước khi Up ROM">Sao lưu máy</button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttSamSwitchManual()">Thủ công</button>
           </div>
         </div>
@@ -4656,6 +4661,7 @@ input:focus, select:focus, textarea:focus,
               <span class="fl-bridge-host">127.0.0.1:47890</span>
             </button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="mi-btn-guide" onclick="ttFlashOpenGuideModal('xiaomi')">Hướng dẫn</button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="showPage('backup')" title="Mở tab Sao lưu máy khách trước khi Up ROM">Sao lưu máy</button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttMiSwitchManual()">Thủ công</button>
           </div>
         </div>
@@ -4871,6 +4877,7 @@ input:focus, select:focus, textarea:focus,
               <span class="fl-bridge-host">127.0.0.1:47890</span>
             </button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" id="oem-btn-guide" onclick="ttOemOpenGuide()">Hướng dẫn</button>
+            <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="showPage('backup')" title="Mở tab Sao lưu máy khách trước khi Up ROM">Sao lưu máy</button>
             <button type="button" class="btn btn-ghost" style="padding:7px 11px;font-size:12px" onclick="ttOemSwitchManual()">Thủ công</button>
           </div>
         </div>
@@ -5223,6 +5230,273 @@ input:focus, select:focus, textarea:focus,
         </div>
       </div>
     </div>
+
+    <!-- PAGE: SAO LƯU MÁY KHÁCH (CHỈ BẢN PC — ANDROID + IPHONE) -->
+    <div class="page" id="page-backup">
+      <div class="bk-topbar">
+        <div class="bk-title-wrap">
+          <div class="page-title" style="margin:0;display:flex;align-items:center;gap:9px">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--accent)"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>
+            <span>Sao lưu máy</span>
+          </div>
+          <button type="button" class="bk-root-pill" id="bk-root-pill" onclick="ttBackupPickRoot()" title="Bấm để đổi thư mục lưu bản sao lưu trên máy tính">
+            <span>Kho lưu: <strong id="bk-root-txt">Chờ App PC</strong></span>
+            <span class="bk-root-free" id="bk-root-free"></span>
+          </button>
+        </div>
+        <div class="fl-home-actions">
+          <button type="button" class="btn btn-ghost" style="padding:7px 12px;font-size:12.5px" onclick="ttBackupOpenGuide()">Hướng dẫn</button>
+          <a class="fl-bridge-dl-btn is-compact" id="fl-btn-dl-bridge-bk" href="./downloads/TT-Mobile-Bridge-Win.zip" download="TT-Mobile-Bridge-Win.zip" onclick="ttFlashOnDownloadBridge()" title="Tải App Bridge PC cho Windows">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Tải App PC</span>
+          </a>
+          <button type="button" class="fl-bridge-pill is-offline" id="fl-bridge-badge-bk" onclick="ttFlashOpenBridgeModal()" title="Cấu hình Bridge PC">
+            <span class="fl-dot" aria-hidden="true"></span>
+            <span class="fl-bridge-label">Chưa bật Bridge PC</span>
+            <span class="fl-bridge-host">127.0.0.1:47890</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- THANH TRẠNG THÁI CÔNG CỤ & DRIVER -->
+      <div class="sam-env-bar" id="bk-tools-bar" aria-label="Trạng thái công cụ sao lưu">
+        <div class="sam-drv-list">
+          <div class="sam-drv-chip is-idle" id="bk-tool-adb-item">
+            <span class="sam-drv-dot" aria-hidden="true"></span>
+            <span id="bk-tool-adb-txt">ADB (Android): Chờ App PC</span>
+            <button type="button" class="sam-drv-action is-accent" id="bk-tool-adb-btn" onclick="ttBackupSetupAdb()" style="display:none">⬇ Cài ADB</button>
+          </div>
+          <div class="sam-drv-chip is-idle" id="bk-tool-ios-item">
+            <span class="sam-drv-dot" aria-hidden="true"></span>
+            <span id="bk-tool-ios-txt">Bộ công cụ iPhone: Chờ App PC</span>
+            <button type="button" class="sam-drv-action is-accent" id="bk-tool-ios-btn" onclick="ttBackupSetupIosTools()" style="display:none">⬇ Cài công cụ iPhone</button>
+          </div>
+          <div class="sam-drv-chip is-idle" id="bk-tool-apple-item">
+            <span class="sam-drv-dot" aria-hidden="true"></span>
+            <span id="bk-tool-apple-txt">Driver Apple / iTunes: Chờ App PC</span>
+            <button type="button" class="sam-drv-action is-accent" id="bk-tool-apple-btn" onclick="ttBackupInstallAppleDriver()" style="display:none">⬇ Cài Driver Apple</button>
+          </div>
+        </div>
+        <button type="button" class="sam-drv-refresh" onclick="ttBackupRefreshAll(true)" title="Kiểm tra lại Bridge PC, công cụ và quét thiết bị">↻ Kiểm tra</button>
+      </div>
+
+      <!-- SUB-TAB LỚN -->
+      <div class="bk-subtabs" role="tablist" aria-label="Chế độ Sao lưu máy">
+        <button type="button" class="bk-subtab active" id="bk-subtab-new" role="tab" aria-selected="true" onclick="ttBackupSwitchTab('new')">
+          <span>Sao lưu mới</span>
+        </button>
+        <button type="button" class="bk-subtab" id="bk-subtab-vault" role="tab" aria-selected="false" onclick="ttBackupSwitchTab('vault')">
+          <span>Kho bản sao lưu</span>
+          <span class="bk-tab-badge" id="bk-vault-count-badge">0</span>
+          <span class="bk-old-dot" id="bk-vault-old-dot" style="display:none" title="Có bản sao lưu đã quá hạn lưu trữ"></span>
+        </button>
+      </div>
+
+      <!-- PANEL 1: SAO LƯU MỚI (3 BƯỚC) -->
+      <div id="bk-panel-new">
+        <div class="sam-steps-stack">
+          <!-- BƯỚC 01: NHẬN DIỆN THIẾT BỊ -->
+          <section class="sam-step-card is-active" id="bk-step-1">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">01</span>
+                <div>
+                  <h3 class="sam-step-title">Kết nối &amp; Nhận diện máy (Android / iPhone)</h3>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:12px" onclick="ttBackupDetect(true)">↻ Quét lại</button>
+                <span class="sam-step-badge is-wait" id="bk-s1-badge">Đang chờ cắm cáp</span>
+              </div>
+            </div>
+
+            <div class="bk-dev-switcher" id="bk-dev-switcher" style="display:none"></div>
+
+            <div class="sam-detect-waiting" id="bk-dev-empty">
+              <div class="sam-wait-pulse" aria-hidden="true"></div>
+              <div class="sam-wait-copy">
+                <div class="sam-wait-title" id="bk-wait-title">Chờ kết nối thiết bị qua cáp USB...</div>
+                <div class="sam-wait-msg" id="bk-wait-msg">Android: bật Gỡ lỗi USB (USB Debugging) · iPhone: mở khóa &amp; bấm Tin cậy máy tính này.</div>
+              </div>
+            </div>
+
+            <div class="bk-issue-box" id="bk-dev-issue" style="display:none">
+              <div class="bk-issue-copy">
+                <strong id="bk-issue-title">—</strong>
+                <div id="bk-issue-desc">—</div>
+              </div>
+              <div class="bk-issue-actions" id="bk-issue-actions"></div>
+            </div>
+
+            <div class="sam-detect-ready" id="bk-dev-ready" style="display:none">
+              <div class="bk-dev-head">
+                <span class="bk-plat-pill" id="bk-dev-plat-pill">Android</span>
+                <div class="sam-dev-name" id="bk-dev-name">—</div>
+              </div>
+              <div class="sam-info-pills" id="bk-dev-pills"></div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 02: THÔNG TIN KHÁCH & CHỌN DỮ LIỆU -->
+          <section class="sam-step-card is-locked" id="bk-step-2">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">02</span>
+                <div>
+                  <h3 class="sam-step-title">Thông tin khách &amp; Dữ liệu cần sao lưu</h3>
+                </div>
+              </div>
+              <span class="sam-step-badge is-idle" id="bk-s2-badge">Chờ bước 01</span>
+            </div>
+
+            <div class="bk-setup-grid">
+              <div class="bk-col">
+                <div class="field">
+                  <label for="bk-ticket-select">Gắn phiếu sửa chữa (tự điền tên khách)</label>
+                  <select id="bk-ticket-select" onchange="ttBackupOnTicketChange()">
+                    <option value="">-- Không gắn phiếu --</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-top:10px">
+                  <label for="bk-customer-name">Tên khách hàng</label>
+                  <input type="text" id="bk-customer-name" placeholder="Ví dụ: Nguyễn Văn A" oninput="ttBackupUpdatePreview()">
+                </div>
+                <div class="field" style="margin-top:10px">
+                  <label for="bk-note">Ghi chú (tùy chọn)</label>
+                  <input type="text" id="bk-note" placeholder="Ví dụ: Sao lưu trước khi Up ROM xóa sạch">
+                </div>
+                <div class="bk-folder-preview-box">
+                  <span class="bk-preview-lbl">Thư mục sẽ tạo trên PC:</span>
+                  <code id="bk-folder-preview">—</code>
+                </div>
+                <label class="bk-check-inline">
+                  <input type="checkbox" id="bk-auto-attach-chk" checked>
+                  <span>Tự ghi dòng nhật ký sao lưu vào phiếu sau khi xong</span>
+                </label>
+                <div class="bk-honest-notice" id="bk-honest-notice">
+                  Lưu ý thực tế: Máy phải còn mở khóa được màn hình. Với Android, tin nhắn chat Zalo và dữ liệu đăng nhập app ngân hàng bị hệ điều hành khóa bảo mật nên không kéo ngầm qua cáp — hãy dặn khách bấm Sao lưu trong app Zalo &amp; xuất danh bạ (.vcf) trước nếu cần.
+                </div>
+              </div>
+
+              <div class="bk-col">
+                <div id="bk-android-cats-wrap" style="display:none">
+                  <div class="bk-cat-head">
+                    <span>Chọn dữ liệu Android cần chép ra PC</span>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="fl-mini-btn" onclick="ttBackupScanAndroid()">↻ Đo dung lượng</button>
+                      <button type="button" class="fl-mini-btn" onclick="ttBackupSelectAllCats(true)">Chọn hết</button>
+                      <button type="button" class="fl-mini-btn" onclick="ttBackupSelectAllCats(false)">Bỏ hết</button>
+                    </div>
+                  </div>
+                  <div class="bk-cat-list" id="bk-cat-list"></div>
+                </div>
+
+                <div id="bk-ios-full-wrap" style="display:none">
+                  <div class="bk-ios-card">
+                    <div class="bk-ios-title">Full Backup chuẩn Apple (Toàn bộ máy)</div>
+                    <p class="bk-ios-desc">Sao lưu đầy đủ Ảnh, Video, Danh bạ, Tin nhắn, Nhật ký cuộc gọi, Ghi chú, Cài đặt hệ thống và Dữ liệu ứng dụng — có thể khôi phục lại y hệt sang máy cũ hoặc iPhone khác.</p>
+                    <div class="bk-ios-est" id="bk-ios-est">Ước tính cần sao lưu: —</div>
+                  </div>
+                </div>
+
+                <div id="bk-cats-placeholder" class="sam-empty-note" style="margin:0">
+                  Kết nối máy ở Bước 01 để tự động quét dung lượng từng mục dữ liệu.
+                </div>
+
+                <div class="bk-space-bar" id="bk-space-bar">
+                  <div id="bk-space-text">Chờ đo dung lượng cần sao lưu...</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- BƯỚC 03: BẮT ĐẦU & TIẾN ĐỘ -->
+          <section class="sam-step-card is-locked" id="bk-step-3">
+            <div class="sam-step-head">
+              <div class="sam-step-title-wrap">
+                <span class="sam-step-num">03</span>
+                <div>
+                  <h3 class="sam-step-title">Tiến hành sao lưu dữ liệu</h3>
+                </div>
+              </div>
+              <span class="sam-step-badge is-idle" id="bk-s3-badge">Chờ thiết bị</span>
+            </div>
+
+            <div class="sam-run-row">
+              <button type="button" class="btn btn-green sam-btn-go" id="bk-btn-start" onclick="ttBackupStart()" disabled>
+                ▶ Bắt đầu sao lưu
+              </button>
+              <button type="button" class="btn btn-red" id="bk-btn-abort" onclick="ttBackupAbort()" style="display:none">
+                ■ Dừng khẩn cấp
+              </button>
+              <button type="button" class="btn btn-ghost" id="bk-btn-toggle-log" onclick="ttBackupToggleLog()" style="margin-left:auto;font-size:12px">
+                Xem nhật ký chi tiết ▾
+              </button>
+            </div>
+
+            <div class="sam-flash-hud" id="bk-run-hud">
+              <div class="fl-progress-track" style="margin:0 0 8px">
+                <div class="fl-progress-fill" id="bk-hud-fill"></div>
+              </div>
+              <div class="fl-hud-metrics">
+                <span class="sam-flash-stage-wrap"><span class="sam-live-dot" aria-hidden="true"></span><span id="bk-hud-stage">Chờ sẵn sàng thiết bị ở Bước 01</span></span>
+                <span><strong id="bk-hud-pct">0%</strong> · <strong id="bk-hud-spd">0 MB/s</strong> · <strong id="bk-hud-bytes">0 / 0 MB</strong> · <strong id="bk-hud-time">00:00</strong></span>
+              </div>
+              <div class="sam-flash-detail" id="bk-hud-detail"></div>
+            </div>
+
+            <div class="fl-console" id="bk-console" style="display:none;margin-top:10px" aria-live="polite"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- PANEL 2: KHO BẢN SAO LƯU TRÊN PC -->
+      <div id="bk-panel-vault" style="display:none">
+        <div class="bk-vault-summary">
+          <div class="bk-vstat">
+            <span class="bk-vstat-lbl">Tổng bản sao lưu</span>
+            <strong id="bk-vstat-count">0</strong>
+          </div>
+          <div class="bk-vstat">
+            <span class="bk-vstat-lbl">Dung lượng kho đã dùng</span>
+            <strong id="bk-vstat-used">0 B</strong>
+          </div>
+          <div class="bk-vstat">
+            <span class="bk-vstat-lbl">Còn trống ổ đĩa</span>
+            <strong id="bk-vstat-free">—</strong>
+          </div>
+          <div class="bk-vstat">
+            <span class="bk-vstat-lbl">Bản quá hạn</span>
+            <strong id="bk-vstat-old">0</strong>
+          </div>
+          <div class="bk-vcontrols">
+            <label for="bk-retention-select" style="font-size:11.5px;color:var(--text2)">Nhắc sau:</label>
+            <select id="bk-retention-select" onchange="ttBackupChangeRetention(this.value)">
+              <option value="7">7 ngày</option>
+              <option value="14" selected>14 ngày</option>
+              <option value="30">30 ngày</option>
+            </select>
+            <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:12px" onclick="ttBackupPickRoot()">Đổi thư mục</button>
+            <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:12px" onclick="ttBackupOpenFolder('')">Mở thư mục gốc</button>
+            <button type="button" class="btn btn-ghost" style="padding:6px 10px;font-size:12px" onclick="ttBackupLoadVault()">↻ Làm mới</button>
+          </div>
+        </div>
+
+        <div class="bk-old-alert" id="bk-old-alert" style="display:none"></div>
+
+        <div class="bk-vault-filters">
+          <input type="text" id="bk-vault-search" placeholder="Tìm theo tên khách, số phiếu (#...), dòng máy..." oninput="ttBackupRenderVault()">
+          <div class="bk-filter-pills">
+            <button type="button" class="mi-region-pill active" id="bk-vf-all" onclick="ttBackupSetVaultFilter('all')">Tất cả</button>
+            <button type="button" class="mi-region-pill" id="bk-vf-android" onclick="ttBackupSetVaultFilter('android')">Android</button>
+            <button type="button" class="mi-region-pill" id="bk-vf-ios" onclick="ttBackupSetVaultFilter('ios')">iPhone</button>
+            <button type="button" class="mi-region-pill" id="bk-vf-old" onclick="ttBackupSetVaultFilter('old')">Quá hạn</button>
+          </div>
+        </div>
+
+        <div class="bk-vault-list" id="bk-vault-list"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -5310,6 +5584,66 @@ input:focus, select:focus, textarea:focus,
     <div class="fl-guide-list" id="fl-guide-body"></div>
     <div class="sam-res-actions" style="margin-top:16px">
       <button type="button" class="btn btn-blue" onclick="ttFlashCloseGuideModal()">Đóng</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL KHÔI PHỤC DỮ LIỆU SAO LƯU -->
+<div class="modal-overlay" id="bk-restore-modal" role="dialog" aria-modal="true" aria-labelledby="bk-res-title" onclick="if(event.target===this) ttBackupCloseRestoreModal()">
+  <div class="modal sam-res-modal" style="max-width:540px">
+    <button type="button" class="sam-res-close" onclick="ttBackupCloseRestoreModal()" aria-label="Đóng">×</button>
+    <div class="fl-guide-head">
+      <h3 id="bk-res-title">Khôi phục dữ liệu về điện thoại</h3>
+    </div>
+    <div id="bk-restore-body" style="display:flex;flex-direction:column;gap:12px;text-align:left"></div>
+    <div class="sam-res-actions" id="bk-restore-footer" style="margin-top:16px"></div>
+  </div>
+</div>
+
+<!-- MODAL GẮN PHIẾU SỬA CHỮA CHO BẢN SAO LƯU -->
+<div class="modal-overlay" id="bk-attach-modal" role="dialog" aria-modal="true" aria-labelledby="bk-att-title" onclick="if(event.target===this) ttBackupCloseAttachModal()">
+  <div class="modal sam-res-modal" style="max-width:460px">
+    <button type="button" class="sam-res-close" onclick="ttBackupCloseAttachModal()" aria-label="Đóng">×</button>
+    <div class="fl-guide-head">
+      <h3 id="bk-att-title">Gắn bản sao lưu vào phiếu</h3>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;text-align:left">
+      <div class="field">
+        <label for="bk-att-ticket">Chọn phiếu sửa chữa</label>
+        <select id="bk-att-ticket"></select>
+      </div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.5" id="bk-att-preview"></div>
+    </div>
+    <div class="sam-res-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-ghost" onclick="ttBackupCloseAttachModal()">Hủy</button>
+      <button type="button" class="btn btn-green" onclick="ttBackupConfirmAttach()">Lưu vào phiếu</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL HƯỚNG DẪN SAO LƯU ANDROID & IPHONE -->
+<div class="modal-overlay" id="bk-guide-modal" role="dialog" aria-modal="true" aria-labelledby="bk-guide-title" onclick="if(event.target===this) ttBackupCloseGuide()">
+  <div class="modal sam-res-modal fl-guide-card">
+    <button type="button" class="sam-res-close" onclick="ttBackupCloseGuide()" aria-label="Đóng">×</button>
+    <div class="fl-guide-head">
+      <h3 id="bk-guide-title">Hướng dẫn kết nối để Sao lưu máy</h3>
+    </div>
+    <div class="fl-guide-list">
+      <div class="fl-guide-item">
+        <div class="fl-guide-badge">Android — Bật Gỡ lỗi USB (USB Debugging)</div>
+        <div class="fl-guide-steps">1. Vào Cài đặt → Giới thiệu điện thoại → Thông tin phần mềm → chạm 7 lần vào "Số hiệu bản tạo" (hoặc Phiên bản MIUI/HyperOS/ColorOS).<br>2. Quay ra Cài đặt bổ sung / Hệ thống → Tùy chọn nhà phát triển → bật "Gỡ lỗi USB".<br>3. Cắm cáp USB → chọn "Truyền tệp (MTP)" và bấm "Cho phép" khi hiện bảng hỏi dấu vân tay máy tính.</div>
+      </div>
+      <div class="fl-guide-item">
+        <div class="fl-guide-badge">Android — Lưu ý Zalo &amp; Danh bạ</div>
+        <div class="fl-guide-steps">Android đời mới khóa không cho kéo ngầm tin nhắn chat Zalo qua cáp USB. Nếu khách cần giữ chat Zalo, mở app Zalo → Cài đặt → Sao lưu &amp; khôi phục → bấm Sao lưu. Để giữ Danh bạ chắc chắn 100%, mở Danh bạ → Quản lý → Xuất ra tệp .vcf (app sẽ tự tìm và chép các file .vcf về PC).</div>
+      </div>
+      <div class="fl-guide-item">
+        <div class="fl-guide-badge">iPhone / iPad — Tin cậy máy tính &amp; Khôi phục</div>
+        <div class="fl-guide-steps">1. Mở khóa iPhone → cắm cáp USB → bấm "Tin cậy" khi iPhone hỏi "Tin cậy máy tính này" và nhập mật mã màn hình.<br>2. Trước khi Khôi phục sang iPhone, vào Cài đặt → Tài khoản Apple → Tìm → tắt tạm "Tìm iPhone" (Find My) và giữ cáp ổn định cho tới khi iPhone tự khởi động lại.</div>
+      </div>
+    </div>
+    <div class="sam-res-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-blue" onclick="ttBackupCloseGuide()">Đã hiểu</button>
     </div>
   </div>
 </div>
@@ -5825,10 +6159,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2550"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2560"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2550';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2560';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -8666,11 +9000,16 @@ function showPage(id) {
   if ((id === 'settings' || id === 'stats' || id === 'ticket-history') && role !== 'admin') {
     toast('Bạn không có quyền truy cập trang này!', 'error'); return;
   }
-  if (id === 'flash' && role !== 'admin' && role !== 'manager') {
+  if ((id === 'flash' || id === 'backup') && role !== 'admin' && role !== 'manager') {
     toast('Bạn không có quyền truy cập trang này!', 'error'); return;
   }
   if (id === 'flash' && window.innerWidth <= 768) {
     toast('Chức năng Up ROM / Flash chỉ hỗ trợ trên bản PC!', 'info');
+    if (document.getElementById('page-list')) showPage('list');
+    return;
+  }
+  if (id === 'backup' && window.innerWidth <= 768) {
+    toast('Chức năng Sao lưu máy chỉ hỗ trợ trên bản PC!', 'info');
     if (document.getElementById('page-list')) showPage('list');
     return;
   }
@@ -8690,6 +9029,8 @@ function showPage(id) {
   if (id === 'ticket-history') loadTicketEditHistory();
   if (id === 'flash' && typeof window.ttFlashInitPage === 'function') window.ttFlashInitPage();
   else if (typeof window.ttFlashLeavePage === 'function') window.ttFlashLeavePage();
+  if (id === 'backup' && typeof window.ttBackupInitPage === 'function') window.ttBackupInitPage();
+  else if (typeof window.ttBackupLeavePage === 'function') window.ttBackupLeavePage();
   if (id === 'accounts') { renderUserList(); updateMyAvatarPreview(); }
   if (id === 'notes') {
     renderPersonalNotes();
@@ -13439,6 +13780,15 @@ function applyRolePermissions() {
   if (navPanic) navPanic.style.display = '';
   const navFlash = document.getElementById('nav-flash');
   if (navFlash) navFlash.style.display = (role === 'admin' || role === 'manager') ? '' : 'none';
+  const navBackup = document.getElementById('nav-backup');
+  if (navBackup) navBackup.style.display = (role === 'admin' || role === 'manager') ? '' : 'none';
+  if (role !== 'admin' && role !== 'manager') {
+    const flPage = document.getElementById('page-flash');
+    const bkPage = document.getElementById('page-backup');
+    if ((flPage && flPage.classList.contains('active')) || (bkPage && bkPage.classList.contains('active'))) {
+      showPage('list');
+    }
+  }
   if (navHistory) navHistory.style.display = isAdmin ? '' : 'none';
   // Card kiểm tra dung lượng Drive trong Settings hiển thị cho mọi người
   if (entryHistory) entryHistory.style.display = '';
@@ -19099,6 +19449,506 @@ if ('serviceWorker' in navigator) {
   color: var(--text2);
 }
 </style>
+<style id="tt-backup-css">
+/* ── Chỉ hiển thị tab Sao lưu máy trên bản PC (>768px) ── */
+@media (max-width: 768px) {
+  #nav-backup, #page-backup {
+    display: none !important;
+  }
+}
+#page-backup {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.bk-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.bk-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bk-root-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: #141822;
+  border: 1px solid rgba(255,255,255,.11);
+  color: var(--text2);
+  font-size: 12px;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.bk-root-pill:hover {
+  border-color: rgba(96,165,250,.48);
+  background: rgba(59,130,246,.08);
+  color: var(--text);
+}
+.bk-root-pill strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.bk-root-free {
+  color: #34d399;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.bk-subtabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: #12151f;
+  border: 1px solid rgba(255,255,255,.08);
+  margin-bottom: 16px;
+}
+.bk-subtab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.bk-subtab:hover {
+  color: var(--text);
+  background: rgba(255,255,255,.05);
+}
+.bk-subtab.active {
+  background: linear-gradient(135deg, rgba(59,130,246,.22), rgba(37,99,235,.16));
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(96,165,250,.38);
+}
+.bk-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgba(255,255,255,.1);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 800;
+  font-family: var(--mono);
+}
+.bk-old-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245,158,11,.7);
+}
+.bk-dev-switcher {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.bk-dev-chip {
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.04);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--font);
+  cursor: pointer;
+}
+.bk-dev-chip.active {
+  background: rgba(59,130,246,.16);
+  border-color: rgba(96,165,250,.55);
+  color: #e0f2fe;
+}
+.bk-issue-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(245,158,11,.08);
+  border: 1px solid rgba(245,158,11,.34);
+}
+.bk-issue-copy strong {
+  display: block;
+  font-size: 13.5px;
+  color: #fde68a;
+  margin-bottom: 4px;
+}
+.bk-issue-copy div {
+  font-size: 12.5px;
+  color: var(--text2);
+  line-height: 1.5;
+}
+.bk-issue-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bk-dev-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.bk-plat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .2px;
+  text-transform: uppercase;
+}
+.bk-plat-pill.is-android {
+  background: rgba(34,197,94,.16);
+  border: 1px solid rgba(34,197,94,.38);
+  color: #6ee7b7;
+}
+.bk-plat-pill.is-ios {
+  background: rgba(56,189,248,.16);
+  border: 1px solid rgba(56,189,248,.38);
+  color: #7dd3fc;
+}
+.bk-setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1040px) {
+  .bk-setup-grid { grid-template-columns: 1fr; }
+}
+.bk-col {
+  min-width: 0;
+}
+.bk-folder-preview-box {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bk-preview-lbl {
+  font-size: 11px;
+  color: var(--text3);
+  font-weight: 600;
+}
+.bk-folder-preview-box code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #93c5fd;
+  word-break: break-all;
+}
+.bk-check-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+  font-size: 12.5px;
+  color: var(--text2);
+  cursor: pointer;
+}
+.bk-honest-notice {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(59,130,246,.07);
+  border: 1px solid rgba(59,130,246,.22);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.bk-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text2);
+}
+.bk-cat-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.bk-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(255,255,255,.03);
+  border: 1px solid rgba(255,255,255,.07);
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.bk-cat-row:hover {
+  background: rgba(255,255,255,.05);
+  border-color: rgba(255,255,255,.14);
+}
+.bk-cat-row.is-checked {
+  border-color: rgba(59,130,246,.42);
+  background: rgba(59,130,246,.08);
+}
+.bk-cat-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+.bk-cat-left input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.bk-cat-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.bk-cat-hint {
+  font-size: 11px;
+  color: var(--text3);
+}
+.bk-cat-size {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #93c5fd;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bk-ios-card {
+  padding: 14px;
+  border-radius: 11px;
+  background: rgba(56,189,248,.08);
+  border: 1px solid rgba(56,189,248,.28);
+}
+.bk-ios-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #e0f2fe;
+  margin-bottom: 6px;
+}
+.bk-ios-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text2);
+  margin-bottom: 8px;
+}
+.bk-ios-est {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+.bk-space-bar {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(16,185,129,.08);
+  border: 1px solid rgba(16,185,129,.28);
+  font-size: 12px;
+  font-weight: 700;
+  color: #6ee7b7;
+}
+.bk-space-bar.is-shortage {
+  background: rgba(239,68,68,.12);
+  border-color: rgba(239,68,68,.42);
+  color: #fca5a5;
+}
+.bk-vault-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #141822;
+  border: 1px solid rgba(255,255,255,.09);
+  margin-bottom: 12px;
+}
+.bk-vstat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 14px;
+  border-right: 1px solid rgba(255,255,255,.08);
+}
+.bk-vstat-lbl {
+  font-size: 11px;
+  color: var(--text3);
+}
+.bk-vstat strong {
+  font-size: 15px;
+  font-weight: 800;
+  font-family: var(--mono);
+  color: var(--text);
+}
+.bk-vcontrols {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bk-vcontrols select {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-family: var(--font);
+}
+.bk-old-alert {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(245,158,11,.1);
+  border: 1px solid rgba(245,158,11,.35);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.bk-vault-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.bk-vault-filters input {
+  flex: 1;
+  min-width: 240px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font);
+}
+.bk-filter-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bk-vault-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.bk-vcard {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #141822;
+  border: 1px solid rgba(255,255,255,.09);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bk-vcard.is-old {
+  border-color: rgba(245,158,11,.35);
+}
+.bk-vcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bk-vcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bk-vcard-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.bk-ticket-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(59,130,246,.16);
+  border: 1px solid rgba(96,165,250,.35);
+  color: #93c5fd;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--mono);
+}
+.bk-old-badge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(245,158,11,.15);
+  border: 1px solid rgba(245,158,11,.4);
+  color: #fcd34d;
+  font-size: 11px;
+  font-weight: 700;
+}
+.bk-vcard-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text2);
+}
+.bk-vcard-cats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bk-vcard-cat-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text2);
+  font-size: 11px;
+}
+.bk-vcard-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#bk-run-hud .fl-hud-metrics { color: var(--text2); }
+#bk-hud-stage { color: var(--text); font-weight: 600; }
+#bk-run-hud.is-pass #bk-hud-stage { color: #6ee7b7; }
+</style>
 <style id="tt-mobile-stability-css">
 @media (max-width: 768px) {
   *, *::before, *::after {
@@ -20058,7 +20908,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const TT_REQUIRED_BRIDGE_VER = '2.9.1';
+  const TT_REQUIRED_BRIDGE_VER = '2.10.0';
 
   const FL_ICONS = {
     key: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#7dd3fc"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -20316,7 +21166,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   function renderBridgeBadges() {
-    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam', 'fl-bridge-badge-mi', 'fl-bridge-badge-oem'].forEach(id => {
+    ['fl-bridge-badge-home', 'fl-bridge-badge-ws', 'fl-bridge-badge-sam', 'fl-bridge-badge-mi', 'fl-bridge-badge-oem', 'fl-bridge-badge-bk'].forEach(id => {
       const badge = document.getElementById(id);
       if (!badge) return;
       badge.classList.remove('is-online', 'is-offline', 'is-checking');
@@ -20330,7 +21180,7 @@ input:focus, select:focus, textarea:focus {
       }
       if (host) host.textContent = state.bridgeUrl.replace(/^https?:\/\//i, '');
     });
-    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-mi', 'fl-btn-dl-bridge-oem', 'fl-btn-dl-bridge-ws'].forEach(id => {
+    ['fl-btn-dl-bridge-home', 'fl-btn-dl-bridge-sam', 'fl-btn-dl-bridge-mi', 'fl-btn-dl-bridge-oem', 'fl-btn-dl-bridge-ws', 'fl-btn-dl-bridge-bk'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.classList.toggle('is-connected', state.bridgeStatus === 'online');
     });
@@ -20986,7 +21836,7 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning && !window.__ttOemRunning) return;
+    if (!state.running && !window.__ttSamRunning && !window.__ttMiRunning && !window.__ttOemRunning && !window.__ttBackupRunning) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -20999,6 +21849,10 @@ input:focus, select:focus, textarea:focus {
   }, { passive: true });
 
   window.ttFlashOpenBrand = function(brandId) {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu — hãy đợi xong hoặc bấm Dừng ở tab Sao lưu máy.', 'warning');
+      return;
+    }
     if (state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning) {
       if (typeof toast === 'function') toast('Đang chạy Up ROM, bấm Dừng trước khi đổi hãng.', 'warning');
       return;
@@ -21438,6 +22292,10 @@ input:focus, select:focus, textarea:focus {
 
   window.ttFlashPingBridge = async function(verbose, silentCheck) {
     if (state.pinging && silentCheck) return state.bridgeStatus === 'online';
+    try {
+      const savedUrl = localStorage.getItem(BRIDGE_KEY);
+      if (savedUrl && /^https?:\/\//i.test(savedUrl.trim())) state.bridgeUrl = savedUrl.trim().replace(/\/+$/, '');
+    } catch (_) {}
     state.pinging = true;
     const prevStatus = state.bridgeStatus;
     if (!silentCheck) {
@@ -21455,6 +22313,9 @@ input:focus, select:focus, textarea:focus {
         state.bridgeStatus = 'online';
         state.bridgeInfo = data;
         renderBridgeBadges();
+        if (typeof window.ttBackupOnBridgeUpdate === 'function') {
+          window.ttBackupOnBridgeUpdate('online', data, state.bridgeUrl);
+        }
         if (data.tools && data.tools.selfUpdateBuiltin && compareBridgeVer(data.version, TT_REQUIRED_BRIDGE_VER) < 0 && !state.bridgeSelfUpdating) {
           window.ttFlashSelfUpdateBridge(true);
         }
@@ -21503,6 +22364,9 @@ input:focus, select:focus, textarea:focus {
     state.bridgeInfo = null;
     stopHomeAutoDetect();
     renderBridgeBadges();
+    if (typeof window.ttBackupOnBridgeUpdate === 'function') {
+      window.ttBackupOnBridgeUpdate('offline', null, state.bridgeUrl);
+    }
     if (verbose) {
       logLine(`Không thấy Bridge PC tại ${state.bridgeUrl}.`, 'warn');
       if (typeof toast === 'function') toast('Chưa phát hiện Bridge PC — hãy tải App PC hoặc mở Chay-TT-Bridge.bat!', 'warning');
@@ -23125,6 +23989,10 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.ttSamStartAutoFlash = async function() {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu ở tab Sao lưu máy!', 'warning');
+      return;
+    }
     if (!sam.fw || !sam.dlDone || window.__ttSamRunning) return;
     if (state.bridgeStatus !== 'online') {
       if (typeof toast === 'function') toast('Chưa kết nối Bridge PC — hãy mở Chay-TT-Bridge.bat trước khi nạp ROM!', 'warning');
@@ -24581,6 +25449,10 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.ttMiStartAutoFlash = async function() {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu ở tab Sao lưu máy!', 'warning');
+      return;
+    }
     if (!mi.fw || !mi.dlDone || !mi.fw.localPath || window.__ttMiRunning) return;
     if (state.bridgeStatus !== 'online') {
       window.ttFlashOpenBridgeModal();
@@ -25966,6 +26838,10 @@ input:focus, select:focus, textarea:focus {
   }
 
   window.ttOemStartAutoFlash = async function() {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu ở tab Sao lưu máy!', 'warning');
+      return;
+    }
     if (!oem.fw || !oem.dlDone || !oem.fw.localPath || window.__ttOemRunning) return;
     if (state.bridgeStatus !== 'online') {
       window.ttFlashOpenBridgeModal();
@@ -26050,6 +26926,1657 @@ input:focus, select:focus, textarea:focus {
     oemRenderSteps();
     oemLog('ĐÃ DỪNG tiến trình Up ROM.', 'warn');
   };
+})();
+</script>
+
+<script id="tt-backup-js">
+(function() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  const BRIDGE_KEY = 'tt_flash_bridge_url';
+  const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
+  const REQUIRED_BRIDGE_VER = '2.10.0';
+
+  const CAT_LABELS = {
+    photos: 'Ảnh / Camera / Màn hình',
+    videos: 'Video / Phim',
+    downloads: 'Tải về (Downloads)',
+    documents: 'Tài liệu (Documents)',
+    audio: 'Âm thanh / Ghi âm / Nhạc',
+    zalo_media: 'Ảnh/Video Zalo & MXH',
+    contacts_vcf: 'Danh bạ (.vcf)',
+    apks: 'Bộ cài App (.apk)',
+    ios_full: 'Full Backup iPhone / iPad'
+  };
+
+  const bk = {
+    bridgeUrl: DEFAULT_BRIDGE,
+    bridgeStatus: 'offline',
+    bridgeInfo: null,
+    subtab: 'new',
+    devices: [],
+    selectedDevId: '',
+    lastScannedSerial: '',
+    categories: [],
+    catChecked: {},
+    config: { rootDir: '', retentionDays: 14, driveFreeBytes: 0, driveTotalBytes: 0 },
+    vault: [],
+    vaultFilter: 'all',
+    vaultOldCount: 0,
+    vaultUsedBytes: 0,
+    scanningDev: false,
+    scanningCats: false,
+    loadingVault: false,
+    detectSeq: 0,
+    scanSeq: 0,
+    vaultSeq: 0,
+    pollTimer: 0,
+    jobPollTimer: 0,
+    elapsedTimer: 0,
+    startTime: 0,
+    lastJobSig: '',
+    lastSeenLogCount: 0,
+    restoreTargetId: '',
+    restoreCatChecked: {},
+    attachTargetId: '',
+    autoAttachedJobs: {},
+    jobResult: '',
+    logOpen: false,
+    wakeSentinel: null
+  };
+
+  function readBridgeUrl() {
+    try {
+      const u = localStorage.getItem(BRIDGE_KEY);
+      if (u && /^https?:\/\//i.test(u.trim())) return u.trim().replace(/\/+$/, '');
+    } catch (_) {}
+    return bk.bridgeUrl || DEFAULT_BRIDGE;
+  }
+
+  function compareVer(a, b) {
+    const pa = String(a || '').trim().split('.').map(x => parseInt(x, 10) || 0);
+    const pb = String(b || '').trim().split('.').map(x => parseInt(x, 10) || 0);
+    const len = Math.max(3, pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+
+  function fmtBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (!n || n <= 0) return '0 B';
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+
+  function fmtDateMs(ms) {
+    const n = Number(ms || 0);
+    if (!n) return '—';
+    const d = new Date(n);
+    const pad = x => String(x).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function asciiSlug(str, maxLen) {
+    let s = String(str || '').trim();
+    if (!s) return '';
+    s = s.replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
+    if (typeof s.normalize === 'function') {
+      s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+    s = s.replace(/[^a-zA-Z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
+    if (s.length > maxLen) s = s.slice(0, maxLen).replace(/^_+|_+$/g, '');
+    return s;
+  }
+
+  function setBadge(id, txt, cls) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = txt;
+    el.className = 'sam-step-badge ' + (cls || 'is-idle');
+  }
+
+  function appendLog(line, lvl) {
+    const box = document.getElementById('bk-console');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'fl-log-line' + (lvl ? (' fl-log-' + lvl) : '');
+    const now = new Date();
+    const pad = x => String(x).padStart(2, '0');
+    const ts = document.createElement('span');
+    ts.className = 'fl-log-ts';
+    ts.textContent = `[${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}]`;
+    row.appendChild(ts);
+    row.appendChild(document.createTextNode(String(line || '')));
+    box.appendChild(row);
+    while (box.children.length > 200) box.firstElementChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderBridgeBadgeOnly() {
+    const badge = document.getElementById('fl-bridge-badge-bk');
+    if (badge) {
+      badge.classList.remove('is-online', 'is-offline', 'is-checking');
+      badge.classList.add('is-' + bk.bridgeStatus);
+      const lbl = badge.querySelector('.fl-bridge-label');
+      const host = badge.querySelector('.fl-bridge-host');
+      if (lbl) {
+        lbl.textContent = bk.bridgeStatus === 'online'
+          ? 'Đã kết nối Bridge PC'
+          : (bk.bridgeStatus === 'checking' ? 'Đang dò Bridge...' : 'Chưa bật Bridge PC');
+      }
+      if (host) host.textContent = (bk.bridgeUrl || DEFAULT_BRIDGE).replace(/^https?:\/\//i, '');
+    }
+    const dlBtn = document.getElementById('fl-btn-dl-bridge-bk');
+    if (dlBtn) dlBtn.classList.toggle('is-connected', bk.bridgeStatus === 'online');
+  }
+
+  function renderToolsBar() {
+    const online = bk.bridgeStatus === 'online' && !!bk.bridgeInfo;
+    const tools = (online && bk.bridgeInfo.tools) ? bk.bridgeInfo.tools : null;
+    const drv = (online && bk.bridgeInfo.drivers) ? bk.bridgeInfo.drivers : null;
+    const needUpdate = online && compareVer(bk.bridgeInfo.version, REQUIRED_BRIDGE_VER) < 0;
+
+    const adbEl = document.getElementById('bk-tool-adb-item');
+    const adbTxt = document.getElementById('bk-tool-adb-txt');
+    const adbBtn = document.getElementById('bk-tool-adb-btn');
+    if (adbEl && adbTxt) {
+      adbEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        const ok = !!tools.adb;
+        adbEl.classList.add(ok ? 'is-ok' : 'is-warn');
+        adbTxt.textContent = 'ADB (Android): ' + (ok ? 'Sẵn sàng ✓' : 'Chưa cài');
+        if (adbBtn) adbBtn.style.display = ok ? 'none' : '';
+      } else {
+        adbEl.classList.add('is-idle');
+        adbTxt.textContent = 'ADB (Android): Chờ App PC';
+        if (adbBtn) adbBtn.style.display = 'none';
+      }
+    }
+
+    const iosEl = document.getElementById('bk-tool-ios-item');
+    const iosTxt = document.getElementById('bk-tool-ios-txt');
+    const iosBtn = document.getElementById('bk-tool-ios-btn');
+    if (iosEl && iosTxt) {
+      iosEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (tools) {
+        if (needUpdate || !tools.backupBuiltin) {
+          iosEl.classList.add('is-warn');
+          iosTxt.textContent = `Bộ công cụ iPhone: Cần cập nhật App PC (v${REQUIRED_BRIDGE_VER})`;
+          if (iosBtn) {
+            iosBtn.style.display = '';
+            iosBtn.textContent = 'Cập nhật App PC';
+            iosBtn.onclick = function() { if (typeof window.ttFlashDownloadBridge === 'function') window.ttFlashDownloadBridge(); };
+          }
+        } else {
+          const ok = !!tools.ios;
+          const st = String(tools.iosSetupStatus || '');
+          const busy = st === 'downloading' || st === 'verifying' || st === 'extracting';
+          iosEl.classList.add(ok ? 'is-ok' : 'is-warn');
+          iosTxt.textContent = 'Bộ công cụ iPhone: ' + (ok ? 'Sẵn sàng ✓' : (busy ? 'Đang cài...' : 'Chưa cài'));
+          if (iosBtn) {
+            iosBtn.style.display = ok ? 'none' : '';
+            iosBtn.disabled = busy;
+            iosBtn.textContent = busy ? 'Đang cài...' : '⬇ Cài công cụ iPhone';
+            iosBtn.onclick = function() { window.ttBackupSetupIosTools(); };
+          }
+        }
+      } else {
+        iosEl.classList.add('is-idle');
+        iosTxt.textContent = 'Bộ công cụ iPhone: Chờ App PC';
+        if (iosBtn) iosBtn.style.display = 'none';
+      }
+    }
+
+    const apEl = document.getElementById('bk-tool-apple-item');
+    const apTxt = document.getElementById('bk-tool-apple-txt');
+    const apBtn = document.getElementById('bk-tool-apple-btn');
+    if (apEl && apTxt) {
+      apEl.classList.remove('is-ok', 'is-warn', 'is-idle');
+      if (drv && ('appleUsb' in drv)) {
+        const ok = !!drv.appleUsb;
+        apEl.classList.add(ok ? 'is-ok' : 'is-warn');
+        apTxt.textContent = 'Driver Apple / iTunes: ' + (ok ? 'Sẵn sàng ✓' : 'Chưa cài');
+        if (apBtn) apBtn.style.display = ok ? 'none' : '';
+      } else if (online) {
+        apEl.classList.add('is-warn');
+        apTxt.textContent = `Driver Apple / iTunes: Cần App PC v${REQUIRED_BRIDGE_VER}`;
+        if (apBtn) apBtn.style.display = 'none';
+      } else {
+        apEl.classList.add('is-idle');
+        apTxt.textContent = 'Driver Apple / iTunes: Chờ App PC';
+        if (apBtn) apBtn.style.display = 'none';
+      }
+    }
+  }
+
+  function renderRootPill() {
+    const rTxt = document.getElementById('bk-root-txt');
+    const rFree = document.getElementById('bk-root-free');
+    if (rTxt) {
+      rTxt.textContent = bk.bridgeStatus === 'online'
+        ? (bk.config.rootDir || 'Chưa cấu hình')
+        : 'Chờ App PC';
+    }
+    if (rFree) {
+      rFree.textContent = (bk.bridgeStatus === 'online' && bk.config.driveFreeBytes > 0)
+        ? ('· Trống ' + fmtBytes(bk.config.driveFreeBytes))
+        : '';
+    }
+  }
+
+  function selectedDevice() {
+    if (!Array.isArray(bk.devices) || !bk.devices.length) return null;
+    return bk.devices.find(d => d && d.id === bk.selectedDevId) || bk.devices[0];
+  }
+
+  function renderTicketOptions(selectId, selectedVal) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const prev = selectedVal != null ? String(selectedVal) : sel.value;
+    const frag = document.createDocumentFragment();
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = '-- Không gắn phiếu --';
+    frag.appendChild(empty);
+    const list = (typeof DB !== 'undefined' && Array.isArray(DB.tickets))
+      ? DB.tickets.filter(t => t && t.status !== '__DELETED__').slice().sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 80)
+      : [];
+    list.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = String(t.id);
+      opt.textContent = `#${t.id} · ${t.customer_name || 'Khách'} · ${t.model || 'Máy'}`;
+      frag.appendChild(opt);
+    });
+    sel.replaceChildren(frag);
+    if (prev) sel.value = prev;
+  }
+
+  function computeEstimatedBytes() {
+    const dev = selectedDevice();
+    if (!dev || dev.state !== 'ready') return 0;
+    if (dev.platform === 'ios') return Number(dev.storageUsedBytes || 0);
+    let sum = 0;
+    (bk.categories || []).forEach(c => {
+      if (bk.catChecked[c.id]) sum += Number(c.bytes || 0);
+    });
+    return sum;
+  }
+
+  function getSelectedCategories() {
+    const dev = selectedDevice();
+    if (!dev || dev.state !== 'ready') return [];
+    if (dev.platform === 'ios') return ['ios_full'];
+    return (bk.categories || []).filter(c => !!bk.catChecked[c.id]).map(c => c.id);
+  }
+
+  window.ttBackupUpdatePreview = function() {
+    const dev = selectedDevice();
+    const cust = (document.getElementById('bk-customer-name')?.value || '').trim();
+    const tkId = (document.getElementById('bk-ticket-select')?.value || '').trim();
+    const prevEl = document.getElementById('bk-folder-preview');
+    const now = new Date();
+    const pad = x => String(x).padStart(2, '0');
+    const ts = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const tkSlug = tkId ? ('t' + asciiSlug(tkId, 16)) : 'noTicket';
+    const cuSlug = asciiSlug(cust, 24) || 'Khach';
+    const mdSlug = dev ? (asciiSlug(dev.displayName || dev.model || dev.platform, 24) || dev.platform) : 'MayKhach';
+    const root = bk.config.rootDir || 'D:\\TT-Mobile-Backups';
+    const sep = root.endsWith('\\') ? '' : '\\';
+    if (prevEl) {
+      prevEl.textContent = dev ? `${root}${sep}${ts}_${tkSlug}_${cuSlug}_${mdSlug}` : 'Chờ nhận diện máy ở Bước 01...';
+    }
+
+    const estBytes = computeEstimatedBytes();
+    const needWithMargin = estBytes + 536870912; // + 512 MB
+    const freeBytes = Number(bk.config.driveFreeBytes || 0);
+    const shortage = !!(dev && dev.state === 'ready' && freeBytes > 0 && freeBytes < needWithMargin);
+
+    const iosEstEl = document.getElementById('bk-ios-est');
+    if (iosEstEl && dev && dev.platform === 'ios') {
+      iosEstEl.textContent = estBytes > 0
+        ? ('Ước tính cần sao lưu: ~' + fmtBytes(estBytes))
+        : 'Chưa đọc được dung lượng đang dùng — sẽ sao lưu toàn bộ máy.';
+    }
+
+    const spBar = document.getElementById('bk-space-bar');
+    const spTxt = document.getElementById('bk-space-text');
+    if (spBar && spTxt) {
+      spBar.classList.toggle('is-shortage', shortage);
+      if (!dev || dev.state !== 'ready') {
+        spTxt.textContent = 'Chờ đo dung lượng cần sao lưu...';
+      } else if (freeBytes > 0) {
+        spTxt.textContent = shortage
+          ? `Không đủ chỗ trên PC! Cần ~${fmtBytes(needWithMargin)} (gồm 0.5 GB dự phòng), ổ đĩa chỉ còn ${fmtBytes(freeBytes)}. Hãy bỏ bớt mục hoặc đổi ổ lưu.`
+          : `Ước tính cần: ${fmtBytes(estBytes)} (+0.5 GB dự phòng) · Ổ đĩa PC còn trống: ${fmtBytes(freeBytes)} ✓`;
+      } else {
+        spTxt.textContent = `Ước tính cần sao lưu: ${fmtBytes(estBytes)}`;
+      }
+    }
+
+    const selCats = getSelectedCategories();
+    const canStart = bk.bridgeStatus === 'online'
+      && !window.__ttBackupRunning
+      && !!dev && dev.state === 'ready'
+      && !shortage
+      && selCats.length > 0;
+
+    const btnStart = document.getElementById('bk-btn-start');
+    if (btnStart) {
+      btnStart.disabled = !canStart;
+      btnStart.textContent = bk.jobResult === 'backup_ok' ? '↻ Sao lưu lại' : '▶ Bắt đầu sao lưu';
+    }
+    if (!window.__ttBackupRunning) {
+      if (shortage) setBadge('bk-s3-badge', 'Thiếu dung lượng ổ PC', 'is-err');
+      else if (bk.jobResult === 'backup_ok') setBadge('bk-s3-badge', 'SAO LƯU XONG ✓', 'is-ok');
+      else if (bk.jobResult === 'restore_ok') setBadge('bk-s3-badge', 'KHÔI PHỤC XONG ✓', 'is-ok');
+      else if (bk.jobResult === 'abort') setBadge('bk-s3-badge', 'ĐÃ DỪNG', 'is-err');
+      else if (bk.jobResult === 'err') setBadge('bk-s3-badge', 'CHƯA HOÀN TẤT', 'is-err');
+      else if (dev && dev.state === 'ready' && selCats.length > 0) setBadge('bk-s3-badge', 'Sẵn sàng sao lưu', 'is-run');
+      else if (dev && dev.state === 'ready') setBadge('bk-s3-badge', 'Chọn ít nhất 1 mục', 'is-wait');
+      else setBadge('bk-s3-badge', 'Chờ thiết bị', 'is-idle');
+    }
+  };
+
+  function renderCategories() {
+    const dev = selectedDevice();
+    const wrapAnd = document.getElementById('bk-android-cats-wrap');
+    const wrapIos = document.getElementById('bk-ios-full-wrap');
+    const ph = document.getElementById('bk-cats-placeholder');
+    const listEl = document.getElementById('bk-cat-list');
+
+    if (!dev || dev.state !== 'ready') {
+      if (wrapAnd) wrapAnd.style.display = 'none';
+      if (wrapIos) wrapIos.style.display = 'none';
+      if (ph) ph.style.display = '';
+      window.ttBackupUpdatePreview();
+      return;
+    }
+
+    if (ph) ph.style.display = 'none';
+    if (dev.platform === 'ios') {
+      if (wrapAnd) wrapAnd.style.display = 'none';
+      if (wrapIos) wrapIos.style.display = '';
+      window.ttBackupUpdatePreview();
+      return;
+    }
+
+    if (wrapIos) wrapIos.style.display = 'none';
+    if (wrapAnd) wrapAnd.style.display = '';
+    if (!listEl) return;
+
+    if (bk.scanningCats && (!bk.categories || !bk.categories.length)) {
+      const loadMsg = document.createElement('div');
+      loadMsg.className = 'sam-empty-note';
+      loadMsg.textContent = 'Đang quét dung lượng dữ liệu trên máy Android...';
+      listEl.replaceChildren(loadMsg);
+      window.ttBackupUpdatePreview();
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    (bk.categories || []).forEach(c => {
+      const checked = !!bk.catChecked[c.id];
+      const row = document.createElement('label');
+      row.className = 'bk-cat-row' + (checked ? ' is-checked' : '');
+
+      const left = document.createElement('div');
+      left.className = 'bk-cat-left';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = checked;
+      chk.addEventListener('change', () => {
+        bk.jobResult = '';
+        bk.catChecked[c.id] = chk.checked;
+        row.classList.toggle('is-checked', chk.checked);
+        window.ttBackupUpdatePreview();
+      });
+
+      const meta = document.createElement('div');
+      const nm = document.createElement('div');
+      nm.className = 'bk-cat-name';
+      nm.textContent = CAT_LABELS[c.id] || c.label || c.id;
+      const ht = document.createElement('div');
+      ht.className = 'bk-cat-hint';
+      ht.textContent = (c.hint || '') + (c.itemCount ? ` (${c.itemCount} mục)` : '');
+      meta.append(nm, ht);
+      left.append(chk, meta);
+
+      const sz = document.createElement('span');
+      sz.className = 'bk-cat-size';
+      sz.textContent = Number(c.bytes || 0) > 0 ? fmtBytes(c.bytes) : 'Trống / 0 B';
+
+      row.append(left, sz);
+      frag.appendChild(row);
+    });
+    listEl.replaceChildren(frag);
+    window.ttBackupUpdatePreview();
+  }
+
+  function renderDeviceView() {
+    const dev = selectedDevice();
+    const switcher = document.getElementById('bk-dev-switcher');
+    const emptyBox = document.getElementById('bk-dev-empty');
+    const issueBox = document.getElementById('bk-dev-issue');
+    const readyBox = document.getElementById('bk-dev-ready');
+    const s1 = document.getElementById('bk-step-1');
+    const s2 = document.getElementById('bk-step-2');
+    const s3 = document.getElementById('bk-step-3');
+
+    if (switcher) {
+      if (bk.devices.length > 1) {
+        switcher.style.display = '';
+        const frag = document.createDocumentFragment();
+        bk.devices.forEach(d => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bk-dev-chip' + (dev && d.id === dev.id ? ' active' : '');
+          btn.textContent = `${d.platform === 'ios' ? 'iPhone' : 'Android'}: ${d.displayName || d.id}`;
+          btn.onclick = function() {
+            bk.selectedDevId = d.id;
+            bk.lastScannedSerial = '';
+            bk.jobResult = '';
+            renderDeviceView();
+          };
+          frag.appendChild(btn);
+        });
+        switcher.replaceChildren(frag);
+      } else {
+        switcher.style.display = 'none';
+        switcher.replaceChildren();
+      }
+    }
+
+    if (!dev) {
+      bk.lastScannedSerial = '';
+      bk.categories = [];
+      bk.catChecked = {};
+      if (!window.__ttBackupRunning) bk.jobResult = '';
+      if (s1) { s1.classList.add('is-active'); s1.classList.remove('is-done'); }
+      if (s2 && !window.__ttBackupRunning) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
+      if (s3 && !window.__ttBackupRunning) { s3.classList.add('is-locked'); s3.classList.remove('is-active', 'is-done'); }
+      if (emptyBox) emptyBox.style.display = '';
+      if (issueBox) issueBox.style.display = 'none';
+      if (readyBox) readyBox.style.display = 'none';
+      const nameEl = document.getElementById('bk-dev-name');
+      const pillsEl = document.getElementById('bk-dev-pills');
+      if (nameEl) nameEl.textContent = '—';
+      if (pillsEl) pillsEl.replaceChildren();
+      setBadge('bk-s1-badge', bk.bridgeStatus === 'online' ? 'Đang chờ cắm cáp' : 'Chờ App PC', 'is-wait');
+      setBadge('bk-s2-badge', 'Chờ bước 01', 'is-idle');
+      renderCategories();
+      return;
+    }
+
+    if (dev.state !== 'ready') {
+      bk.lastScannedSerial = '';
+      if (s1) { s1.classList.add('is-active'); s1.classList.remove('is-done'); }
+      if (s2 && !window.__ttBackupRunning) { s2.classList.add('is-locked'); s2.classList.remove('is-active', 'is-done'); }
+      if (s3 && !window.__ttBackupRunning) { s3.classList.add('is-locked'); s3.classList.remove('is-active', 'is-done'); }
+      if (emptyBox) emptyBox.style.display = 'none';
+      if (readyBox) readyBox.style.display = 'none';
+      if (issueBox) {
+        issueBox.style.display = '';
+        const tEl = document.getElementById('bk-issue-title');
+        const dEl = document.getElementById('bk-issue-desc');
+        const actEl = document.getElementById('bk-issue-actions');
+        if (tEl) tEl.textContent = dev.displayName || 'Thiết bị chưa sẵn sàng';
+        if (dEl) dEl.textContent = dev.hint || 'Kiểm tra lại kết nối USB và mở khóa màn hình.';
+        if (actEl) {
+          actEl.replaceChildren();
+          if (dev.state === 'untrusted' && dev.udid) {
+            const bPair = document.createElement('button');
+            bPair.type = 'button';
+            bPair.className = 'btn btn-blue';
+            bPair.style.cssText = 'padding:7px 12px;font-size:12px';
+            bPair.textContent = 'Gửi yêu cầu Tin cậy';
+            bPair.onclick = function() { window.ttBackupPairIos(dev.udid); };
+            actEl.appendChild(bPair);
+          } else if (dev.state === 'driver_missing') {
+            const bDrv = document.createElement('button');
+            bDrv.type = 'button';
+            bDrv.className = 'btn btn-blue';
+            bDrv.style.cssText = 'padding:7px 12px;font-size:12px';
+            bDrv.textContent = 'Cài Driver Apple';
+            bDrv.onclick = function() { window.ttBackupInstallAppleDriver(); };
+            actEl.appendChild(bDrv);
+          } else if (dev.state === 'tools_missing') {
+            const bTools = document.createElement('button');
+            bTools.type = 'button';
+            bTools.className = 'btn btn-blue';
+            bTools.style.cssText = 'padding:7px 12px;font-size:12px';
+            bTools.textContent = 'Cài công cụ iPhone';
+            bTools.onclick = function() { window.ttBackupSetupIosTools(); };
+            actEl.appendChild(bTools);
+          }
+          const bScan = document.createElement('button');
+          bScan.type = 'button';
+          bScan.className = 'btn btn-ghost';
+          bScan.style.cssText = 'padding:7px 12px;font-size:12px';
+          bScan.textContent = '↻ Quét lại';
+          bScan.onclick = function() { window.ttBackupDetect(true); };
+          actEl.appendChild(bScan);
+        }
+      }
+      setBadge('bk-s1-badge', 'Cần xác nhận trên máy', 'is-wait');
+      setBadge('bk-s2-badge', 'Chờ xác nhận máy', 'is-idle');
+      renderCategories();
+      return;
+    }
+
+    // Device ready
+    if (s1) { s1.classList.remove('is-active'); s1.classList.add('is-done'); }
+    if (s2) { s2.classList.remove('is-locked'); s2.classList.add('is-active'); }
+    if (s3) { s3.classList.remove('is-locked'); }
+    if (emptyBox) emptyBox.style.display = 'none';
+    if (issueBox) issueBox.style.display = 'none';
+    if (readyBox) readyBox.style.display = '';
+    setBadge('bk-s1-badge', 'Đã nhận diện ✓', 'is-ok');
+    setBadge('bk-s2-badge', dev.platform === 'ios' ? 'Full Backup Apple' : 'Chọn danh mục', 'is-run');
+
+    const platPill = document.getElementById('bk-dev-plat-pill');
+    if (platPill) {
+      platPill.className = 'bk-plat-pill ' + (dev.platform === 'ios' ? 'is-ios' : 'is-android');
+      platPill.textContent = dev.platform === 'ios' ? 'iPhone / iPad' : 'Android';
+    }
+    const nameEl = document.getElementById('bk-dev-name');
+    if (nameEl) nameEl.textContent = dev.displayName || dev.model || dev.id;
+
+    const pillsEl = document.getElementById('bk-dev-pills');
+    if (pillsEl) {
+      const items = [];
+      if (dev.brand) items.push(dev.brand);
+      if (dev.model) items.push('Mã: ' + dev.model);
+      if (dev.osVersion) items.push(dev.osVersion);
+      if (dev.serial || dev.udid) items.push('ID: ' + String(dev.serial || dev.udid).slice(0, 18));
+      if (dev.battery) items.push('Pin: ' + dev.battery);
+      if (dev.storageTotalBytes > 0) {
+        items.push(`Bộ nhớ: ${fmtBytes(dev.storageUsedBytes || 0)} / ${fmtBytes(dev.storageTotalBytes)}`);
+      }
+      const frag = document.createDocumentFragment();
+      items.forEach(txt => {
+        const sp = document.createElement('span');
+        sp.className = 'sam-info-pill';
+        sp.textContent = txt;
+        frag.appendChild(sp);
+      });
+      pillsEl.replaceChildren(frag);
+    }
+
+    const noticeEl = document.getElementById('bk-honest-notice');
+    if (noticeEl) {
+      noticeEl.textContent = dev.platform === 'ios'
+        ? 'Lưu ý thực tế: Tạo Full Backup chuẩn Apple (Ảnh, Video, Danh bạ, Tin nhắn, Nhật ký cuộc gọi, Ghi chú, Ứng dụng). Hãy giữ iPhone mở khóa khi bắt đầu và nhập mật mã nếu iPhone hỏi.'
+        : 'Lưu ý thực tế: Hỗ trợ kéo ảnh, video, file tải về, tài liệu, ghi âm, media đã lưu từ Zalo/MXH, danh bạ .vcf và bộ cài .apk. Tin nhắn chat Zalo & app ngân hàng bị Android khóa bảo mật — hãy sao lưu trực tiếp trong app Zalo trước nếu cần.';
+    }
+
+    if (dev.platform === 'android' && dev.id !== bk.lastScannedSerial && !bk.scanningCats) {
+      bk.lastScannedSerial = dev.id;
+      void window.ttBackupScanAndroid();
+    } else {
+      renderCategories();
+    }
+  }
+
+  window.ttBackupScanAndroid = async function() {
+    const dev = selectedDevice();
+    if (!dev || dev.platform !== 'android' || dev.state !== 'ready' || bk.bridgeStatus !== 'online') return;
+    const seq = ++bk.scanSeq;
+    const targetSerial = dev.id;
+    bk.scanningCats = true;
+    renderCategories();
+    try {
+      const res = await fetch(`${bk.bridgeUrl}/api/backup/scan-android?serial=${encodeURIComponent(targetSerial)}`);
+      if (!res.ok) return;
+      const d = await res.json();
+      if (seq !== bk.scanSeq) return;
+      const nowDev = selectedDevice();
+      if (!nowDev || nowDev.id !== targetSerial) return;
+      if (d && d.ok && Array.isArray(d.categories)) {
+        bk.categories = d.categories;
+        d.categories.forEach(c => {
+          if (!(c.id in bk.catChecked)) {
+            bk.catChecked[c.id] = !!c.defaultOn;
+          }
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (seq === bk.scanSeq) {
+        bk.scanningCats = false;
+        renderCategories();
+      }
+    }
+  };
+
+  window.ttBackupSelectAllCats = function(on) {
+    bk.jobResult = '';
+    (bk.categories || []).forEach(c => { bk.catChecked[c.id] = !!on; });
+    renderCategories();
+  };
+
+  window.ttBackupDetect = async function(verbose) {
+    if (bk.bridgeStatus !== 'online') {
+      if (verbose && typeof toast === 'function') toast('Chưa bật Bridge PC — hãy mở Chay-TT-Bridge.bat!', 'warning');
+      renderDeviceView();
+      return;
+    }
+    if (bk.scanningDev && !verbose) return;
+    const seq = ++bk.detectSeq;
+    bk.scanningDev = true;
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/detect');
+      if (!res.ok) return;
+      const d = await res.json();
+      if (seq !== bk.detectSeq) return;
+      if (d && d.ok && Array.isArray(d.devices)) {
+        const prevIds = bk.devices.map(x => `${x.id}:${x.state}`).join('|');
+        const nextIds = d.devices.map(x => `${x.id}:${x.state}`).join('|');
+        bk.devices = d.devices;
+        if (!d.devices.some(x => x.id === bk.selectedDevId)) {
+          const readyFirst = d.devices.find(x => x.state === 'ready');
+          bk.selectedDevId = readyFirst ? readyFirst.id : (d.devices[0] ? d.devices[0].id : '');
+        }
+        if (prevIds !== nextIds || verbose) renderDeviceView();
+        if (verbose && !d.devices.length && typeof toast === 'function') {
+          toast('Chưa phát hiện máy Android (ADB) hoặc iPhone nào qua cáp USB.', 'info');
+        }
+      }
+    } catch (_) {
+    } finally {
+      if (seq === bk.detectSeq) bk.scanningDev = false;
+    }
+  };
+
+  window.ttBackupPairIos = async function(udid) {
+    if (bk.bridgeStatus !== 'online' || !udid) return;
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/ios-pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ udid })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (typeof toast === 'function') toast(d.message || 'Đã gửi yêu cầu Tin cậy tới iPhone!', d.ok ? 'success' : 'info');
+      setTimeout(() => { void window.ttBackupDetect(true); }, 1000);
+    } catch (_) {}
+  };
+
+  window.ttBackupSetupAdb = function() {
+    if (typeof window.ttFlashSetupAdb === 'function') {
+      window.ttFlashSetupAdb();
+      setTimeout(() => { void window.ttBackupRefreshAll(false); }, 3000);
+    }
+  };
+
+  window.ttBackupSetupIosTools = async function() {
+    if (bk.bridgeStatus !== 'online') {
+      if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const btn = document.getElementById('bk-tool-ios-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang cài...'; }
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/setup-ios-tools', { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || d.ok === false) throw new Error(d.error || 'Không cài được bộ công cụ iPhone.');
+      if (typeof toast === 'function') toast('Đang tải & kiểm tra bộ công cụ iPhone (~8 MB)...', 'info');
+      let tries = 0;
+      const poll = async () => {
+        tries++;
+        await backupPingBridge(false);
+        const t = bk.bridgeInfo && bk.bridgeInfo.tools ? bk.bridgeInfo.tools : null;
+        const st = t ? String(t.iosSetupStatus || '') : '';
+        if (t && t.ios) {
+          if (typeof toast === 'function') toast('Đã cài xong bộ công cụ iPhone ✓', 'success');
+          void window.ttBackupDetect(false);
+          return;
+        }
+        if (st.startsWith('error:')) {
+          if (typeof toast === 'function') toast('Lỗi cài công cụ iPhone: ' + st.slice(6), 'error');
+          return;
+        }
+        if (tries < 60) setTimeout(poll, 1200);
+      };
+      setTimeout(poll, 1200);
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '⬇ Cài công cụ iPhone'; }
+      if (typeof toast === 'function') toast(e.message || 'Lỗi cài công cụ iPhone.', 'error');
+    }
+  };
+
+  window.ttBackupInstallAppleDriver = async function() {
+    if (bk.bridgeStatus !== 'online') {
+      if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
+      return;
+    }
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/install-apple-driver', { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (typeof toast === 'function') toast(d.message || 'Đang mở cài đặt Apple Driver / iTunes...', d.ok ? 'info' : 'warning');
+    } catch (e) {
+      if (typeof toast === 'function') toast('Không gọi được cài Apple Driver: ' + e.message, 'error');
+    }
+  };
+
+  async function backupPingBridge(verbose) {
+    bk.bridgeUrl = readBridgeUrl();
+    if (typeof window.ttFlashPingBridge === 'function') {
+      await window.ttFlashPingBridge(!!verbose, !verbose);
+      return bk.bridgeStatus === 'online';
+    }
+    try {
+      const r = await fetch(bk.bridgeUrl + (verbose ? '/health?refresh=1' : '/health'));
+      if (r.ok) {
+        const info = await r.json();
+        window.ttBackupOnBridgeUpdate('online', info, bk.bridgeUrl);
+        return true;
+      }
+    } catch (_) {}
+    window.ttBackupOnBridgeUpdate('offline', null, bk.bridgeUrl);
+    return false;
+  }
+
+  window.ttBackupOnBridgeUpdate = function(status, info, url) {
+    const prev = bk.bridgeStatus;
+    bk.bridgeStatus = status || 'offline';
+    bk.bridgeInfo = info || null;
+    if (url) bk.bridgeUrl = url;
+    renderBridgeBadgeOnly();
+    renderToolsBar();
+    renderRootPill();
+    if (prev !== 'online' && bk.bridgeStatus === 'online') {
+      const pg = document.getElementById('page-backup');
+      if (pg && pg.classList.contains('active')) {
+        void loadConfig();
+        void window.ttBackupLoadVault();
+        void window.ttBackupDetect(false);
+        void syncJobStatusFromBridge();
+      }
+    } else if (bk.bridgeStatus === 'offline') {
+      bk.devices = [];
+      renderDeviceView();
+    }
+  };
+
+  async function loadConfig() {
+    if (bk.bridgeStatus !== 'online') return;
+    try {
+      const r = await fetch(bk.bridgeUrl + '/api/backup/config');
+      if (!r.ok) return;
+      const cfg = await r.json();
+      if (cfg && cfg.ok) {
+        bk.config = cfg;
+        const retSel = document.getElementById('bk-retention-select');
+        if (retSel && cfg.retentionDays) retSel.value = String(cfg.retentionDays);
+        renderRootPill();
+        window.ttBackupUpdatePreview();
+      }
+    } catch (_) {}
+  }
+
+  window.ttBackupPickRoot = async function() {
+    if (bk.bridgeStatus !== 'online') {
+      if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
+      return;
+    }
+    try {
+      const r = await fetch(bk.bridgeUrl + '/api/backup/pick-root', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (d && d.cancelled) return;
+      if (d && d.ok) {
+        bk.config = d;
+        renderRootPill();
+        window.ttBackupUpdatePreview();
+        void window.ttBackupLoadVault();
+        if (typeof toast === 'function') toast('Đã đổi thư mục lưu bản sao lưu: ' + d.rootDir, 'success');
+      } else if (d && d.error && typeof toast === 'function') {
+        toast(d.error, 'error');
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi đổi thư mục lưu: ' + e.message, 'error');
+    }
+  };
+
+  window.ttBackupChangeRetention = async function(days) {
+    if (bk.bridgeStatus !== 'online') return;
+    try {
+      const r = await fetch(bk.bridgeUrl + '/api/backup/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ retentionDays: Number(days) || 14 })
+      });
+      const cfg = await r.json().catch(() => ({}));
+      if (cfg && cfg.ok) {
+        bk.config = cfg;
+        void window.ttBackupLoadVault();
+      }
+    } catch (_) {}
+  };
+
+  window.ttBackupOnTicketChange = function() {
+    const sel = document.getElementById('bk-ticket-select');
+    const custEl = document.getElementById('bk-customer-name');
+    const id = sel ? sel.value : '';
+    if (id && custEl && !custEl.value.trim() && typeof DB !== 'undefined' && Array.isArray(DB.tickets)) {
+      const tk = DB.tickets.find(t => String(t.id) === String(id));
+      if (tk && tk.customer_name) custEl.value = tk.customer_name;
+    }
+    window.ttBackupUpdatePreview();
+  };
+
+  window.ttBackupToggleLog = function() {
+    bk.logOpen = !bk.logOpen;
+    const box = document.getElementById('bk-console');
+    const btn = document.getElementById('bk-btn-toggle-log');
+    if (box) box.style.display = bk.logOpen ? '' : 'none';
+    if (btn) btn.textContent = bk.logOpen ? 'Ẩn nhật ký chi tiết ▴' : 'Xem nhật ký chi tiết ▾';
+  };
+
+  async function commitBackupNoteToTicket(ticketId, summaryLine) {
+    if (!ticketId || typeof DB === 'undefined' || !Array.isArray(DB.tickets) || typeof TTCandidateData === 'undefined') return false;
+    const ticket = DB.tickets.find(t => String(t.id) === String(ticketId));
+    if (!ticket) return false;
+    try {
+      if (typeof ttAssertCompatWritable === 'function') ttAssertCompatWritable('Cập nhật ghi chú Sao lưu');
+      const base = JSON.parse(JSON.stringify(ticket));
+      const edited = JSON.parse(JSON.stringify(ticket));
+      edited.notes = (edited.notes ? edited.notes.trim() + '\n' : '') + summaryLine;
+      const merged = typeof mergeLocalImages === 'function' ? mergeLocalImages(ticket) : ticket;
+      const imgSnap = { before_images: [], after_images: [], condition_images: [], repair_images: [] };
+      ['before_images', 'after_images', 'condition_images', 'repair_images'].forEach(attr => {
+        try { imgSnap[attr] = merged[attr] ? JSON.parse(merged[attr]) : []; } catch (_) { imgSnap[attr] = []; }
+      });
+      await TTCandidateData.commitTicket({
+        id: ticket.id,
+        base,
+        edited,
+        imageStore: imgSnap,
+        imageBase: JSON.parse(JSON.stringify(imgSnap)),
+        actor: (AUTH && AUTH.currentUser && AUTH.currentUser.username) || 'system',
+        operationId: crypto.randomUUID()
+      });
+      if (typeof ttSyncViewFromCanonical === 'function') ttSyncViewFromCanonical();
+      if (typeof renderTable === 'function') renderTable(DB.tickets);
+      if (typeof ttScheduleOutboxSync === 'function') void ttScheduleOutboxSync();
+      return true;
+    } catch (e) {
+      appendLog('Không gắn được ghi chú vào phiếu #' + ticketId + ': ' + (e && e.message ? e.message : e), 'warn');
+      return false;
+    }
+  }
+
+  function applyJobStatus(st, notifyOnDone) {
+    if (!st) return;
+    const hud = document.getElementById('bk-run-hud');
+    const fill = document.getElementById('bk-hud-fill');
+    const pct = document.getElementById('bk-hud-pct');
+    const spd = document.getElementById('bk-hud-spd');
+    const byEl = document.getElementById('bk-hud-bytes');
+    const stg = document.getElementById('bk-hud-stage');
+    const det = document.getElementById('bk-hud-detail');
+    const tmEl = document.getElementById('bk-hud-time');
+    const abortBtn = document.getElementById('bk-btn-abort');
+
+    if (Array.isArray(st.logs) && st.logs.length > bk.lastSeenLogCount) {
+      for (let i = bk.lastSeenLogCount; i < st.logs.length; i++) {
+        const line = st.logs[i];
+        appendLog(line, st.error ? 'err' : (String(line).startsWith('HOAN TAT') ? 'ok' : 'info'));
+      }
+      bk.lastSeenLogCount = st.logs.length;
+    }
+
+    const pExact = typeof st.pctExact === 'number' ? st.pctExact : (st.pct || 0);
+    const clamp = Math.max(0, Math.min(100, pExact));
+    if (fill) fill.style.transform = `scaleX(${(clamp / 100).toFixed(4)})`;
+    if (pct) pct.textContent = clamp >= 100 ? '100%' : clamp.toFixed(1) + '%';
+    if (spd) spd.textContent = st.speed || '0 MB/s';
+    if (byEl) {
+      byEl.textContent = st.bytesTotal > 0
+        ? `${fmtBytes(st.bytesDone || 0)} / ${fmtBytes(st.bytesTotal)}`
+        : fmtBytes(st.bytesDone || 0);
+    }
+    if (stg && st.stageMsg) stg.textContent = st.stageMsg;
+    if (det) det.textContent = st.detail || '';
+
+    if (st.running) {
+      window.__ttBackupRunning = true;
+      if (hud) { hud.classList.remove('is-pass'); hud.classList.add('is-running'); }
+      if (abortBtn) abortBtn.style.display = '';
+      setBadge('bk-s3-badge', st.mode === 'restore' ? 'Đang khôi phục...' : 'Đang sao lưu...', 'is-run');
+      window.ttBackupUpdatePreview();
+      return;
+    }
+
+    if (st.done) {
+      clearInterval(bk.jobPollTimer); bk.jobPollTimer = 0;
+      clearInterval(bk.elapsedTimer); bk.elapsedTimer = 0;
+      window.__ttBackupRunning = false;
+      if (hud) hud.classList.remove('is-running');
+      if (abortBtn) abortBtn.style.display = 'none';
+      if (bk.wakeSentinel) { try { bk.wakeSentinel.release(); } catch (_) {} bk.wakeSentinel = null; }
+
+      if (tmEl && st.startedAtMs && st.finishedAtMs && st.finishedAtMs >= st.startedAtMs) {
+        const s = Math.max(0, Math.floor((st.finishedAtMs - st.startedAtMs) / 1000));
+        tmEl.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }
+
+      if (st.ok) {
+        bk.jobResult = st.mode === 'restore' ? 'restore_ok' : 'backup_ok';
+        if (hud) hud.classList.add('is-pass');
+        if (fill) fill.style.transform = 'scaleX(1)';
+        if (pct) pct.textContent = '100%';
+        setBadge('bk-s3-badge', st.mode === 'restore' ? 'KHÔI PHỤC XONG ✓' : 'SAO LƯU XONG ✓', 'is-ok');
+        void window.ttBackupLoadVault();
+        void loadConfig();
+
+        const autoAttach = document.getElementById('bk-auto-attach-chk')?.checked;
+        const jobKey = String(st.backupId || '') + '|' + String(st.finishedAtMs || '');
+        const meta = st.meta || {};
+        if (st.mode === 'backup' && autoAttach && meta.ticketId && !bk.autoAttachedJobs[jobKey]) {
+          bk.autoAttachedJobs[jobKey] = true;
+          const summary = `[Sao lưu ${meta.platform === 'ios' ? 'iPhone' : 'Android'}] ${meta.deviceName || st.deviceName || ''} · ${fmtBytes(meta.totalBytes || st.bytesDone)} (${meta.fileCount || 0} tệp) · Lưu tại ${st.targetDir || st.backupId}`;
+          void commitBackupNoteToTicket(meta.ticketId, summary).then(ok => {
+            if (ok && typeof toast === 'function') toast(`Đã tự ghi nhật ký sao lưu vào phiếu #${meta.ticketId} ✓`, 'success');
+          });
+        }
+        if (notifyOnDone && typeof toast === 'function') {
+          toast(st.mode === 'restore' ? 'Đã khôi phục dữ liệu xong 100% ✓' : `Đã sao lưu xong (${fmtBytes(st.bytesDone)}) ✓`, 'success');
+        }
+      } else {
+        bk.jobResult = st.aborted ? 'abort' : 'err';
+        setBadge('bk-s3-badge', st.aborted ? 'ĐÃ DỪNG' : 'CHƯA HOÀN TẤT', 'is-err');
+        if (!bk.logOpen && !st.aborted) window.ttBackupToggleLog();
+        if (notifyOnDone && typeof toast === 'function') {
+          toast(st.error || 'Tiến trình chưa hoàn tất.', st.aborted ? 'info' : 'warning');
+        }
+      }
+      window.ttBackupUpdatePreview();
+    }
+  }
+
+  function attachJobPoller(notifyOnDone) {
+    clearInterval(bk.jobPollTimer);
+    clearInterval(bk.elapsedTimer);
+    const tmEl = document.getElementById('bk-hud-time');
+    bk.elapsedTimer = setInterval(() => {
+      if (!tmEl || !bk.startTime) return;
+      const s = Math.max(0, Math.floor((Date.now() - bk.startTime) / 1000));
+      tmEl.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+    bk.jobPollTimer = setInterval(async () => {
+      if (!window.__ttBackupRunning) return;
+      try {
+        const r = await fetch(bk.bridgeUrl + '/api/backup/status');
+        if (r.ok) applyJobStatus(await r.json(), notifyOnDone);
+      } catch (_) {}
+    }, 350);
+  }
+
+  async function syncJobStatusFromBridge() {
+    if (bk.bridgeStatus !== 'online' || window.__ttBackupRunning) return;
+    try {
+      const r = await fetch(bk.bridgeUrl + '/api/backup/status');
+      if (!r.ok) return;
+      const st = await r.json();
+      if (!st) return;
+      if (st.running) {
+        bk.startTime = st.startedAtMs || Date.now();
+        bk.lastSeenLogCount = 0;
+        applyJobStatus(st, true);
+        attachJobPoller(true);
+      }
+    } catch (_) {}
+  }
+
+  window.ttBackupStart = async function() {
+    if (window.__ttBackupRunning) return;
+    if (bk.bridgeStatus !== 'online') {
+      if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
+      return;
+    }
+    const dev = selectedDevice();
+    if (!dev || dev.state !== 'ready') {
+      if (typeof toast === 'function') toast('Hãy kết nối và xác nhận máy ở Bước 01 trước!', 'warning');
+      return;
+    }
+    const cats = getSelectedCategories();
+    if (!cats.length) {
+      if (typeof toast === 'function') toast('Hãy chọn ít nhất 1 mục dữ liệu cần sao lưu.', 'warning');
+      return;
+    }
+    const estBytes = computeEstimatedBytes();
+    const customerName = (document.getElementById('bk-customer-name')?.value || '').trim();
+    const ticketId = (document.getElementById('bk-ticket-select')?.value || '').trim();
+    const note = (document.getElementById('bk-note')?.value || '').trim();
+
+    bk.lastSeenLogCount = 0;
+    const cBox = document.getElementById('bk-console');
+    if (cBox) cBox.replaceChildren();
+
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: dev.platform,
+          deviceId: dev.id,
+          customerName,
+          ticketId,
+          note,
+          categories: cats,
+          estimatedBytes: estBytes,
+          deviceInfo: {
+            displayName: dev.displayName || dev.model || dev.id,
+            model: dev.model || '',
+            brand: dev.brand || '',
+            osVersion: dev.osVersion || '',
+            serial: dev.serial || dev.udid || dev.id
+          }
+        })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) {
+        if (typeof toast === 'function') toast((out && out.error) || 'Không thể bắt đầu sao lưu.', 'error');
+        return;
+      }
+      window.__ttBackupRunning = true;
+      bk.jobResult = '';
+      bk.startTime = Date.now();
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then(s => { bk.wakeSentinel = s; }).catch(() => {});
+      }
+      const hud = document.getElementById('bk-run-hud');
+      if (hud) { hud.classList.remove('is-pass'); hud.classList.add('is-running'); }
+      const ab = document.getElementById('bk-btn-abort');
+      if (ab) ab.style.display = '';
+      setBadge('bk-s3-badge', 'Đang sao lưu...', 'is-run');
+      window.ttBackupUpdatePreview();
+      attachJobPoller(true);
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi khởi chạy sao lưu: ' + e.message, 'error');
+    }
+  };
+
+  window.ttBackupAbort = async function() {
+    if (!window.__ttBackupRunning) return;
+    if (bk.bridgeStatus === 'online') {
+      await fetch(bk.bridgeUrl + '/api/backup/abort', { method: 'POST' }).catch(() => {});
+    }
+  };
+
+  window.ttBackupSwitchTab = function(tab) {
+    bk.subtab = tab === 'vault' ? 'vault' : 'new';
+    const bNew = document.getElementById('bk-subtab-new');
+    const bVault = document.getElementById('bk-subtab-vault');
+    const pNew = document.getElementById('bk-panel-new');
+    const pVault = document.getElementById('bk-panel-vault');
+    if (bNew) { bNew.classList.toggle('active', bk.subtab === 'new'); bNew.setAttribute('aria-selected', String(bk.subtab === 'new')); }
+    if (bVault) { bVault.classList.toggle('active', bk.subtab === 'vault'); bVault.setAttribute('aria-selected', String(bk.subtab === 'vault')); }
+    if (pNew) pNew.style.display = bk.subtab === 'new' ? '' : 'none';
+    if (pVault) pVault.style.display = bk.subtab === 'vault' ? '' : 'none';
+    if (bk.subtab === 'vault') void window.ttBackupLoadVault();
+  };
+
+  window.ttBackupSetVaultFilter = function(f) {
+    bk.vaultFilter = f || 'all';
+    ['all', 'android', 'ios', 'old'].forEach(k => {
+      const btn = document.getElementById('bk-vf-' + k);
+      if (btn) btn.classList.toggle('active', bk.vaultFilter === k);
+    });
+    window.ttBackupRenderVault();
+  };
+
+  window.ttBackupLoadVault = async function() {
+    if (bk.bridgeStatus !== 'online') {
+      bk.vault = [];
+      bk.vaultOldCount = 0;
+      window.ttBackupRenderVault();
+      return;
+    }
+    const seq = ++bk.vaultSeq;
+    bk.loadingVault = true;
+    try {
+      const r = await fetch(bk.bridgeUrl + '/api/backup/list');
+      if (!r.ok) return;
+      const d = await r.json();
+      if (seq !== bk.vaultSeq) return;
+      if (d && d.ok) {
+        bk.vault = Array.isArray(d.items) ? d.items : [];
+        bk.vaultOldCount = Number(d.oldCount || 0);
+        bk.vaultUsedBytes = Number(d.totalVaultBytes || 0);
+        bk.config.rootDir = d.rootDir || bk.config.rootDir;
+        bk.config.retentionDays = d.retentionDays || bk.config.retentionDays;
+        bk.config.driveFreeBytes = Number(d.driveFreeBytes || bk.config.driveFreeBytes || 0);
+        bk.config.driveTotalBytes = Number(d.driveTotalBytes || bk.config.driveTotalBytes || 0);
+        renderRootPill();
+        window.ttBackupRenderVault();
+      }
+    } catch (_) {
+    } finally {
+      if (seq === bk.vaultSeq) bk.loadingVault = false;
+    }
+  };
+
+  window.ttBackupRenderVault = function() {
+    const badge = document.getElementById('bk-vault-count-badge');
+    const oldDot = document.getElementById('bk-vault-old-dot');
+    if (badge) badge.textContent = String(bk.vault.length);
+    if (oldDot) oldDot.style.display = bk.vaultOldCount > 0 ? '' : 'none';
+
+    const sc = document.getElementById('bk-vstat-count');
+    const su = document.getElementById('bk-vstat-used');
+    const sf = document.getElementById('bk-vstat-free');
+    const so = document.getElementById('bk-vstat-old');
+    if (sc) sc.textContent = String(bk.vault.length);
+    if (su) su.textContent = fmtBytes(bk.vaultUsedBytes);
+    if (sf) sf.textContent = bk.config.driveFreeBytes > 0 ? fmtBytes(bk.config.driveFreeBytes) : '—';
+    if (so) so.textContent = String(bk.vaultOldCount);
+
+    const oldAlert = document.getElementById('bk-old-alert');
+    if (oldAlert) {
+      if (bk.vaultOldCount > 0) {
+        oldAlert.style.display = '';
+        oldAlert.textContent = `Nhắc dọn ổ đĩa: Hiện có ${bk.vaultOldCount} bản sao lưu đã quá ${bk.config.retentionDays || 14} ngày. Nếu khách đã nhận máy ổn định, hãy xóa bớt để tránh đầy ổ cứng PC.`;
+      } else {
+        oldAlert.style.display = 'none';
+      }
+    }
+
+    const q = (document.getElementById('bk-vault-search')?.value || '').trim().toLowerCase();
+    const listEl = document.getElementById('bk-vault-list');
+    if (!listEl) return;
+
+    const filtered = (bk.vault || []).filter(it => {
+      if (!it) return false;
+      if (bk.vaultFilter === 'android' && it.platform !== 'android') return false;
+      if (bk.vaultFilter === 'ios' && it.platform !== 'ios') return false;
+      if (bk.vaultFilter === 'old' && !it.isOld) return false;
+      if (q) {
+        const hay = [it.customerName, it.ticketId, it.deviceName, it.model, it.note, it.id].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sam-empty-note';
+      empty.textContent = bk.bridgeStatus !== 'online'
+        ? 'Hãy bật Bridge PC để xem và quản lý kho bản sao lưu trên ổ đĩa.'
+        : (bk.vault.length ? 'Không có bản sao lưu nào khớp bộ lọc hiện tại.' : 'Chưa có bản sao lưu nào trong kho.');
+      listEl.replaceChildren(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    filtered.forEach(it => {
+      const card = document.createElement('article');
+      card.className = 'bk-vcard' + (it.isOld ? ' is-old' : '');
+
+      const top = document.createElement('div');
+      top.className = 'bk-vcard-top';
+
+      const head = document.createElement('div');
+      head.className = 'bk-vcard-head';
+
+      const plat = document.createElement('span');
+      plat.className = 'bk-plat-pill ' + (it.platform === 'ios' ? 'is-ios' : 'is-android');
+      plat.textContent = it.platform === 'ios' ? 'iPhone' : 'Android';
+      head.appendChild(plat);
+
+      const title = document.createElement('div');
+      title.className = 'bk-vcard-title';
+      title.textContent = it.customerName ? `${it.customerName} — ${it.deviceName || it.model || ''}` : (it.deviceName || it.model || it.id);
+      head.appendChild(title);
+
+      if (it.ticketId) {
+        const tkTag = document.createElement('span');
+        tkTag.className = 'bk-ticket-tag';
+        tkTag.textContent = '#' + it.ticketId;
+        head.appendChild(tkTag);
+      }
+      if (it.isOld) {
+        const oldB = document.createElement('span');
+        oldB.className = 'bk-old-badge';
+        oldB.textContent = `Quá hạn (${it.ageDays || 0} ngày)`;
+        head.appendChild(oldB);
+      }
+      top.appendChild(head);
+
+      const actions = document.createElement('div');
+      actions.className = 'bk-vcard-actions';
+
+      const btnRes = document.createElement('button');
+      btnRes.type = 'button';
+      btnRes.className = 'btn btn-blue';
+      btnRes.style.cssText = 'padding:5px 11px;font-size:12px';
+      btnRes.textContent = 'Khôi phục';
+      btnRes.onclick = function() { window.ttBackupOpenRestoreModal(it.id); };
+
+      const btnOpen = document.createElement('button');
+      btnOpen.type = 'button';
+      btnOpen.className = 'btn btn-ghost';
+      btnOpen.style.cssText = 'padding:5px 11px;font-size:12px';
+      btnOpen.textContent = 'Mở thư mục';
+      btnOpen.onclick = function() { window.ttBackupOpenFolder(it.id); };
+
+      const btnAtt = document.createElement('button');
+      btnAtt.type = 'button';
+      btnAtt.className = 'btn btn-ghost';
+      btnAtt.style.cssText = 'padding:5px 11px;font-size:12px';
+      btnAtt.textContent = 'Gắn phiếu';
+      btnAtt.onclick = function() { window.ttBackupOpenAttachModal(it.id); };
+
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'btn btn-red';
+      btnDel.style.cssText = 'padding:5px 11px;font-size:12px';
+      btnDel.textContent = 'Xóa';
+      btnDel.onclick = function() { void window.ttBackupDelete(it.id); };
+
+      actions.append(btnRes, btnOpen, btnAtt, btnDel);
+      top.appendChild(actions);
+
+      const meta = document.createElement('div');
+      meta.className = 'bk-vcard-meta';
+      const parts = [
+        'Ngày tạo: ' + fmtDateMs(it.createdAtMs),
+        'Dung lượng: ' + fmtBytes(it.totalBytes || 0),
+        (it.fileCount || 0) + ' tệp'
+      ];
+      if (it.osVersion) parts.push(it.osVersion);
+      if (it.note) parts.push('Ghi chú: ' + it.note);
+      parts.forEach(p => {
+        const sp = document.createElement('span');
+        sp.textContent = p;
+        meta.appendChild(sp);
+      });
+
+      card.append(top, meta);
+      if (Array.isArray(it.categories) && it.categories.length) {
+        const cWrap = document.createElement('div');
+        cWrap.className = 'bk-vcard-cats';
+        it.categories.forEach(cid => {
+          const ch = document.createElement('span');
+          ch.className = 'bk-vcard-cat-chip';
+          ch.textContent = CAT_LABELS[cid] || cid;
+          cWrap.appendChild(ch);
+        });
+        card.appendChild(cWrap);
+      }
+      frag.appendChild(card);
+    });
+    listEl.replaceChildren(frag);
+  };
+
+  window.ttBackupOpenFolder = async function(backupId) {
+    if (bk.bridgeStatus !== 'online') return;
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/open-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId: backupId || '' })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!d || !d.ok) {
+        if (typeof toast === 'function') toast((d && d.error) || 'Không mở được thư mục.', 'warning');
+      }
+    } catch (_) {}
+  };
+
+  window.ttBackupDelete = async function(backupId) {
+    const it = bk.vault.find(x => x && x.id === backupId);
+    const label = it ? ((it.customerName || '') + ' · ' + (it.deviceName || backupId)) : backupId;
+    const ok = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: 'Xóa bản sao lưu trên PC',
+          message: `Xóa vĩnh viễn toàn bộ tệp trong bản sao lưu:\n"${label}"\n\nHành động này không thể hoàn tác!`,
+          confirmText: 'Xóa vĩnh viễn',
+          cancelText: 'Hủy',
+          variant: 'danger'
+        })
+      : false;
+    if (!ok) return;
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (d && d.ok) {
+        if (typeof toast === 'function') toast('Đã xóa bản sao lưu và giải phóng dung lượng ổ đĩa ✓', 'success');
+        void window.ttBackupLoadVault();
+      } else {
+        if (typeof toast === 'function') toast((d && d.error) || 'Không xóa được bản sao lưu.', 'error');
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi xóa bản sao lưu: ' + e.message, 'error');
+    }
+  };
+
+  window.ttBackupOpenRestoreModal = async function(backupId) {
+    const it = bk.vault.find(x => x && x.id === backupId);
+    if (!it) return;
+    bk.restoreTargetId = backupId;
+    bk.restoreCatChecked = {};
+    (it.categories || []).forEach(c => { bk.restoreCatChecked[c] = true; });
+    await window.ttBackupDetect(false);
+
+    const body = document.getElementById('bk-restore-body');
+    const foot = document.getElementById('bk-restore-footer');
+    const modal = document.getElementById('bk-restore-modal');
+    if (!body || !foot || !modal) return;
+
+    const matching = (bk.devices || []).filter(d => d && d.state === 'ready' && d.platform === it.platform);
+    body.replaceChildren();
+
+    const sum = document.createElement('div');
+    sum.className = 'fl-guide-item';
+    const b1 = document.createElement('div');
+    b1.className = 'fl-guide-badge';
+    b1.textContent = (it.platform === 'ios' ? 'iPhone' : 'Android') + ' · ' + (it.customerName || it.deviceName || it.id);
+    const s1 = document.createElement('div');
+    s1.className = 'fl-guide-steps';
+    s1.textContent = `Bản sao lưu ngày ${fmtDateMs(it.createdAtMs)} · ${fmtBytes(it.totalBytes || 0)} (${it.fileCount || 0} tệp)`;
+    sum.append(b1, s1);
+    body.appendChild(sum);
+
+    const devField = document.createElement('div');
+    devField.className = 'field';
+    const devLbl = document.createElement('label');
+    devLbl.textContent = `Thiết bị ${it.platform === 'ios' ? 'iPhone/iPad' : 'Android'} đích đang cắm cáp:`;
+    devField.appendChild(devLbl);
+    if (matching.length) {
+      const sel = document.createElement('select');
+      sel.id = 'bk-restore-dev-select';
+      matching.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = `${d.displayName || d.model || d.id} (${d.osVersion || ''})`;
+        sel.appendChild(opt);
+      });
+      devField.appendChild(sel);
+    } else {
+      const warn = document.createElement('div');
+      warn.className = 'bk-old-alert';
+      warn.style.margin = '0';
+      warn.textContent = `Chưa thấy máy ${it.platform === 'ios' ? 'iPhone' : 'Android'} sẵn sàng cắm cáp USB. Hãy cắm máy, mở khóa rồi bấm Quét lại.`;
+      devField.appendChild(warn);
+    }
+    body.appendChild(devField);
+
+    if (it.platform === 'android' && Array.isArray(it.categories) && it.categories.length) {
+      const cBox = document.createElement('div');
+      const cTitle = document.createElement('div');
+      cTitle.style.cssText = 'font-size:12px;font-weight:700;color:var(--text2);margin-bottom:6px';
+      cTitle.textContent = 'Chọn dữ liệu cần chép trả vào máy Android:';
+      cBox.appendChild(cTitle);
+      const list = document.createElement('div');
+      list.className = 'bk-cat-list';
+      it.categories.forEach(cid => {
+        const r = document.createElement('label');
+        r.className = 'bk-cat-row is-checked';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = true;
+        chk.addEventListener('change', () => {
+          bk.restoreCatChecked[cid] = chk.checked;
+          r.classList.toggle('is-checked', chk.checked);
+        });
+        const span = document.createElement('span');
+        span.className = 'bk-cat-name';
+        span.textContent = CAT_LABELS[cid] || cid;
+        r.append(chk, span);
+        list.appendChild(r);
+      });
+      cBox.appendChild(list);
+      body.appendChild(cBox);
+    } else if (it.platform === 'ios') {
+      const iosNote = document.createElement('div');
+      iosNote.className = 'bk-honest-notice';
+      iosNote.style.margin = '0';
+      iosNote.textContent = 'Khôi phục iPhone sẽ ghi đè dữ liệu trên máy đích theo bản sao lưu và tự khởi động lại. Hãy tắt tạm "Tìm iPhone" (Find My) trên máy đích trước khi chạy.';
+      body.appendChild(iosNote);
+    }
+
+    foot.replaceChildren();
+    const bCancel = document.createElement('button');
+    bCancel.type = 'button';
+    bCancel.className = 'btn btn-ghost';
+    bCancel.textContent = 'Đóng';
+    bCancel.onclick = function() { window.ttBackupCloseRestoreModal(); };
+    foot.appendChild(bCancel);
+
+    if (!matching.length) {
+      const bRescan = document.createElement('button');
+      bRescan.type = 'button';
+      bRescan.className = 'btn btn-blue';
+      bRescan.textContent = '↻ Quét lại máy';
+      bRescan.onclick = function() { void window.ttBackupOpenRestoreModal(backupId); };
+      foot.appendChild(bRescan);
+    } else {
+      const bGo = document.createElement('button');
+      bGo.type = 'button';
+      bGo.className = 'btn btn-green';
+      bGo.textContent = 'Bắt đầu khôi phục';
+      bGo.onclick = function() { void window.ttBackupConfirmRestore(); };
+      foot.appendChild(bGo);
+    }
+
+    if (typeof ttOpenDialog === 'function') ttOpenDialog(modal);
+    else modal.classList.add('open');
+  };
+
+  window.ttBackupCloseRestoreModal = function() {
+    const m = document.getElementById('bk-restore-modal');
+    if (!m) return;
+    if (typeof ttCloseDialog === 'function') ttCloseDialog(m);
+    else m.classList.remove('open');
+  };
+
+  window.ttBackupConfirmRestore = async function() {
+    const it = bk.vault.find(x => x && x.id === bk.restoreTargetId);
+    const devSel = document.getElementById('bk-restore-dev-select');
+    const deviceId = devSel ? devSel.value : '';
+    if (!it || !deviceId) return;
+
+    const cats = it.platform === 'ios'
+      ? ['ios_full']
+      : Object.keys(bk.restoreCatChecked).filter(k => bk.restoreCatChecked[k]);
+    if (it.platform === 'android' && !cats.length) {
+      if (typeof toast === 'function') toast('Hãy chọn ít nhất 1 mục để khôi phục.', 'warning');
+      return;
+    }
+
+    const ok = typeof window.ttConfirm === 'function'
+      ? await window.ttConfirm({
+          title: `Xác nhận Khôi phục (${it.platform === 'ios' ? 'iPhone' : 'Android'})`,
+          message: it.platform === 'ios'
+            ? 'Khôi phục Full Backup sẽ chép toàn bộ bản sao lưu vào iPhone đích và tự khởi động lại. Bạn chắc chắn muốn tiếp tục?'
+            : 'Các mục dữ liệu đã chọn sẽ được chép trở lại bộ nhớ máy Android đích. Không rút cáp USB trong lúc chạy!',
+          confirmText: 'Khôi phục ngay',
+          cancelText: 'Hủy',
+          variant: it.platform === 'ios' ? 'danger' : 'primary'
+        })
+      : false;
+    if (!ok) return;
+
+    window.ttBackupCloseRestoreModal();
+    bk.lastSeenLogCount = 0;
+    const cBox = document.getElementById('bk-console');
+    if (cBox) cBox.replaceChildren();
+
+    try {
+      const res = await fetch(bk.bridgeUrl + '/api/backup/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          backupId: it.id,
+          platform: it.platform,
+          deviceId,
+          categories: cats
+        })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) {
+        if (typeof toast === 'function') toast((out && out.error) || 'Không bắt đầu được khôi phục.', 'error');
+        return;
+      }
+      window.__ttBackupRunning = true;
+      bk.jobResult = '';
+      bk.startTime = Date.now();
+      window.ttBackupSwitchTab('new');
+      const hud = document.getElementById('bk-run-hud');
+      if (hud) { hud.classList.remove('is-pass'); hud.classList.add('is-running'); }
+      const ab = document.getElementById('bk-btn-abort');
+      if (ab) ab.style.display = '';
+      setBadge('bk-s3-badge', 'Đang khôi phục...', 'is-run');
+      attachJobPoller(true);
+    } catch (e) {
+      if (typeof toast === 'function') toast('Lỗi khôi phục: ' + e.message, 'error');
+    }
+  };
+
+  window.ttBackupOpenAttachModal = function(backupId) {
+    const it = bk.vault.find(x => x && x.id === backupId);
+    if (!it) return;
+    bk.attachTargetId = backupId;
+    renderTicketOptions('bk-att-ticket', it.ticketId || '');
+    const prev = document.getElementById('bk-att-preview');
+    if (prev) {
+      prev.textContent = `Sẽ thêm vào ghi chú phiếu dòng: [Sao lưu ${it.platform === 'ios' ? 'iPhone' : 'Android'}] ${it.deviceName || it.model || ''} · ${fmtBytes(it.totalBytes || 0)} (${it.fileCount || 0} tệp)`;
+    }
+    const m = document.getElementById('bk-attach-modal');
+    if (m) {
+      if (typeof ttOpenDialog === 'function') ttOpenDialog(m);
+      else m.classList.add('open');
+    }
+  };
+
+  window.ttBackupCloseAttachModal = function() {
+    const m = document.getElementById('bk-attach-modal');
+    if (!m) return;
+    if (typeof ttCloseDialog === 'function') ttCloseDialog(m);
+    else m.classList.remove('open');
+  };
+
+  window.ttBackupConfirmAttach = async function() {
+    const it = bk.vault.find(x => x && x.id === bk.attachTargetId);
+    const sel = document.getElementById('bk-att-ticket');
+    const ticketId = sel ? sel.value : '';
+    if (!it || !ticketId) {
+      if (typeof toast === 'function') toast('Hãy chọn 1 phiếu sửa chữa trước!', 'warning');
+      return;
+    }
+    const summary = `[Sao lưu ${it.platform === 'ios' ? 'iPhone' : 'Android'}] ${it.deviceName || it.model || ''} · ${fmtBytes(it.totalBytes || 0)} (${it.fileCount || 0} tệp) · Lưu tại ${it.path || it.id}`;
+    const okTicket = await commitBackupNoteToTicket(ticketId, summary);
+    let tkCustomer = it.customerName || '';
+    if (typeof DB !== 'undefined' && Array.isArray(DB.tickets)) {
+      const tk = DB.tickets.find(t => String(t.id) === String(ticketId));
+      if (tk && tk.customer_name && !tkCustomer) tkCustomer = tk.customer_name;
+    }
+    if (bk.bridgeStatus === 'online') {
+      await fetch(bk.bridgeUrl + '/api/backup/update-meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId: it.id, ticketId, customerName: tkCustomer })
+      }).catch(() => {});
+    }
+    window.ttBackupCloseAttachModal();
+    void window.ttBackupLoadVault();
+    if (typeof toast === 'function') {
+      toast(okTicket ? `Đã gắn nhật ký sao lưu vào phiếu #${ticketId} ✓` : 'Đã cập nhật mã phiếu cho bản sao lưu!', okTicket ? 'success' : 'info');
+    }
+  };
+
+  window.ttBackupOpenGuide = function() {
+    const m = document.getElementById('bk-guide-modal');
+    if (m) {
+      if (typeof ttOpenDialog === 'function') ttOpenDialog(m);
+      else m.classList.add('open');
+    }
+  };
+  window.ttBackupCloseGuide = function() {
+    const m = document.getElementById('bk-guide-modal');
+    if (m) {
+      if (typeof ttCloseDialog === 'function') ttCloseDialog(m);
+      else m.classList.remove('open');
+    }
+  };
+
+  window.ttBackupRefreshAll = async function(verbose) {
+    const ok = await backupPingBridge(!!verbose);
+    if (ok) {
+      await loadConfig();
+      await window.ttBackupLoadVault();
+      await window.ttBackupDetect(!!verbose);
+      await syncJobStatusFromBridge();
+    }
+  };
+
+  function startWatcher() {
+    clearInterval(bk.pollTimer);
+    bk.pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      const pg = document.getElementById('page-backup');
+      if (!pg || !pg.classList.contains('active')) {
+        clearInterval(bk.pollTimer); bk.pollTimer = 0;
+        return;
+      }
+      if (bk.bridgeStatus !== 'online' || window.__ttBackupRunning || bk.subtab !== 'new') return;
+      void window.ttBackupDetect(false);
+    }, 2500);
+  }
+
+  window.ttBackupInitPage = function() {
+    if (window.innerWidth <= 768) {
+      if (typeof showPage === 'function') showPage('list');
+      return;
+    }
+    bk.bridgeUrl = readBridgeUrl();
+    renderTicketOptions('bk-ticket-select');
+    renderBridgeBadgeOnly();
+    renderToolsBar();
+    renderRootPill();
+    window.ttBackupUpdatePreview();
+    void window.ttBackupRefreshAll(false);
+    startWatcher();
+  };
+
+  window.ttBackupLeavePage = function() {
+    clearInterval(bk.pollTimer); bk.pollTimer = 0;
+    bk.detectSeq++;
+    bk.scanSeq++;
+    bk.vaultSeq++;
+    bk.scanningDev = false;
+    bk.scanningCats = false;
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const mRes = document.getElementById('bk-restore-modal');
+      if (mRes && mRes.classList.contains('open')) window.ttBackupCloseRestoreModal();
+      const mAtt = document.getElementById('bk-attach-modal');
+      if (mAtt && mAtt.classList.contains('open')) window.ttBackupCloseAttachModal();
+      const mG = document.getElementById('bk-guide-modal');
+      if (mG && mG.classList.contains('open')) window.ttBackupCloseGuide();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    const pg = document.getElementById('page-backup');
+    if (window.innerWidth <= 768 && pg && pg.classList.contains('active') && typeof showPage === 'function') {
+      showPage('list');
+    }
+  }, { passive: true });
 })();
 </script>
 

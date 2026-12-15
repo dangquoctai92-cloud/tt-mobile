@@ -1,5 +1,5 @@
-T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.9.1 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR)
-================================================================================================
+T&T MOBILE - BRIDGE PC CHO WINDOWS (v2.10.0 - SAMSUNG + XIAOMI + OPPO / VIVO / REALME / HONOR + SAO LUU MAY)
+=============================================================================================================
 
 CACH CHAY NHANH (KHONG HIEN BANG DEN):
 1. Giai nen toan bo thu muc nay ra Desktop hoac o D:\ (vi du D:\TT-Mobile-Bridge\).
@@ -8,7 +8,8 @@ CACH CHAY NHANH (KHONG HIEN BANG DEN):
    - Icon chu "TT" mau xanh nam gon duoi Khay he thong (System Tray goc duoi phai canh dong ho Windows).
    - Chuot phai vao icon "TT" de: Mo Web T&T Mobile, Mo thu muc tools\, Xem nhat ky (bridge.log), Kiem tra cap nhat Bridge PC, hoac Tat Bridge PC.
 
-TINH NANG TU DONG HOA HOAN TOAN (v2.9.1):
+TINH NANG TU DONG HOA HOAN TOAN (v2.10.0):
+- Sao luu & Khoi phuc du lieu may khach (tab rieng Sao luu may): Ho tro ca Android (ADB USB: anh/video/tai ve/tai lieu/ghi am/Zalo media/danh ba .vcf/file APK) va iPhone/iPad (Full Backup & Restore chuan Apple qua libimobiledevice), quan ly kho ban luu theo ten khach & so phieu.
 - Cam cap tu nhan hang, Bootloader & cong cuu boot (Qualcomm 9008 / MTK BROM): o man hinh chon hang, cam cap USB la tu dong mo dung hang va chon dung phuong thuc nap.
 - Tu dong cap nhat ngam (Auto-Update co kiem tra SHA-256): moi khi co ban Bridge PC moi, app tu tai ve & khoi dong lai ngam chi trong vai giay — chi can cai 1 lan duy nhat!
 - Tu dong tai & cai dat 1 cham ngay trong app (khong chuyen trang web) cho du 6 hang Driver USB co chu ky so hop le:

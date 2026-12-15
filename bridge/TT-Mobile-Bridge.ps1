@@ -24,6 +24,7 @@ using System.IO.Compression;
 using System.IO.Ports;
 using System.Management;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -45,6 +46,10 @@ namespace TTMobileBridge
         public string fastbootPath;
         public string odin4Path;
         public string odin3Path;
+        public string iosIdPath;
+        public string iosInfoPath;
+        public string iosPairPath;
+        public string iosBackupPath;
     }
 
     public class SubStream : Stream
@@ -1123,6 +1128,37 @@ namespace TTMobileBridge
         public string fallbackUrl = "";
         public long updatedAtMs = 0;
         public HttpWebRequest activeReq = null;
+    }
+
+    public class BackupJobState
+    {
+        public bool running = false;
+        public bool done = false;
+        public bool ok = false;
+        public bool aborted = false;
+        public string mode = "backup";
+        public string platform = "";
+        public string backupId = "";
+        public string targetDir = "";
+        public string deviceName = "";
+        public string model = "";
+        public string serial = "";
+        public string stageMsg = "San sang";
+        public string detail = "";
+        public string error = "";
+        public int pct = 0;
+        public double pctExact = 0;
+        public long bytesDone = 0;
+        public long bytesTotal = 0;
+        public string speed = "0 MB/s";
+        public int filesDone = 0;
+        public int filesTotal = 0;
+        public long startedAtMs = 0;
+        public long finishedAtMs = 0;
+        public long updatedAtMs = 0;
+        public List<string> logs = new List<string>();
+        public Process activeProc = null;
+        public Dictionary<string, object> meta = null;
     }
 
     public static class SamsungFusCrypto
@@ -3744,8 +3780,19 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.9.1";
+        public const string BRIDGE_VERSION = "2.10.0";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
+        private const string IOS_TOOLS_URL = "https://github.com/jrjr/libimobiledevice-windows/releases/download/v20261213-74585f8/libimobile-suite-latest_w64.zip";
+        private const string IOS_TOOLS_SHA256 = "7a2909a079e157439b6e89200a82befe39e6d10564a236f246baa8531dee071f";
+        private readonly object _backupLock = new object();
+        private BackupJobState _backup = new BackupJobState();
+        private readonly object _iosSetupLock = new object();
+        private bool _iosSetupRunning = false;
+        private string _iosSetupStatus = "idle";
+        private string _iosSetupMsg = "";
+        private string _backupConfigPath = "";
+        private string _backupRootDir = "";
+        private int _backupRetentionDays = 14;
         private readonly object _drvSetupLock = new object();
         private bool _drvSetupRunning = false;
         private string _drvSetupStatus = "idle";
@@ -3784,6 +3831,7 @@ namespace TTMobileBridge
             _downloadsDir = string.IsNullOrEmpty(prof) ? _fwDir : Path.Combine(prof, "Downloads");
             _json.MaxJsonLength = 8 * 1024 * 1024;
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
+            InitBackupConfig(localApp);
         }
 
         private void LogLine(string msg)
@@ -4297,6 +4345,10 @@ namespace TTMobileBridge
                 if (odins.Length > 0) tp.odin3Path = odins[0];
             }
             catch { }
+            tp.iosIdPath = FindIosBinary("idevice_id.exe");
+            tp.iosInfoPath = FindIosBinary("ideviceinfo.exe");
+            tp.iosPairPath = FindIosBinary("idevicepair.exe");
+            tp.iosBackupPath = FindIosBinary("idevicebackup2.exe");
             return tp;
         }
 
@@ -4713,6 +4765,76 @@ namespace TTMobileBridge
             {
                 return RunOemAction(GetStr(body, "brand"), GetStr(body, "action"));
             }
+            if (path == "/api/backup/config" && method == "GET")
+            {
+                return GetBackupConfig();
+            }
+            if (path == "/api/backup/config" && method == "POST")
+            {
+                return SaveBackupConfig(body);
+            }
+            if (path == "/api/backup/pick-root" && method == "POST")
+            {
+                return PickBackupRootFolder();
+            }
+            if (path == "/api/backup/setup-ios-tools" && method == "POST")
+            {
+                return StartSetupIosTools();
+            }
+            if (path == "/api/backup/install-apple-driver" && method == "POST")
+            {
+                return StartInstallAppleDriver();
+            }
+            if (path == "/api/backup/detect")
+            {
+                return DetectBackupDevices();
+            }
+            if (path == "/api/backup/ios-pair" && method == "POST")
+            {
+                return PairIosDevice(GetStr(body, "udid"));
+            }
+            if (path == "/api/backup/scan-android")
+            {
+                string ser;
+                query.TryGetValue("serial", out ser);
+                return ScanAndroidBackupCategories(ser ?? "");
+            }
+            if (path == "/api/backup/start" && method == "POST")
+            {
+                return StartBackupJob(body);
+            }
+            if (path == "/api/backup/restore" && method == "POST")
+            {
+                return StartRestoreJob(body);
+            }
+            if (path == "/api/backup/status")
+            {
+                return GetBackupStatus();
+            }
+            if (path == "/api/backup/abort" && method == "POST")
+            {
+                return AbortBackupJob();
+            }
+            if (path == "/api/backup/clear" && method == "POST")
+            {
+                return ClearBackupState();
+            }
+            if (path == "/api/backup/list")
+            {
+                return ListBackups();
+            }
+            if (path == "/api/backup/update-meta" && method == "POST")
+            {
+                return UpdateBackupMeta(body);
+            }
+            if (path == "/api/backup/open-folder" && method == "POST")
+            {
+                return OpenBackupFolder(GetStr(body, "backupId"));
+            }
+            if (path == "/api/backup/delete" && method == "POST")
+            {
+                return DeleteBackupFolder(GetStr(body, "backupId"));
+            }
             if (path == "/api/tools/setup-adb" && method == "POST")
             {
                 return StartSetupAdb();
@@ -4860,6 +4982,7 @@ namespace TTMobileBridge
             bool regVivo = false;
             bool regHonor = false;
             bool regGoogleAndroid = false;
+            bool regApple = false;
 
             try
             {
@@ -4930,6 +5053,7 @@ namespace TTMobileBridge
                                     if (dn.IndexOf("vivo", StringComparison.OrdinalIgnoreCase) >= 0) regVivo = true;
                                     if (dn.IndexOf("honor", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("huawei", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("hisuite", StringComparison.OrdinalIgnoreCase) >= 0) regHonor = true;
                                     if (dn.IndexOf("android usb", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("google usb", StringComparison.OrdinalIgnoreCase) >= 0) regGoogleAndroid = true;
+                                    if (dn.IndexOf("apple mobile device", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("itunes", StringComparison.OrdinalIgnoreCase) >= 0 || dn.IndexOf("apple devices", StringComparison.OrdinalIgnoreCase) >= 0) regApple = true;
                                 }
                             }
                             catch { }
@@ -4958,6 +5082,33 @@ namespace TTMobileBridge
             bool vivoUsb = regVivo || HasDriverStoreMatchInList(dsDirs, new[] { "vivo" }) || HasOemInfMatch(new[] { "VID_2D95" });
             bool honorUsb = huaweiCom || regHonor;
 
+            bool appleUsbmuxRunning = false;
+            try
+            {
+                IPEndPoint[] listeners = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
+                for (int i = 0; i < listeners.Length; i++)
+                {
+                    if (listeners[i].Port == 27015) { appleUsbmuxRunning = true; break; }
+                }
+            }
+            catch { }
+            if (!appleUsbmuxRunning)
+            {
+                try
+                {
+                    string[] apProcs = new[] { "AppleMobileDeviceService", "AppleMobileDeviceProcess" };
+                    for (int i = 0; i < apProcs.Length; i++)
+                    {
+                        Process[] ps = Process.GetProcessesByName(apProcs[i]);
+                        bool any = ps != null && ps.Length > 0;
+                        if (ps != null) { for (int j = 0; j < ps.Length; j++) { try { ps[j].Dispose(); } catch { } } }
+                        if (any) { appleUsbmuxRunning = true; break; }
+                    }
+                }
+                catch { }
+            }
+            bool appleUsb = appleUsbmuxRunning || regApple || HasDriverStoreMatchInList(dsDirs, new[] { "usbaapl", "netaapl" }) || HasOemInfMatch(new[] { "VID_05AC" });
+
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["samsungUsb"] = samsungUsb;
             d["samsungDetail"] = samsungDetail;
@@ -4970,6 +5121,8 @@ namespace TTMobileBridge
             d["realmeUsb"] = realmeUsb;
             d["vivoUsb"] = vivoUsb;
             d["honorUsb"] = honorUsb;
+            d["appleUsb"] = appleUsb;
+            d["appleUsbmuxRunning"] = appleUsbmuxRunning;
             lock (_drvCacheLock)
             {
                 _drvCache = new Dictionary<string, object>(d);
@@ -5338,6 +5491,11 @@ namespace TTMobileBridge
             tools["fusDirect"] = true;
             tools["odinPath"] = "Tich hop san (Odin/Loke Native)";
             tools["setupStatus"] = _setupStatus;
+            tools["backupBuiltin"] = true;
+            tools["ios"] = !string.IsNullOrEmpty(tp.iosBackupPath) && !string.IsNullOrEmpty(tp.iosIdPath);
+            tools["iosSetupStatus"] = _iosSetupStatus;
+            tools["iosSetupMsg"] = _iosSetupMsg;
+            tools["backupRunning"] = IsBackupBusy();
 
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
@@ -7626,6 +7784,9 @@ namespace TTMobileBridge
             lock (_setupLock) { if (_setupRunning) busy = true; }
             if (busy) return true;
             lock (_drvSetupLock) { if (_drvSetupRunning) busy = true; }
+            if (busy) return true;
+            if (IsBackupBusy()) return true;
+            lock (_iosSetupLock) { if (_iosSetupRunning) busy = true; }
             return busy;
         }
 
@@ -11254,6 +11415,1968 @@ namespace TTMobileBridge
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             res["cleared"] = cleared;
+            return res;
+        }
+
+        // ==================== SAO LUU & KHOI PHUC DU LIEU MAY KHACH (ANDROID + IPHONE) ====================
+        private void InitBackupConfig(string localApp)
+        {
+            _backupConfigPath = string.IsNullOrEmpty(localApp)
+                ? Path.Combine(_baseDir, "backup-config.json")
+                : Path.Combine(localApp, @"TT-Mobile-Bridge\backup-config.json");
+
+            string defaultRoot = "";
+            try
+            {
+                if (Directory.Exists(@"D:\"))
+                {
+                    DriveInfo di = new DriveInfo("D");
+                    if (di.IsReady && di.DriveType == DriveType.Fixed)
+                    {
+                        defaultRoot = @"D:\TT-Mobile-Backups";
+                    }
+                }
+            }
+            catch { }
+            if (string.IsNullOrEmpty(defaultRoot))
+            {
+                string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (string.IsNullOrEmpty(docs))
+                {
+                    string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    docs = string.IsNullOrEmpty(prof) ? _baseDir : prof;
+                }
+                defaultRoot = Path.Combine(docs, "TT-Mobile-Backups");
+            }
+            _backupRootDir = defaultRoot;
+            _backupRetentionDays = 14;
+
+            try
+            {
+                if (File.Exists(_backupConfigPath))
+                {
+                    string raw = File.ReadAllText(_backupConfigPath, Encoding.UTF8);
+                    Dictionary<string, object> cfg = _json.DeserializeObject(raw) as Dictionary<string, object>;
+                    if (cfg != null)
+                    {
+                        string rd = GetStr(cfg, "rootDir").Trim();
+                        if (!string.IsNullOrEmpty(rd) && Path.IsPathRooted(rd))
+                        {
+                            _backupRootDir = Path.GetFullPath(rd);
+                        }
+                        int days = (int)GetLong(cfg, "retentionDays", 14);
+                        if (days >= 1 && days <= 365) _backupRetentionDays = days;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void PersistBackupConfig()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(_backupConfigPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                Dictionary<string, object> cfg = new Dictionary<string, object>();
+                cfg["rootDir"] = _backupRootDir;
+                cfg["retentionDays"] = _backupRetentionDays;
+                File.WriteAllText(_backupConfigPath, _json.Serialize(cfg), new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private bool IsBackupBusy()
+        {
+            lock (_backupLock) { return _backup.running; }
+        }
+
+        private string FindIosBinary(string fileName)
+        {
+            string[] dirs = new[] {
+                Path.Combine(_sharedToolsDir, "ios"),
+                Path.Combine(_toolsDir, "ios"),
+                Path.Combine(_baseDir, "ios"),
+                _sharedToolsDir,
+                _toolsDir
+            };
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                try
+                {
+                    string p = Path.Combine(dirs[i], fileName);
+                    if (File.Exists(p)) return p;
+                }
+                catch { }
+            }
+            return FindBinary(fileName);
+        }
+
+        private long GetLong(Dictionary<string, object> d, string key, long defVal)
+        {
+            if (d == null) return defVal;
+            object v;
+            if (!d.TryGetValue(key, out v) || v == null) return defVal;
+            try { return Convert.ToInt64(v); } catch { return defVal; }
+        }
+
+        private List<string> GetStrList(Dictionary<string, object> d, string key)
+        {
+            List<string> list = new List<string>();
+            if (d == null) return list;
+            object v;
+            if (!d.TryGetValue(key, out v) || v == null) return list;
+            System.Collections.IList arr = v as System.Collections.IList;
+            if (arr != null)
+            {
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    string s = arr[i] != null ? Convert.ToString(arr[i]).Trim() : "";
+                    if (!string.IsNullOrEmpty(s)) list.Add(s);
+                }
+            }
+            return list;
+        }
+
+        private void GetDriveSpace(string dirPath, out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            try
+            {
+                string full = Path.GetFullPath(dirPath);
+                string root = Path.GetPathRoot(full);
+                if (!string.IsNullOrEmpty(root))
+                {
+                    DriveInfo di = new DriveInfo(root);
+                    if (di.IsReady)
+                    {
+                        freeBytes = di.AvailableFreeSpace;
+                        totalBytes = di.TotalSize;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void ComputeDirStats(string rootDir, out long totalBytes, out int fileCount)
+        {
+            totalBytes = 0;
+            fileCount = 0;
+            if (string.IsNullOrEmpty(rootDir) || !Directory.Exists(rootDir)) return;
+            Stack<string> stack = new Stack<string>();
+            stack.Push(rootDir);
+            while (stack.Count > 0)
+            {
+                string cur = stack.Pop();
+                try
+                {
+                    string[] files = Directory.GetFiles(cur);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        try
+                        {
+                            FileInfo fi = new FileInfo(files[i]);
+                            totalBytes += fi.Length;
+                            fileCount++;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    string[] dirs = Directory.GetDirectories(cur);
+                    for (int i = 0; i < dirs.Length; i++) stack.Push(dirs[i]);
+                }
+                catch { }
+            }
+        }
+
+        private string SanitizeAsciiSlug(string input, int maxLen)
+        {
+            string s = (input ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return "";
+            s = s.Replace('\u0111', 'd').Replace('\u0110', 'D');
+            string norm = s.Normalize(NormalizationForm.FormD);
+            StringBuilder clean = new StringBuilder();
+            bool prevUnderscore = false;
+            for (int i = 0; i < norm.Length; i++)
+            {
+                char c = norm[i];
+                if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')
+                {
+                    clean.Append(c);
+                    prevUnderscore = false;
+                }
+                else
+                {
+                    if (!prevUnderscore && clean.Length > 0)
+                    {
+                        clean.Append('_');
+                        prevUnderscore = true;
+                    }
+                }
+                if (clean.Length >= maxLen) break;
+            }
+            string res = clean.ToString().Trim('_');
+            return res;
+        }
+
+        private string ResolveSafeBackupDir(string backupId, out string err)
+        {
+            err = "";
+            string id = (backupId ?? "").Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                err = "Thieu ma thu muc sao luu (backupId).";
+                return "";
+            }
+            if (id.IndexOf("..", StringComparison.Ordinal) >= 0 || id.IndexOf('/') >= 0 || id.IndexOf('\\') >= 0 || id.IndexOf(':') >= 0)
+            {
+                err = "Ma thu muc sao luu khong hop le.";
+                return "";
+            }
+            try
+            {
+                string rootFull = Path.GetFullPath(_backupRootDir);
+                if (!rootFull.EndsWith("\\", StringComparison.Ordinal)) rootFull += "\\";
+                string candidate = Path.GetFullPath(Path.Combine(rootFull, id));
+                if (!candidate.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    err = "Duong dan khong nam trong thu muc sao luu.";
+                    return "";
+                }
+                if (!Directory.Exists(candidate))
+                {
+                    err = "Khong tim thay thu muc sao luu: " + id;
+                    return "";
+                }
+                return candidate;
+            }
+            catch (Exception ex)
+            {
+                err = "Loi kiem tra thu muc sao luu: " + ex.Message;
+                return "";
+            }
+        }
+
+        private string RunCmdInDir(string exePath, string args, int timeoutMs)
+        {
+            int dummy;
+            string err;
+            return RunCmdInDirEx(exePath, args, timeoutMs, out dummy, out err);
+        }
+
+        private string RunCmdInDirEx(string exePath, string args, int timeoutMs, out int exitCode, out string stderr)
+        {
+            exitCode = -1;
+            stderr = "";
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = exePath;
+                psi.Arguments = args;
+                psi.WorkingDirectory = Path.GetDirectoryName(exePath) ?? _toolsDir;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.CreateNoWindow = true;
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
+                using (Process p = Process.Start(psi))
+                {
+                    Task<string> outTask = p.StandardOutput.ReadToEndAsync();
+                    Task<string> errTask = p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                    else
+                    {
+                        exitCode = p.ExitCode;
+                    }
+                    string outTxt = "";
+                    try { if (errTask.Wait(350)) stderr = (errTask.Result ?? "").Trim(); } catch { }
+                    try { if (outTask.Wait(350)) outTxt = outTask.Result ?? ""; } catch { }
+                    return outTxt;
+                }
+            }
+            catch (Exception ex)
+            {
+                stderr = ex.Message;
+                return "";
+            }
+        }
+
+        private void KillBackupProcessTree(Process proc)
+        {
+            if (proc == null) return;
+            int pid = 0;
+            try { pid = proc.Id; } catch { pid = 0; }
+            if (pid > 0)
+            {
+                try
+                {
+                    ProcessStartInfo tk = new ProcessStartInfo("taskkill", "/PID " + pid + " /T /F");
+                    tk.UseShellExecute = false;
+                    tk.CreateNoWindow = true;
+                    using (Process tp = Process.Start(tk))
+                    {
+                        if (tp != null) tp.WaitForExit(2000);
+                    }
+                }
+                catch { }
+            }
+            try { proc.Kill(); } catch { }
+        }
+
+        private bool IsBackupAborted()
+        {
+            lock (_backupLock) { return _backup.aborted; }
+        }
+
+        private void AddBackupLog(string line)
+        {
+            lock (_backupLock)
+            {
+                if (_backup.logs.Count > 240) _backup.logs.RemoveAt(0);
+                _backup.logs.Add(line);
+                _backup.updatedAtMs = NowUnixMs();
+            }
+        }
+
+        private void SetBackupProgress(double pctExact, string stageMsg, string detail, long bytesDone, long bytesTotal, string speed)
+        {
+            lock (_backupLock)
+            {
+                double clamp = Math.Max(0.0, Math.Min(100.0, pctExact));
+                _backup.pctExact = clamp;
+                _backup.pct = (int)Math.Round(clamp);
+                if (!string.IsNullOrEmpty(stageMsg)) _backup.stageMsg = stageMsg;
+                if (detail != null) _backup.detail = detail;
+                if (bytesDone >= 0) _backup.bytesDone = bytesDone;
+                if (bytesTotal >= 0) _backup.bytesTotal = bytesTotal;
+                if (!string.IsNullOrEmpty(speed)) _backup.speed = speed;
+                _backup.updatedAtMs = NowUnixMs();
+            }
+        }
+
+        private Dictionary<string, object> GetBackupConfig()
+        {
+            long freeBytes, totalBytes;
+            GetDriveSpace(_backupRootDir, out freeBytes, out totalBytes);
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["rootDir"] = _backupRootDir;
+            res["retentionDays"] = _backupRetentionDays;
+            res["driveFreeBytes"] = freeBytes;
+            res["driveTotalBytes"] = totalBytes;
+            return res;
+        }
+
+        private Dictionary<string, object> SaveBackupConfig(Dictionary<string, object> body)
+        {
+            string rawRoot = GetStr(body, "rootDir").Trim();
+            if (!string.IsNullOrEmpty(rawRoot))
+            {
+                if (!Path.IsPathRooted(rawRoot))
+                {
+                    Dictionary<string, object> err = new Dictionary<string, object>();
+                    err["ok"] = false;
+                    err["error"] = "Duong dan thu muc sao luu phai la duong dan day du (vi du D:\\TT-Mobile-Backups).";
+                    return err;
+                }
+                string full = Path.GetFullPath(rawRoot);
+                try { if (!Directory.Exists(full)) Directory.CreateDirectory(full); }
+                catch (Exception ex)
+                {
+                    Dictionary<string, object> err = new Dictionary<string, object>();
+                    err["ok"] = false;
+                    err["error"] = "Khong tao duoc thu muc luu: " + ex.Message;
+                    return err;
+                }
+                _backupRootDir = full;
+            }
+            if (body != null && body.ContainsKey("retentionDays"))
+            {
+                int days = (int)GetLong(body, "retentionDays", _backupRetentionDays);
+                if (days < 1) days = 1;
+                if (days > 365) days = 365;
+                _backupRetentionDays = days;
+            }
+            PersistBackupConfig();
+            return GetBackupConfig();
+        }
+
+        private Dictionary<string, object> PickBackupRootFolder()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            res["cancelled"] = false;
+
+            string chosen = "";
+            Exception uiErr = null;
+            ManualResetEvent done = new ManualResetEvent(false);
+
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    using (Form owner = CreateForegroundDialogOwner())
+                    using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+                    {
+                        dlg.Description = "Chon thu muc luu tru ban sao luu dien thoai khach hang";
+                        if (Directory.Exists(_backupRootDir)) dlg.SelectedPath = _backupRootDir;
+                        dlg.ShowNewFolderButton = true;
+                        if (dlg.ShowDialog(owner) == DialogResult.OK)
+                        {
+                            chosen = dlg.SelectedPath;
+                        }
+                    }
+                }
+                catch (Exception ex) { uiErr = ex; }
+                finally { done.Set(); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            done.WaitOne(120000);
+
+            if (uiErr != null)
+            {
+                res["error"] = uiErr.Message;
+                return res;
+            }
+            if (string.IsNullOrEmpty(chosen))
+            {
+                res["cancelled"] = true;
+                return res;
+            }
+            Dictionary<string, object> upd = new Dictionary<string, object>();
+            upd["rootDir"] = chosen;
+            return SaveBackupConfig(upd);
+        }
+
+        private Dictionary<string, object> StartSetupIosTools()
+        {
+            lock (_iosSetupLock)
+            {
+                if (_iosSetupRunning)
+                {
+                    Dictionary<string, object> b = new Dictionary<string, object>();
+                    b["ok"] = true;
+                    b["status"] = _iosSetupStatus;
+                    b["message"] = _iosSetupMsg;
+                    return b;
+                }
+                _iosSetupRunning = true;
+                _iosSetupStatus = "downloading";
+                _iosSetupMsg = "Dang tai bo cong cu iPhone (libimobiledevice)...";
+            }
+
+            Task.Run(delegate()
+            {
+                string tmpZip = Path.Combine(_sharedToolsDir, "ios-tools-" + DateTime.UtcNow.Ticks + ".zip");
+                string tmpExtract = Path.Combine(_sharedToolsDir, "ios-tmp-" + DateTime.UtcNow.Ticks);
+                string finalDir = Path.Combine(_sharedToolsDir, "ios");
+                try
+                {
+                    if (!Directory.Exists(_sharedToolsDir)) Directory.CreateDirectory(_sharedToolsDir);
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Headers["User-Agent"] = "TT-Mobile-Bridge/" + BRIDGE_VERSION;
+                        wc.DownloadFile(IOS_TOOLS_URL, tmpZip);
+                    }
+                    lock (_iosSetupLock)
+                    {
+                        _iosSetupStatus = "verifying";
+                        _iosSetupMsg = "Dang kiem tra chu ky SHA-256...";
+                    }
+                    string actualSha = ComputeSha256Hex(tmpZip);
+                    if (!string.Equals(actualSha, IOS_TOOLS_SHA256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException("SHA-256 bo cong cu iOS khong khop (" + actualSha + ").");
+                    }
+                    lock (_iosSetupLock)
+                    {
+                        _iosSetupStatus = "extracting";
+                        _iosSetupMsg = "Dang giai nen bo cong cu iPhone...";
+                    }
+                    if (Directory.Exists(tmpExtract)) Directory.Delete(tmpExtract, true);
+                    ZipFile.ExtractToDirectory(tmpZip, tmpExtract);
+                    if (!File.Exists(Path.Combine(tmpExtract, "idevicebackup2.exe")))
+                    {
+                        throw new InvalidOperationException("Goi tai ve thieu idevicebackup2.exe.");
+                    }
+                    string oldBak = Path.Combine(_sharedToolsDir, "ios-old-" + DateTime.UtcNow.Ticks);
+                    if (Directory.Exists(finalDir)) Directory.Move(finalDir, oldBak);
+                    Directory.Move(tmpExtract, finalDir);
+                    try { if (Directory.Exists(oldBak)) Directory.Delete(oldBak, true); } catch { }
+
+                    lock (_iosSetupLock)
+                    {
+                        _iosSetupStatus = "ready";
+                        _iosSetupMsg = "Da cai xong bo cong cu iPhone!";
+                    }
+                    LogLine("[OK] Da cai dat bo cong cu iPhone (libimobiledevice) vao: " + finalDir);
+                }
+                catch (Exception ex)
+                {
+                    lock (_iosSetupLock)
+                    {
+                        _iosSetupStatus = "error:" + ex.Message;
+                        _iosSetupMsg = ex.Message;
+                    }
+                    LogLine("[ERR] Setup iOS tools failed: " + ex.Message);
+                }
+                finally
+                {
+                    try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+                    try { if (Directory.Exists(tmpExtract)) Directory.Delete(tmpExtract, true); } catch { }
+                    lock (_iosSetupLock) { _iosSetupRunning = false; }
+                }
+            });
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["status"] = "downloading";
+            return res;
+        }
+
+        private Dictionary<string, object> StartInstallAppleDriver()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            string wingetPath = FindBinary("winget.exe");
+            bool hasWinget = !string.IsNullOrEmpty(wingetPath) && File.Exists(wingetPath);
+            if (hasWinget)
+            {
+                Task.Run(delegate()
+                {
+                    try
+                    {
+                        int code;
+                        string err;
+                        string txt = RunCmdInDirEx(wingetPath, "install --id Apple.iTunes -e --accept-package-agreements --accept-source-agreements --disable-interactivity", 240000, out code, out err);
+                        InvalidateDriverCache();
+                        LogLine("[INFO] Winget Apple.iTunes exit=" + code + " " + txt);
+                        if (code != 0)
+                        {
+                            try { Process.Start(new ProcessStartInfo("https://www.apple.com/itunes/download/win64") { UseShellExecute = true }); } catch { }
+                        }
+                    }
+                    catch { }
+                });
+                res["ok"] = true;
+                res["mode"] = "winget";
+                res["message"] = "Dang tu dong cai Apple Driver / iTunes qua winget (co the mat 1-2 phut).";
+                return res;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://www.apple.com/itunes/download/win64") { UseShellExecute = true });
+            }
+            catch { }
+            res["ok"] = true;
+            res["mode"] = "installer_url";
+            res["message"] = "Da mo link tai bo cai Apple iTunes chinh thuc (cai xong bam Kiem tra lai).";
+            return res;
+        }
+
+        private string MapAppleProductName(string pt)
+        {
+            string s = (pt ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return "iPhone / iPad";
+            Dictionary<string, string> m = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            m["iPhone11,2"] = "iPhone XS"; m["iPhone11,4"] = "iPhone XS Max"; m["iPhone11,6"] = "iPhone XS Max"; m["iPhone11,8"] = "iPhone XR";
+            m["iPhone12,1"] = "iPhone 11"; m["iPhone12,3"] = "iPhone 11 Pro"; m["iPhone12,5"] = "iPhone 11 Pro Max"; m["iPhone12,8"] = "iPhone SE (Gen 2)";
+            m["iPhone13,1"] = "iPhone 12 mini"; m["iPhone13,2"] = "iPhone 12"; m["iPhone13,3"] = "iPhone 12 Pro"; m["iPhone13,4"] = "iPhone 12 Pro Max";
+            m["iPhone14,2"] = "iPhone 13 Pro"; m["iPhone14,3"] = "iPhone 13 Pro Max"; m["iPhone14,4"] = "iPhone 13 mini"; m["iPhone14,5"] = "iPhone 13";
+            m["iPhone14,6"] = "iPhone SE (Gen 3)"; m["iPhone14,7"] = "iPhone 14"; m["iPhone14,8"] = "iPhone 14 Plus";
+            m["iPhone15,2"] = "iPhone 14 Pro"; m["iPhone15,3"] = "iPhone 14 Pro Max"; m["iPhone15,4"] = "iPhone 15"; m["iPhone15,5"] = "iPhone 15 Plus";
+            m["iPhone16,1"] = "iPhone 15 Pro"; m["iPhone16,2"] = "iPhone 15 Pro Max";
+            m["iPhone17,1"] = "iPhone 16 Pro"; m["iPhone17,2"] = "iPhone 16 Pro Max"; m["iPhone17,3"] = "iPhone 16"; m["iPhone17,4"] = "iPhone 16 Plus"; m["iPhone17,5"] = "iPhone 16e";
+            m["iPhone18,1"] = "iPhone 17 Pro"; m["iPhone18,2"] = "iPhone 17 Pro Max"; m["iPhone18,3"] = "iPhone 17"; m["iPhone18,4"] = "iPhone Air";
+            string mapped;
+            return m.TryGetValue(s, out mapped) ? mapped : s;
+        }
+
+        private Dictionary<string, string> ParseKvLines(string raw)
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(raw)) return d;
+            string[] lines = raw.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int idx = lines[i].IndexOf(':');
+                if (idx <= 0) continue;
+                string k = lines[i].Substring(0, idx).Trim();
+                string v = lines[i].Substring(idx + 1).Trim();
+                if (!string.IsNullOrEmpty(k)) d[k] = v;
+            }
+            return d;
+        }
+
+        private Dictionary<string, object> DetectBackupDevices()
+        {
+            ToolPaths tp = LocateTools();
+            Dictionary<string, object> drv = DetectDrivers(false);
+            bool appleUsb = drv.ContainsKey("appleUsb") && Convert.ToBoolean(drv["appleUsb"]);
+            bool hasIosTools = !string.IsNullOrEmpty(tp.iosIdPath) && !string.IsNullOrEmpty(tp.iosBackupPath);
+            List<Dictionary<string, object>> devices = new List<Dictionary<string, object>>();
+
+            // 1. Android ADB
+            if (!string.IsNullOrEmpty(tp.adbPath) && File.Exists(tp.adbPath))
+            {
+                string devOut = RunCmd(tp.adbPath, "devices -l", 2500);
+                string[] lines = (devOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string ln = lines[i].Trim();
+                    if (ln.StartsWith("List of", StringComparison.OrdinalIgnoreCase) || ln.StartsWith("*", StringComparison.Ordinal)) continue;
+                    Match dm = Regex.Match(ln, @"^([^\s]+)\s+(device|unauthorized|offline)\b");
+                    if (!dm.Success) continue;
+                    string ser = dm.Groups[1].Value;
+                    string st = dm.Groups[2].Value.ToLowerInvariant();
+                    Dictionary<string, object> item = new Dictionary<string, object>();
+                    item["platform"] = "android";
+                    item["id"] = ser;
+                    item["serial"] = ser;
+
+                    if (st == "device")
+                    {
+                        string sh = RunCmd(tp.adbPath, "-s \"" + ser + "\" shell \"echo 'MFR='$(getprop ro.product.manufacturer); echo 'BRAND='$(getprop ro.product.brand); echo 'MOD='$(getprop ro.product.model); echo 'MKT='$(getprop ro.product.marketname); echo 'OMKT='$(getprop ro.vendor.oplus.market.name); echo 'CMKT='$(getprop ro.config.marketing_name); echo 'OS='$(getprop ro.build.version.release); echo 'BAT='$(dumpsys battery 2>/dev/null | grep -m1 'level:' | tr -dc '0-9'); echo 'DF='$(df -k /sdcard 2>/dev/null | tail -n 1)\"", 3500);
+                        Dictionary<string, string> kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        string[] sLines = (sh ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                        for (int k = 0; k < sLines.Length; k++)
+                        {
+                            int eq = sLines[k].IndexOf('=');
+                            if (eq > 0) kv[sLines[k].Substring(0, eq).Trim()] = sLines[k].Substring(eq + 1).Trim();
+                        }
+                        string mfr = kv.ContainsKey("MFR") ? kv["MFR"] : "";
+                        string br = kv.ContainsKey("BRAND") ? kv["BRAND"] : mfr;
+                        string mod = kv.ContainsKey("MOD") ? kv["MOD"] : "";
+                        string mkt = kv.ContainsKey("MKT") && !string.IsNullOrEmpty(kv["MKT"]) ? kv["MKT"]
+                            : (kv.ContainsKey("OMKT") && !string.IsNullOrEmpty(kv["OMKT"]) ? kv["OMKT"]
+                            : (kv.ContainsKey("CMKT") ? kv["CMKT"] : ""));
+                        string disp = !string.IsNullOrEmpty(mkt) ? mkt : (!string.IsNullOrEmpty(mod) ? (br + " " + mod).Trim() : ser);
+                        string osVer = kv.ContainsKey("OS") ? kv["OS"] : "";
+                        string batRaw = kv.ContainsKey("BAT") ? kv["BAT"] : "";
+                        string bat = string.IsNullOrEmpty(batRaw) ? "" : (batRaw + "%");
+
+                        long sTot = 0, sUsed = 0, sFree = 0;
+                        string dfLine = kv.ContainsKey("DF") ? kv["DF"] : "";
+                        Match dfM = Regex.Match(dfLine, @"(\d+)\s+(\d+)\s+(\d+)\s+\d+%");
+                        if (dfM.Success)
+                        {
+                            long kTot, kUsed, kFree;
+                            if (long.TryParse(dfM.Groups[1].Value, out kTot)) sTot = kTot * 1024L;
+                            if (long.TryParse(dfM.Groups[2].Value, out kUsed)) sUsed = kUsed * 1024L;
+                            if (long.TryParse(dfM.Groups[3].Value, out kFree)) sFree = kFree * 1024L;
+                        }
+
+                        item["state"] = "ready";
+                        item["brand"] = br;
+                        item["model"] = mod;
+                        item["displayName"] = disp;
+                        item["osVersion"] = string.IsNullOrEmpty(osVer) ? "Android" : ("Android " + osVer);
+                        item["battery"] = bat;
+                        item["storageTotalBytes"] = sTot;
+                        item["storageUsedBytes"] = sUsed;
+                        item["storageFreeBytes"] = sFree;
+                    }
+                    else if (st == "unauthorized")
+                    {
+                        item["state"] = "unauthorized";
+                        item["brand"] = "Android";
+                        item["displayName"] = "Android (chua cap quyen Go loi USB)";
+                        item["hint"] = "Mo khoa dien thoai va bam 'Cho phep go loi USB' (Allow USB debugging).";
+                    }
+                    else
+                    {
+                        item["state"] = "offline";
+                        item["brand"] = "Android";
+                        item["displayName"] = "Android (Offline)";
+                        item["hint"] = "Rut cam lai cap USB hoac tat/bat lai Go loi USB.";
+                    }
+                    devices.Add(item);
+                }
+            }
+
+            // 2. Apple iPhone / iPad
+            int iosCountFound = 0;
+            if (hasIosTools && appleUsb)
+            {
+                string idRaw = RunCmdInDir(tp.iosIdPath, "-l", 2500);
+                string[] uLines = (idRaw ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                HashSet<string> seenUdid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < uLines.Length; i++)
+                {
+                    string udid = uLines[i].Trim();
+                    if (udid.Length < 10 || !seenUdid.Add(udid)) continue;
+                    iosCountFound++;
+
+                    Dictionary<string, object> item = new Dictionary<string, object>();
+                    item["platform"] = "ios";
+                    item["id"] = udid;
+                    item["udid"] = udid;
+                    item["brand"] = "Apple";
+
+                    int pCode = -1;
+                    string pErr;
+                    string pairTxt = string.IsNullOrEmpty(tp.iosPairPath) ? "" : RunCmdInDirEx(tp.iosPairPath, "-u \"" + udid + "\" validate", 2000, out pCode, out pErr);
+                    bool trusted = pCode == 0 || (pairTxt ?? "").IndexOf("SUCCESS", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (trusted && !string.IsNullOrEmpty(tp.iosInfoPath))
+                    {
+                        string infoRaw = RunCmdInDir(tp.iosInfoPath, "-u \"" + udid + "\"", 2500);
+                        Dictionary<string, string> ikv = ParseKvLines(infoRaw);
+                        string pt = ikv.ContainsKey("ProductType") ? ikv["ProductType"] : "";
+                        string pv = ikv.ContainsKey("ProductVersion") ? ikv["ProductVersion"] : "";
+                        string dName = ikv.ContainsKey("DeviceName") ? ikv["DeviceName"] : "";
+                        string ser = ikv.ContainsKey("SerialNumber") ? ikv["SerialNumber"] : udid;
+                        string comm = MapAppleProductName(pt);
+
+                        long iTot = 0, iUsed = 0, iFree = 0;
+                        string diskRaw = RunCmdInDir(tp.iosInfoPath, "-u \"" + udid + "\" -q com.apple.disk_usage", 2000);
+                        Dictionary<string, string> dkv = ParseKvLines(diskRaw);
+                        long capVal = 0, availVal = 0;
+                        if (dkv.ContainsKey("TotalDataCapacity")) long.TryParse(dkv["TotalDataCapacity"], out capVal);
+                        else if (dkv.ContainsKey("TotalDiskCapacity")) long.TryParse(dkv["TotalDiskCapacity"], out capVal);
+                        if (dkv.ContainsKey("TotalDataAvailable")) long.TryParse(dkv["TotalDataAvailable"], out availVal);
+                        if (capVal > 0)
+                        {
+                            iTot = capVal;
+                            iFree = Math.Max(0, availVal);
+                            iUsed = Math.Max(0, capVal - iFree);
+                        }
+
+                        string bat = "";
+                        string batRaw = RunCmdInDir(tp.iosInfoPath, "-u \"" + udid + "\" -q com.apple.mobile.battery", 1500);
+                        Dictionary<string, string> bkv = ParseKvLines(batRaw);
+                        if (bkv.ContainsKey("BatteryCurrentCapacity")) bat = bkv["BatteryCurrentCapacity"] + "%";
+
+                        item["state"] = "ready";
+                        item["model"] = pt;
+                        item["deviceName"] = dName;
+                        item["displayName"] = !string.IsNullOrEmpty(dName) ? (comm + " (" + dName + ")") : comm;
+                        item["osVersion"] = string.IsNullOrEmpty(pv) ? "iOS" : ("iOS " + pv);
+                        item["serial"] = ser;
+                        item["battery"] = bat;
+                        item["storageTotalBytes"] = iTot;
+                        item["storageUsedBytes"] = iUsed;
+                        item["storageFreeBytes"] = iFree;
+                    }
+                    else
+                    {
+                        item["state"] = "untrusted";
+                        item["displayName"] = "iPhone / iPad (chua Tin cay may tinh)";
+                        item["hint"] = "Mo khoa man hinh iPhone -> bam 'Tin cay may tinh nay' -> nhap mat ma, hoac bam nut 'Gui yeu cau Tin cay'.";
+                    }
+                    devices.Add(item);
+                }
+            }
+
+            if (iosCountFound == 0)
+            {
+                bool hasAppleUsbDev = false;
+                try
+                {
+                    using (ManagementObjectSearcher apSearch = new ManagementObjectSearcher(
+                        "SELECT DeviceID FROM Win32_PnPEntity WHERE Status='OK' AND DeviceID LIKE '%VID_05AC%'"))
+                    {
+                        foreach (ManagementObject mo in apSearch.Get()) { hasAppleUsbDev = true; break; }
+                    }
+                }
+                catch { }
+                if (hasAppleUsbDev)
+                {
+                    Dictionary<string, object> apHint = new Dictionary<string, object>();
+                    apHint["platform"] = "ios";
+                    apHint["id"] = "apple_usb";
+                    apHint["brand"] = "Apple";
+                    if (!appleUsb)
+                    {
+                        apHint["state"] = "driver_missing";
+                        apHint["displayName"] = "iPhone / iPad (thieu Driver Apple USB)";
+                        apHint["hint"] = "May tinh chua co Apple Mobile Device Driver / iTunes. Bam nut 'Cai Driver Apple' phia tren.";
+                    }
+                    else if (!hasIosTools)
+                    {
+                        apHint["state"] = "tools_missing";
+                        apHint["displayName"] = "iPhone / iPad (chua tai bo cong cu iOS)";
+                        apHint["hint"] = "Bam nut 'Cai bo cong cu iPhone' phia tren (~10 giay) de doc may & sao luu.";
+                    }
+                    else
+                    {
+                        apHint["state"] = "locked";
+                        apHint["displayName"] = "iPhone / iPad (chua nhan ket noi)";
+                        apHint["hint"] = "Mo khoa iPhone va rut cam lai cap USB neu may chua hoi 'Tin cay may tinh nay'.";
+                    }
+                    devices.Add(apHint);
+                }
+            }
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["devices"] = devices.ToArray();
+            return res;
+        }
+
+        private Dictionary<string, object> PairIosDevice(string udid)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.iosPairPath) || string.IsNullOrEmpty(udid))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua co cong cu iOS hoac thieu UDID.";
+                return res;
+            }
+            int code;
+            string err;
+            string outTxt = RunCmdInDirEx(tp.iosPairPath, "-u \"" + udid.Trim() + "\" pair", 5000, out code, out err);
+            string msg = (outTxt + " " + err).Trim();
+            res["ok"] = code == 0 || msg.IndexOf("SUCCESS", StringComparison.OrdinalIgnoreCase) >= 0;
+            res["message"] = string.IsNullOrEmpty(msg) ? "Da gui yeu cau Tin cay toi iPhone — hay mo khoa va xac nhan tren dien thoai." : msg;
+            return res;
+        }
+
+        private Dictionary<string, object> ScanAndroidBackupCategories(string serial)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            ToolPaths tp = LocateTools();
+            if (string.IsNullOrEmpty(tp.adbPath) || string.IsNullOrEmpty(serial))
+            {
+                res["ok"] = false;
+                res["error"] = "Thieu ADB hoac serial may Android.";
+                return res;
+            }
+
+            string cmd = "echo '__CAT__:photos'; du -sk /sdcard/DCIM /sdcard/Pictures 2>/dev/null; "
+                + "echo '__CAT__:videos'; du -sk /sdcard/Movies 2>/dev/null; "
+                + "echo '__CAT__:downloads'; du -sk /sdcard/Download 2>/dev/null; "
+                + "echo '__CAT__:documents'; du -sk /sdcard/Documents 2>/dev/null; "
+                + "echo '__CAT__:audio'; du -sk /sdcard/Music /sdcard/Recordings /sdcard/Record /sdcard/Sounds /sdcard/MIUI/sound_recorder /sdcard/Podcasts 2>/dev/null; "
+                + "echo '__CAT__:zalo_media'; du -sk /sdcard/Zalo /sdcard/Android/media/com.zing.zalo /sdcard/Android/media/com.whatsapp /sdcard/Android/media/com.facebook.orca 2>/dev/null; "
+                + "echo '__CAT__:contacts_vcf'; for d in /sdcard /sdcard/Download /sdcard/Documents /sdcard/Contacts; do [ -d \\\"$d\\\" ] && find \\\"$d\\\" -maxdepth 2 -iname '*.vcf' 2>/dev/null; done | while IFS= read -r f; do du -sk \\\"$f\\\" 2>/dev/null; done; "
+                + "echo '__CAT__:apks'; pm list packages -3 -f 2>/dev/null | sed 's/^package://;s/=[^=]*$//' | while IFS= read -r p; do [ -f \\\"$p\\\" ] && du -sk \\\"$p\\\" 2>/dev/null; done";
+
+            string raw = RunCmd(tp.adbPath, "-s \"" + serial.Trim() + "\" shell \"" + cmd + "\"", 18000);
+            Dictionary<string, long> kbMap = new Dictionary<string, long>();
+            Dictionary<string, int> countMap = new Dictionary<string, int>();
+            string curCat = "";
+            string[] lines = (raw ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string ln = lines[i].Trim();
+                if (ln.StartsWith("__CAT__:", StringComparison.Ordinal))
+                {
+                    curCat = ln.Substring(8).Trim();
+                    continue;
+                }
+                if (string.IsNullOrEmpty(curCat)) continue;
+                Match m = Regex.Match(ln, @"^(\d+)\s+(.+)$");
+                if (m.Success)
+                {
+                    long kb;
+                    if (long.TryParse(m.Groups[1].Value, out kb))
+                    {
+                        if (!kbMap.ContainsKey(curCat)) kbMap[curCat] = 0;
+                        kbMap[curCat] += kb;
+                        if (!countMap.ContainsKey(curCat)) countMap[curCat] = 0;
+                        countMap[curCat]++;
+                    }
+                }
+            }
+
+            string[,] defs = new[,] {
+                { "photos", "Anh / Camera / Man hinh", "DCIM, Pictures", "1" },
+                { "videos", "Video / Phim", "Movies", "1" },
+                { "downloads", "Tai ve (Downloads)", "Thu muc Download", "1" },
+                { "documents", "Tai lieu (Documents)", "PDF, Word, Excel...", "1" },
+                { "audio", "Am thanh / Ghi am / Nhac", "Music, Recordings, Ghi am", "1" },
+                { "zalo_media", "Anh/Video Zalo & MXH", "Luu tu Zalo, Messenger, WhatsApp", "1" },
+                { "contacts_vcf", "Danh ba da xuat (.vcf)", "Tu dong gom file .vcf tren bo nho", "1" },
+                { "apks", "Bo cai App da tai (.apk)", "App ben thu 3 (khong gom du lieu dang nhap)", "0" }
+            };
+
+            List<Dictionary<string, object>> cats = new List<Dictionary<string, object>>();
+            for (int i = 0; i < defs.GetLength(0); i++)
+            {
+                string id = defs[i, 0];
+                long kb = kbMap.ContainsKey(id) ? kbMap[id] : 0;
+                int cnt = countMap.ContainsKey(id) ? countMap[id] : 0;
+                Dictionary<string, object> c = new Dictionary<string, object>();
+                c["id"] = id;
+                c["label"] = defs[i, 1];
+                c["hint"] = defs[i, 2];
+                c["defaultOn"] = defs[i, 3] == "1";
+                c["bytes"] = kb * 1024L;
+                c["itemCount"] = cnt;
+                cats.Add(c);
+            }
+
+            res["ok"] = true;
+            res["serial"] = serial;
+            res["categories"] = cats.ToArray();
+            return res;
+        }
+
+        private Dictionary<string, object> StartBackupJob(Dictionary<string, object> body)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            if (IsAnyJobBusy())
+            {
+                res["ok"] = false;
+                res["error"] = "Dang co tien trinh Up ROM, tai file hoac sao luu khac dang chay.";
+                return res;
+            }
+
+            string platform = GetStr(body, "platform").Trim().ToLowerInvariant();
+            string deviceId = GetStr(body, "deviceId").Trim();
+            if ((platform != "android" && platform != "ios") || string.IsNullOrEmpty(deviceId))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua chon thiet bi hop le de sao luu.";
+                return res;
+            }
+
+            ToolPaths tp = LocateTools();
+            if (platform == "android" && (string.IsNullOrEmpty(tp.adbPath) || !File.Exists(tp.adbPath)))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua cai ADB (Platform-Tools) tren may tinh.";
+                return res;
+            }
+            if (platform == "ios" && (string.IsNullOrEmpty(tp.iosBackupPath) || !File.Exists(tp.iosBackupPath)))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua cai bo cong cu sao luu iPhone (idevicebackup2).";
+                return res;
+            }
+
+            string customerName = GetStr(body, "customerName").Trim();
+            string ticketId = GetStr(body, "ticketId").Trim();
+            string note = GetStr(body, "note").Trim();
+            long estimatedBytes = GetLong(body, "estimatedBytes", 0);
+            List<string> categories = GetStrList(body, "categories");
+            if (platform == "android" && categories.Count == 0)
+            {
+                res["ok"] = false;
+                res["error"] = "Hay chon it nhat 1 nhom du lieu de sao luu.";
+                return res;
+            }
+            if (platform == "ios" && categories.Count == 0)
+            {
+                categories.Add("ios_full");
+            }
+
+            Dictionary<string, object> devInfo = null;
+            if (body != null && body.ContainsKey("deviceInfo"))
+            {
+                devInfo = body["deviceInfo"] as Dictionary<string, object>;
+            }
+            string displayName = devInfo != null ? GetStr(devInfo, "displayName").Trim() : deviceId;
+            string model = devInfo != null ? GetStr(devInfo, "model").Trim() : "";
+            string brand = devInfo != null ? GetStr(devInfo, "brand").Trim() : (platform == "ios" ? "Apple" : "Android");
+            string osVer = devInfo != null ? GetStr(devInfo, "osVersion").Trim() : "";
+            string serial = devInfo != null ? GetStr(devInfo, "serial").Trim() : deviceId;
+            if (string.IsNullOrEmpty(displayName)) displayName = string.IsNullOrEmpty(model) ? deviceId : model;
+
+            try { if (!Directory.Exists(_backupRootDir)) Directory.CreateDirectory(_backupRootDir); }
+            catch (Exception ex)
+            {
+                res["ok"] = false;
+                res["error"] = "Khong tao duoc thu muc luu: " + ex.Message;
+                return res;
+            }
+
+            long freeBytes, totalBytes;
+            GetDriveSpace(_backupRootDir, out freeBytes, out totalBytes);
+            long needed = Math.Max(0L, estimatedBytes) + 536870912L;
+            if (freeBytes > 0 && freeBytes < needed)
+            {
+                double freeGb = Math.Round(freeBytes / (1024.0 * 1024.0 * 1024.0), 2);
+                double needGb = Math.Round(needed / (1024.0 * 1024.0 * 1024.0), 2);
+                res["ok"] = false;
+                res["error"] = string.Format("O dia khong du dung luong trong (con {0} GB, can toi thieu {1} GB gom 0.5 GB du phong).", freeGb, needGb);
+                return res;
+            }
+
+            string tsPart = DateTime.Now.ToString("yyyy-MM-dd_HHmm");
+            string tkSlug = !string.IsNullOrEmpty(ticketId) ? ("t" + SanitizeAsciiSlug(ticketId, 16)) : "noTicket";
+            string cuSlug = SanitizeAsciiSlug(customerName, 24);
+            if (string.IsNullOrEmpty(cuSlug)) cuSlug = "Khach";
+            string mdSlug = SanitizeAsciiSlug(!string.IsNullOrEmpty(displayName) ? displayName : model, 24);
+            if (string.IsNullOrEmpty(mdSlug)) mdSlug = platform;
+
+            string baseId = tsPart + "_" + tkSlug + "_" + cuSlug + "_" + mdSlug;
+            string backupId = baseId;
+            string targetDir = Path.Combine(_backupRootDir, backupId);
+            int seq = 2;
+            while (Directory.Exists(targetDir))
+            {
+                backupId = baseId + "_" + seq;
+                targetDir = Path.Combine(_backupRootDir, backupId);
+                seq++;
+            }
+            Directory.CreateDirectory(targetDir);
+
+            long nowMs = NowUnixMs();
+            lock (_backupLock)
+            {
+                _backup = new BackupJobState();
+                _backup.running = true;
+                _backup.mode = "backup";
+                _backup.platform = platform;
+                _backup.backupId = backupId;
+                _backup.targetDir = targetDir;
+                _backup.deviceName = displayName;
+                _backup.model = model;
+                _backup.serial = serial;
+                _backup.bytesTotal = estimatedBytes;
+                _backup.startedAtMs = nowMs;
+                _backup.updatedAtMs = nowMs;
+                _backup.stageMsg = "Dang chuan bi sao luu...";
+                _backup.detail = targetDir;
+            }
+            AddBackupLog("Bat dau sao luu [" + platform.ToUpperInvariant() + "] " + displayName + " -> " + targetDir);
+
+            Task.Run(delegate()
+            {
+                try
+                {
+                    if (platform == "android")
+                    {
+                        ExecuteAndroidBackup(tp.adbPath, deviceId, targetDir, categories, estimatedBytes);
+                    }
+                    else
+                    {
+                        ExecuteIosBackup(tp.iosBackupPath, deviceId, targetDir, estimatedBytes);
+                    }
+
+                    long finalBytes;
+                    int finalFiles;
+                    ComputeDirStats(targetDir, out finalBytes, out finalFiles);
+
+                    Dictionary<string, object> meta = new Dictionary<string, object>();
+                    meta["id"] = backupId;
+                    meta["platform"] = platform;
+                    meta["deviceName"] = displayName;
+                    meta["model"] = model;
+                    meta["brand"] = brand;
+                    meta["osVersion"] = osVer;
+                    meta["serial"] = serial;
+                    meta["udid"] = platform == "ios" ? deviceId : "";
+                    meta["customerName"] = customerName;
+                    meta["ticketId"] = ticketId;
+                    meta["note"] = note;
+                    meta["categories"] = categories.ToArray();
+                    meta["totalBytes"] = finalBytes;
+                    meta["fileCount"] = finalFiles;
+                    meta["createdAtIso"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssK");
+                    meta["createdAtMs"] = nowMs;
+                    meta["status"] = "completed";
+
+                    string metaPath = Path.Combine(targetDir, "tt-backup-meta.json");
+                    File.WriteAllText(metaPath, _json.Serialize(meta), new UTF8Encoding(false));
+
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = true;
+                        _backup.pct = 100;
+                        _backup.pctExact = 100;
+                        _backup.bytesDone = finalBytes;
+                        _backup.bytesTotal = finalBytes > 0 ? finalBytes : _backup.bytesTotal;
+                        _backup.filesDone = finalFiles;
+                        _backup.filesTotal = finalFiles;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Hoan tat sao luu du lieu (100%)";
+                        _backup.detail = finalFiles + " tep \u00b7 " + backupId;
+                        _backup.meta = meta;
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("HOAN TAT sao luu! Tong " + finalFiles + " tep.");
+                }
+                catch (OperationCanceledException)
+                {
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = false;
+                        _backup.aborted = true;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Da dung sao luu theo yeu cau";
+                        _backup.error = "Da dung theo yeu cau nguoi dung.";
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("Da dung tien trinh sao luu.");
+                }
+                catch (Exception ex)
+                {
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = false;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Sao luu chua hoan tat";
+                        _backup.error = ex.Message;
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("[LOI] " + ex.Message);
+                }
+                finally
+                {
+                    lock (_backupLock) { _backup.activeProc = null; }
+                }
+            });
+
+            res["ok"] = true;
+            res["backupId"] = backupId;
+            res["targetDir"] = targetDir;
+            return res;
+        }
+
+        private void ExecuteAndroidBackup(string adbPath, string serial, string targetDir, List<string> categories, long estimatedBytes)
+        {
+            Dictionary<string, string[]> folderMap = new Dictionary<string, string[]>();
+            folderMap["photos"] = new[] { "DCIM", "Pictures" };
+            folderMap["videos"] = new[] { "Movies" };
+            folderMap["downloads"] = new[] { "Download" };
+            folderMap["documents"] = new[] { "Documents" };
+            folderMap["audio"] = new[] { "Music", "Recordings", "Record", "Sounds", "MIUI/sound_recorder", "Podcasts" };
+            folderMap["zalo_media"] = new[] { "Zalo", "Android/media/com.zing.zalo", "Android/media/com.whatsapp", "Android/media/com.facebook.orca" };
+
+            string sdcardDest = Path.Combine(targetDir, "sdcard");
+            Directory.CreateDirectory(sdcardDest);
+
+            long prevBytes = 0;
+            long prevMs = NowUnixMs();
+            System.Threading.Timer statTimer = new System.Threading.Timer(delegate(object state)
+            {
+                try
+                {
+                    if (!IsBackupBusy() || IsBackupAborted()) return;
+                    long cb;
+                    int cf;
+                    ComputeDirStats(targetDir, out cb, out cf);
+                    long now = NowUnixMs();
+                    double dt = Math.Max(0.2, (now - prevMs) / 1000.0);
+                    double mbps = Math.Max(0.0, (cb - prevBytes) / (1024.0 * 1024.0 * dt));
+                    prevBytes = cb;
+                    prevMs = now;
+                    double pct = estimatedBytes > 0 ? Math.Min(98.5, cb * 100.0 / estimatedBytes) : Math.Min(95.0, cf > 0 ? 15.0 + Math.Log10(cf + 1) * 20.0 : 5.0);
+                    lock (_backupLock)
+                    {
+                        _backup.bytesDone = cb;
+                        _backup.filesDone = cf;
+                        _backup.pctExact = Math.Max(_backup.pctExact, pct);
+                        _backup.pct = (int)Math.Round(_backup.pctExact);
+                        _backup.speed = mbps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
+                        _backup.updatedAtMs = now;
+                    }
+                }
+                catch { }
+            }, null, 600, 700);
+
+            try
+            {
+                for (int cIdx = 0; cIdx < categories.Count; cIdx++)
+                {
+                    if (IsBackupAborted()) throw new OperationCanceledException();
+                    string cat = categories[cIdx];
+
+                    if (folderMap.ContainsKey(cat))
+                    {
+                        string[] rels = folderMap[cat];
+                        for (int r = 0; r < rels.Length; r++)
+                        {
+                            if (IsBackupAborted()) throw new OperationCanceledException();
+                            string rel = rels[r];
+                            string remote = "/sdcard/" + rel;
+                            string chk = RunCmd(adbPath, "-s \"" + serial + "\" shell \"[ -d '" + remote + "' ] && echo HASDIR\"", 3000);
+                            if ((chk ?? "").IndexOf("HASDIR", StringComparison.Ordinal) < 0) continue;
+
+                            SetBackupProgress(0, "Dang keo thu muc " + rel + "...", "ADB pull " + remote, -1, -1, null);
+                            string relWin = rel.Replace('/', '\\');
+                            string parentRel = Path.GetDirectoryName(relWin);
+                            string destParent = string.IsNullOrEmpty(parentRel) ? sdcardDest : Path.Combine(sdcardDest, parentRel);
+                            Directory.CreateDirectory(destParent);
+
+                            RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" pull -a \"" + remote + "\" \"" + destParent + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 3600000);
+                            AddBackupLog("Da sao luu " + remote);
+                        }
+                    }
+                    else if (cat == "contacts_vcf")
+                    {
+                        SetBackupProgress(0, "Dang quet file danh ba (.vcf)...", "Quet bo nho may", -1, -1, null);
+                        string found = RunCmd(adbPath, "-s \"" + serial + "\" shell \"for d in /sdcard /sdcard/Download /sdcard/Documents /sdcard/Contacts; do [ -d \\\"$d\\\" ] && find \\\"$d\\\" -maxdepth 2 -iname '*.vcf' 2>/dev/null; done\"", 6000);
+                        string[] vcfLines = (found ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (vcfLines.Length > 0)
+                        {
+                            string vcfDir = Path.Combine(targetDir, "contacts_vcf");
+                            Directory.CreateDirectory(vcfDir);
+                            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            for (int v = 0; v < vcfLines.Length; v++)
+                            {
+                                if (IsBackupAborted()) throw new OperationCanceledException();
+                                string rPath = vcfLines[v].Trim();
+                                if (string.IsNullOrEmpty(rPath) || !seen.Add(rPath)) continue;
+                                string fname = SanitizeAsciiSlug(Path.GetFileNameWithoutExtension(rPath), 40);
+                                if (string.IsNullOrEmpty(fname)) fname = "contacts_" + (v + 1);
+                                string localVcf = Path.Combine(vcfDir, fname + ".vcf");
+                                RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" pull -a \"" + rPath + "\" \"" + localVcf + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 60000);
+                            }
+                            AddBackupLog("Da keo " + seen.Count + " tep danh ba .vcf");
+                        }
+                    }
+                    else if (cat == "apks")
+                    {
+                        SetBackupProgress(0, "Dang sao luu file cai App (.apk)...", "Doc danh sach app ben thu 3", -1, -1, null);
+                        string pkgOut = RunCmd(adbPath, "-s \"" + serial + "\" shell \"pm list packages -3 -f\"", 10000);
+                        string[] pLines = (pkgOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (pLines.Length > 0)
+                        {
+                            string apkDir = Path.Combine(targetDir, "apks");
+                            Directory.CreateDirectory(apkDir);
+                            int savedApks = 0;
+                            for (int p = 0; p < pLines.Length; p++)
+                            {
+                                if (IsBackupAborted()) throw new OperationCanceledException();
+                                string rawLn = pLines[p].Trim();
+                                if (!rawLn.StartsWith("package:", StringComparison.Ordinal)) continue;
+                                int eq = rawLn.LastIndexOf('=');
+                                if (eq <= 8) continue;
+                                string remoteApk = rawLn.Substring(8, eq - 8).Trim();
+                                string pkgName = rawLn.Substring(eq + 1).Trim();
+                                if (string.IsNullOrEmpty(remoteApk) || string.IsNullOrEmpty(pkgName)) continue;
+                                string safePkg = SanitizeAsciiSlug(pkgName.Replace('.', '_'), 80);
+                                if (string.IsNullOrEmpty(safePkg)) safePkg = "app_" + (p + 1);
+                                SetBackupProgress(0, "Dang keo APK (" + (p + 1) + "/" + pLines.Length + ")...", pkgName, -1, -1, null);
+                                int rc = RunAbortableBackupCmdSoft(adbPath, "-s \"" + serial + "\" pull \"" + remoteApk + "\" \"" + Path.Combine(apkDir, safePkg + ".apk") + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 120000);
+                                if (rc == 0) savedApks++;
+                            }
+                            AddBackupLog("Da sao luu " + savedApks + " file APK.");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                statTimer.Dispose();
+            }
+        }
+
+        private void ExecuteIosBackup(string iosBackupPath, string udid, string targetDir, long estimatedBytes)
+        {
+            string iosDataDir = Path.Combine(targetDir, "ios_data");
+            Directory.CreateDirectory(iosDataDir);
+            string workDir = Path.GetDirectoryName(iosBackupPath) ?? _sharedToolsDir;
+            SetBackupProgress(2.0, "Dang khoi dong dich vu MobileBackup2 tren iPhone...", "Kiem tra tren iPhone neu co thong bao nhap mat ma", 0, estimatedBytes, "0 MB/s");
+
+            long prevBytes = 0;
+            long prevMs = NowUnixMs();
+            System.Threading.Timer statTimer = new System.Threading.Timer(delegate(object state)
+            {
+                try
+                {
+                    if (!IsBackupBusy() || IsBackupAborted()) return;
+                    long cb;
+                    int cf;
+                    ComputeDirStats(iosDataDir, out cb, out cf);
+                    long now = NowUnixMs();
+                    double dt = Math.Max(0.5, (now - prevMs) / 1000.0);
+                    double mbps = Math.Max(0.0, (cb - prevBytes) / (1024.0 * 1024.0 * dt));
+                    prevBytes = cb;
+                    prevMs = now;
+                    lock (_backupLock)
+                    {
+                        _backup.bytesDone = cb;
+                        _backup.filesDone = cf;
+                        _backup.speed = mbps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
+                        _backup.updatedAtMs = now;
+                    }
+                }
+                catch { }
+            }, null, 1500, 1500);
+
+            try
+            {
+                string args = "-u \"" + udid + "\" backup --full \"" + iosDataDir + "\"";
+                RunStreamedIosProcess(iosBackupPath, args, workDir, "Dang sao luu toan bo iPhone (Apple MobileBackup2)...");
+            }
+            finally
+            {
+                statTimer.Dispose();
+            }
+        }
+
+        private void RunStreamedIosProcess(string exePath, string args, string workDir, string defaultStage)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = exePath;
+            psi.Arguments = args;
+            psi.WorkingDirectory = workDir;
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+
+            StringBuilder tailErr = new StringBuilder();
+            using (Process proc = Process.Start(psi))
+            {
+                lock (_backupLock) { _backup.activeProc = proc; }
+
+                Action<StreamReader, bool> readCharStream = delegate(StreamReader sr, bool isErr)
+                {
+                    StringBuilder line = new StringBuilder();
+                    int ch;
+                    try
+                    {
+                        while ((ch = sr.Read()) != -1)
+                        {
+                            if (IsBackupAborted()) break;
+                            char c = (char)ch;
+                            if (c == '\r' || c == '\n')
+                            {
+                                string txt = line.ToString().Trim();
+                                line.Clear();
+                                if (string.IsNullOrEmpty(txt)) continue;
+                                if (isErr && tailErr.Length < 4000) tailErr.AppendLine(txt);
+                                Match pm = Regex.Match(txt, @"(\d{1,3}(?:\.\d+)?)%");
+                                if (pm.Success)
+                                {
+                                    double pVal;
+                                    if (double.TryParse(pm.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out pVal))
+                                    {
+                                        SetBackupProgress(Math.Min(99.5, pVal), defaultStage, txt, -1, -1, null);
+                                    }
+                                }
+                                else if (txt.IndexOf("passcode", StringComparison.OrdinalIgnoreCase) >= 0 || txt.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    SetBackupProgress(-1, "Hay nhap mat ma mo khoa / mat khau backup tren man hinh iPhone...", txt, -1, -1, null);
+                                    AddBackupLog(txt);
+                                }
+                                else if (txt.Length > 3)
+                                {
+                                    AddBackupLog(txt);
+                                }
+                            }
+                            else
+                            {
+                                if (line.Length < 512) line.Append(c);
+                            }
+                        }
+                    }
+                    catch { }
+                };
+
+                Task tOut = Task.Run(delegate() { readCharStream(proc.StandardOutput, false); });
+                Task tErr = Task.Run(delegate() { readCharStream(proc.StandardError, true); });
+
+                while (!proc.WaitForExit(300))
+                {
+                    if (IsBackupAborted())
+                    {
+                        KillBackupProcessTree(proc);
+                        throw new OperationCanceledException();
+                    }
+                }
+                try { Task.WaitAll(new[] { tOut, tErr }, 1500); } catch { }
+                lock (_backupLock) { _backup.activeProc = null; }
+                if (IsBackupAborted()) throw new OperationCanceledException();
+                if (proc.ExitCode != 0)
+                {
+                    string errTxt = tailErr.ToString().Trim();
+                    throw new InvalidOperationException("idevicebackup2 loi (ma " + proc.ExitCode + "): " + (string.IsNullOrEmpty(errTxt) ? "Kiem tra ket noi USB & Tin cay iPhone." : errTxt));
+                }
+            }
+        }
+
+        private int RunAbortableBackupCmdSoft(string exePath, string args, string workDir, int timeoutMs)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = exePath;
+            psi.Arguments = args;
+            psi.WorkingDirectory = workDir;
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+
+            using (Process proc = Process.Start(psi))
+            {
+                lock (_backupLock) { _backup.activeProc = proc; }
+                Task<string> tOut = proc.StandardOutput.ReadToEndAsync();
+                Task<string> tErr = proc.StandardError.ReadToEndAsync();
+                DateTime start = DateTime.UtcNow;
+                while (!proc.WaitForExit(250))
+                {
+                    if (IsBackupAborted())
+                    {
+                        KillBackupProcessTree(proc);
+                        throw new OperationCanceledException();
+                    }
+                    if ((DateTime.UtcNow - start).TotalMilliseconds > timeoutMs)
+                    {
+                        KillBackupProcessTree(proc);
+                        throw new TimeoutException("Qua thoi gian thuc thi lenh: " + Path.GetFileName(exePath));
+                    }
+                }
+                lock (_backupLock) { _backup.activeProc = null; }
+                try { tOut.Wait(250); } catch { }
+                try { tErr.Wait(250); } catch { }
+                return proc.ExitCode;
+            }
+        }
+
+        private void RunAbortableBackupCmd(string exePath, string args, string workDir, int timeoutMs)
+        {
+            int rc = RunAbortableBackupCmdSoft(exePath, args, workDir, timeoutMs);
+            if (rc != 0 && !IsBackupAborted())
+            {
+                throw new InvalidOperationException(Path.GetFileName(exePath) + " bao loi (ma " + rc + ").");
+            }
+        }
+
+        private Dictionary<string, object> StartRestoreJob(Dictionary<string, object> body)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            if (IsAnyJobBusy())
+            {
+                res["ok"] = false;
+                res["error"] = "Dang co tien trinh khac dang chay.";
+                return res;
+            }
+
+            string backupId = GetStr(body, "backupId").Trim();
+            string platform = GetStr(body, "platform").Trim().ToLowerInvariant();
+            string deviceId = GetStr(body, "deviceId").Trim();
+            List<string> categories = GetStrList(body, "categories");
+
+            string err;
+            string bDir = ResolveSafeBackupDir(backupId, out err);
+            if (string.IsNullOrEmpty(bDir))
+            {
+                res["ok"] = false;
+                res["error"] = err;
+                return res;
+            }
+            string metaPath = Path.Combine(bDir, "tt-backup-meta.json");
+            if (!File.Exists(metaPath))
+            {
+                res["ok"] = false;
+                res["error"] = "Thu muc nay thieu tt-backup-meta.json.";
+                return res;
+            }
+            Dictionary<string, object> meta = null;
+            try
+            {
+                meta = _json.DeserializeObject(File.ReadAllText(metaPath, Encoding.UTF8)) as Dictionary<string, object>;
+            }
+            catch { }
+            if (meta == null)
+            {
+                res["ok"] = false;
+                res["error"] = "Khong doc duoc thong tin ban sao luu.";
+                return res;
+            }
+            string metaPlat = GetStr(meta, "platform").ToLowerInvariant();
+            if (string.IsNullOrEmpty(platform)) platform = metaPlat;
+            if (platform != metaPlat)
+            {
+                res["ok"] = false;
+                res["error"] = "Ban sao luu la " + metaPlat + ", khong the khoi phuc sang " + platform + ".";
+                return res;
+            }
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua chon thiet bi dich dang cam cap USB.";
+                return res;
+            }
+
+            ToolPaths tp = LocateTools();
+            if (platform == "android" && (string.IsNullOrEmpty(tp.adbPath) || !File.Exists(tp.adbPath)))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua co ADB tren may tinh.";
+                return res;
+            }
+            if (platform == "ios" && (string.IsNullOrEmpty(tp.iosBackupPath) || !File.Exists(tp.iosBackupPath)))
+            {
+                res["ok"] = false;
+                res["error"] = "Chua co idevicebackup2 tren may tinh.";
+                return res;
+            }
+
+            long totalMetaBytes = GetLong(meta, "totalBytes", 0);
+            long nowMs = NowUnixMs();
+            lock (_backupLock)
+            {
+                _backup = new BackupJobState();
+                _backup.running = true;
+                _backup.mode = "restore";
+                _backup.platform = platform;
+                _backup.backupId = backupId;
+                _backup.targetDir = bDir;
+                _backup.deviceName = GetStr(meta, "deviceName");
+                _backup.model = GetStr(meta, "model");
+                _backup.serial = deviceId;
+                _backup.bytesTotal = totalMetaBytes;
+                _backup.startedAtMs = nowMs;
+                _backup.updatedAtMs = nowMs;
+                _backup.stageMsg = "Dang chuan bi khoi phuc...";
+                _backup.detail = backupId;
+                _backup.meta = meta;
+            }
+            AddBackupLog("Bat dau KHOI PHUC [" + platform.ToUpperInvariant() + "] " + backupId + " -> " + deviceId);
+
+            Task.Run(delegate()
+            {
+                try
+                {
+                    if (platform == "android")
+                    {
+                        ExecuteAndroidRestore(tp.adbPath, deviceId, bDir, categories.Count > 0 ? categories : GetStrList(meta, "categories"));
+                    }
+                    else
+                    {
+                        ExecuteIosRestore(tp.iosBackupPath, deviceId, bDir);
+                    }
+
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = true;
+                        _backup.pct = 100;
+                        _backup.pctExact = 100;
+                        _backup.bytesDone = _backup.bytesTotal;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Khoi phuc du lieu thanh cong (100%)";
+                        _backup.detail = platform == "ios" ? "iPhone dang khoi dong lai de hoan tat." : "Da cap nhat lai Thu vien anh tren may.";
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("HOAN TAT khoi phuc du lieu!");
+                }
+                catch (OperationCanceledException)
+                {
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = false;
+                        _backup.aborted = true;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Da dung khoi phuc theo yeu cau";
+                        _backup.error = "Da dung theo yeu cau nguoi dung.";
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("Da dung khoi phuc.");
+                }
+                catch (Exception ex)
+                {
+                    lock (_backupLock)
+                    {
+                        _backup.running = false;
+                        _backup.done = true;
+                        _backup.ok = false;
+                        _backup.speed = "0 MB/s";
+                        _backup.stageMsg = "Khoi phuc chua hoan tat";
+                        _backup.error = ex.Message;
+                        _backup.finishedAtMs = NowUnixMs();
+                        _backup.updatedAtMs = _backup.finishedAtMs;
+                    }
+                    AddBackupLog("[LOI] " + ex.Message);
+                }
+                finally
+                {
+                    lock (_backupLock) { _backup.activeProc = null; }
+                }
+            });
+
+            res["ok"] = true;
+            res["backupId"] = backupId;
+            return res;
+        }
+
+        private void ExecuteAndroidRestore(string adbPath, string serial, string bDir, List<string> categories)
+        {
+            Dictionary<string, string[]> folderMap = new Dictionary<string, string[]>();
+            folderMap["photos"] = new[] { "DCIM", "Pictures" };
+            folderMap["videos"] = new[] { "Movies" };
+            folderMap["downloads"] = new[] { "Download" };
+            folderMap["documents"] = new[] { "Documents" };
+            folderMap["audio"] = new[] { "Music", "Recordings", "Record", "Sounds", "MIUI/sound_recorder", "Podcasts" };
+            folderMap["zalo_media"] = new[] { "Zalo", "Android/media/com.zing.zalo", "Android/media/com.whatsapp", "Android/media/com.facebook.orca" };
+
+            string sdSrc = Path.Combine(bDir, "sdcard");
+            string adbDir = Path.GetDirectoryName(adbPath) ?? _toolsDir;
+
+            // Kiem tra bo nho trong tren dien thoai
+            string dfOut = RunCmd(adbPath, "-s \"" + serial + "\" shell \"df -k /sdcard 2>/dev/null | tail -n 1\"", 3000);
+            Match dfM = Regex.Match(dfOut ?? "", @"(\d+)\s+(\d+)\s+(\d+)\s+\d+%");
+            if (dfM.Success)
+            {
+                long freeKb;
+                if (long.TryParse(dfM.Groups[3].Value, out freeKb))
+                {
+                    long phoneFree = freeKb * 1024L;
+                    long needBytes = 0;
+                    int dummy;
+                    ComputeDirStats(bDir, out needBytes, out dummy);
+                    if (phoneFree > 0 && phoneFree < needBytes)
+                    {
+                        throw new InvalidOperationException("Bo nho dien thoai khong du trong de khoi phuc toan bo.");
+                    }
+                }
+            }
+
+            int totalSteps = Math.Max(1, categories.Count);
+            for (int cIdx = 0; cIdx < categories.Count; cIdx++)
+            {
+                if (IsBackupAborted()) throw new OperationCanceledException();
+                string cat = categories[cIdx];
+                double basePct = (cIdx * 90.0) / totalSteps;
+
+                if (folderMap.ContainsKey(cat) && Directory.Exists(sdSrc))
+                {
+                    string[] rels = folderMap[cat];
+                    for (int r = 0; r < rels.Length; r++)
+                    {
+                        if (IsBackupAborted()) throw new OperationCanceledException();
+                        string rel = rels[r];
+                        string relWin = rel.Replace('/', '\\');
+                        string localDir = Path.Combine(sdSrc, relWin);
+                        if (!Directory.Exists(localDir)) continue;
+                        string parentRelUnix = rel.Contains("/") ? rel.Substring(0, rel.LastIndexOf('/')) : "";
+                        string remoteParent = string.IsNullOrEmpty(parentRelUnix) ? "/sdcard/" : ("/sdcard/" + parentRelUnix + "/");
+                        string remoteFull = "/sdcard/" + rel;
+
+                        SetBackupProgress(basePct, "Dang chep tra " + rel + "...", "ADB push -> " + remoteFull, -1, -1, null);
+                        RunCmd(adbPath, "-s \"" + serial + "\" shell \"mkdir -p '" + remoteParent.TrimEnd('/') + "'\"", 3000);
+                        RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" push \"" + localDir + "\" \"" + remoteParent + "\"", adbDir, 3600000);
+                        AddBackupLog("Da chep tra " + remoteFull);
+                    }
+                }
+                else if (cat == "contacts_vcf")
+                {
+                    string vcfDir = Path.Combine(bDir, "contacts_vcf");
+                    if (Directory.Exists(vcfDir))
+                    {
+                        string[] vcfs = Directory.GetFiles(vcfDir, "*.vcf");
+                        if (vcfs.Length > 0)
+                        {
+                            RunCmd(adbPath, "-s \"" + serial + "\" shell \"mkdir -p '/sdcard/Download/TT_Restored_Contacts'\"", 3000);
+                            for (int v = 0; v < vcfs.Length; v++)
+                            {
+                                if (IsBackupAborted()) throw new OperationCanceledException();
+                                SetBackupProgress(basePct, "Dang chep danh ba .vcf...", Path.GetFileName(vcfs[v]), -1, -1, null);
+                                RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" push \"" + vcfs[v] + "\" \"/sdcard/Download/TT_Restored_Contacts/" + Path.GetFileName(vcfs[v]) + "\"", adbDir, 60000);
+                            }
+                            AddBackupLog("Da chep " + vcfs.Length + " file danh ba vao /sdcard/Download/TT_Restored_Contacts/");
+                        }
+                    }
+                }
+                else if (cat == "apks")
+                {
+                    string apkDir = Path.Combine(bDir, "apks");
+                    if (Directory.Exists(apkDir))
+                    {
+                        string[] apks = Directory.GetFiles(apkDir, "*.apk");
+                        for (int a = 0; a < apks.Length; a++)
+                        {
+                            if (IsBackupAborted()) throw new OperationCanceledException();
+                            SetBackupProgress(basePct, "Dang cai lai APK (" + (a + 1) + "/" + apks.Length + ")...", Path.GetFileName(apks[a]), -1, -1, null);
+                            RunAbortableBackupCmdSoft(adbPath, "-s \"" + serial + "\" install -r \"" + apks[a] + "\"", adbDir, 180000);
+                        }
+                        AddBackupLog("Da cai lai cac file APK (" + apks.Length + ").");
+                    }
+                }
+            }
+
+            SetBackupProgress(96.0, "Dang quet lai Thu vien anh tren dien thoai...", "MediaScanner", -1, -1, null);
+            RunCmd(adbPath, "-s \"" + serial + "\" shell \"content call --uri content://media/ --method scan_volume --arg external_primary\"", 8000);
+        }
+
+        private void ExecuteIosRestore(string iosBackupPath, string targetUdid, string bDir)
+        {
+            string iosDataDir = Path.Combine(bDir, "ios_data");
+            if (!Directory.Exists(iosDataDir))
+            {
+                throw new InvalidOperationException("Khong tim thay thu muc du lieu iOS trong ban sao luu.");
+            }
+            string sourceUdid = "";
+            try
+            {
+                string[] subDirs = Directory.GetDirectories(iosDataDir);
+                for (int i = 0; i < subDirs.Length; i++)
+                {
+                    if (File.Exists(Path.Combine(subDirs[i], "Manifest.db")) || File.Exists(Path.Combine(subDirs[i], "Info.plist")))
+                    {
+                        sourceUdid = Path.GetFileName(subDirs[i]);
+                        break;
+                    }
+                }
+            }
+            catch { }
+
+            string srcOpt = (!string.IsNullOrEmpty(sourceUdid) && !string.Equals(sourceUdid, targetUdid, StringComparison.OrdinalIgnoreCase))
+                ? ("-s \"" + sourceUdid + "\" ")
+                : "";
+            string args = "-u \"" + targetUdid + "\" " + srcOpt + "restore --system --settings --copy \"" + iosDataDir + "\"";
+            string workDir = Path.GetDirectoryName(iosBackupPath) ?? _sharedToolsDir;
+            SetBackupProgress(2.0, "Dang khoi phuc du lieu sang iPhone...", "Tat Find My iPhone neu may yeu cau", 0, -1, null);
+            RunStreamedIosProcess(iosBackupPath, args, workDir, "Dang khoi phuc iPhone (Apple MobileBackup2)...");
+        }
+
+        private Dictionary<string, object> GetBackupStatus()
+        {
+            lock (_backupLock)
+            {
+                Dictionary<string, object> res = new Dictionary<string, object>();
+                res["running"] = _backup.running;
+                res["done"] = _backup.done;
+                res["ok"] = _backup.ok;
+                res["aborted"] = _backup.aborted;
+                res["mode"] = _backup.mode;
+                res["platform"] = _backup.platform;
+                res["backupId"] = _backup.backupId;
+                res["targetDir"] = _backup.targetDir;
+                res["deviceName"] = _backup.deviceName;
+                res["model"] = _backup.model;
+                res["serial"] = _backup.serial;
+                res["stageMsg"] = _backup.stageMsg;
+                res["detail"] = _backup.detail;
+                res["error"] = _backup.error;
+                res["pct"] = _backup.pct;
+                res["pctExact"] = _backup.pctExact;
+                res["bytesDone"] = _backup.bytesDone;
+                res["bytesTotal"] = _backup.bytesTotal;
+                res["speed"] = _backup.speed;
+                res["filesDone"] = _backup.filesDone;
+                res["filesTotal"] = _backup.filesTotal;
+                res["startedAtMs"] = _backup.startedAtMs;
+                res["finishedAtMs"] = _backup.finishedAtMs;
+                res["updatedAtMs"] = _backup.updatedAtMs;
+                res["logs"] = _backup.logs.ToArray();
+                res["meta"] = _backup.meta;
+                return res;
+            }
+        }
+
+        private Dictionary<string, object> AbortBackupJob()
+        {
+            Process proc = null;
+            lock (_backupLock)
+            {
+                _backup.aborted = true;
+                proc = _backup.activeProc;
+            }
+            if (proc != null) KillBackupProcessTree(proc);
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            return res;
+        }
+
+        private Dictionary<string, object> ClearBackupState()
+        {
+            bool cleared = false;
+            lock (_backupLock)
+            {
+                if (!_backup.running)
+                {
+                    _backup = new BackupJobState();
+                    cleared = true;
+                }
+            }
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["cleared"] = cleared;
+            return res;
+        }
+
+        private Dictionary<string, object> ListBackups()
+        {
+            long freeBytes, totalBytes;
+            GetDriveSpace(_backupRootDir, out freeBytes, out totalBytes);
+            List<Dictionary<string, object>> items = new List<Dictionary<string, object>>();
+            long totalVaultBytes = 0;
+            int oldCount = 0;
+            long nowMs = NowUnixMs();
+
+            if (Directory.Exists(_backupRootDir))
+            {
+                string[] dirs = new string[0];
+                try { dirs = Directory.GetDirectories(_backupRootDir); } catch { }
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string metaPath = Path.Combine(dirs[i], "tt-backup-meta.json");
+                    if (!File.Exists(metaPath)) continue;
+                    try
+                    {
+                        Dictionary<string, object> meta = _json.DeserializeObject(File.ReadAllText(metaPath, Encoding.UTF8)) as Dictionary<string, object>;
+                        if (meta == null) continue;
+                        string folderName = Path.GetFileName(dirs[i]);
+                        meta["id"] = folderName;
+                        meta["path"] = dirs[i];
+                        long tb = GetLong(meta, "totalBytes", 0);
+                        long cMs = GetLong(meta, "createdAtMs", 0);
+                        if (cMs <= 0)
+                        {
+                            DateTime dt = Directory.GetCreationTimeUtc(dirs[i]);
+                            cMs = (long)(dt - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                            meta["createdAtMs"] = cMs;
+                        }
+                        int ageDays = (int)Math.Max(0, Math.Floor((nowMs - cMs) / 86400000.0));
+                        bool isOld = ageDays >= _backupRetentionDays;
+                        meta["ageDays"] = ageDays;
+                        meta["isOld"] = isOld;
+                        totalVaultBytes += Math.Max(0, tb);
+                        if (isOld) oldCount++;
+                        items.Add(meta);
+                    }
+                    catch { }
+                }
+            }
+
+            items.Sort(delegate(Dictionary<string, object> a, Dictionary<string, object> b)
+            {
+                long ma = GetLong(a, "createdAtMs", 0);
+                long mb = GetLong(b, "createdAtMs", 0);
+                return mb.CompareTo(ma);
+            });
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = true;
+            res["rootDir"] = _backupRootDir;
+            res["retentionDays"] = _backupRetentionDays;
+            res["driveFreeBytes"] = freeBytes;
+            res["driveTotalBytes"] = totalBytes;
+            res["totalVaultBytes"] = totalVaultBytes;
+            res["oldCount"] = oldCount;
+            res["items"] = items.ToArray();
+            return res;
+        }
+
+        private Dictionary<string, object> UpdateBackupMeta(Dictionary<string, object> body)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            string backupId = GetStr(body, "backupId").Trim();
+            string err;
+            string bDir = ResolveSafeBackupDir(backupId, out err);
+            if (string.IsNullOrEmpty(bDir))
+            {
+                res["ok"] = false;
+                res["error"] = err;
+                return res;
+            }
+            string metaPath = Path.Combine(bDir, "tt-backup-meta.json");
+            if (!File.Exists(metaPath))
+            {
+                res["ok"] = false;
+                res["error"] = "Khong tim thay tep tt-backup-meta.json.";
+                return res;
+            }
+            try
+            {
+                Dictionary<string, object> meta = _json.DeserializeObject(File.ReadAllText(metaPath, Encoding.UTF8)) as Dictionary<string, object>;
+                if (meta == null) throw new InvalidOperationException("Meta khong hop le.");
+                if (body != null && body.ContainsKey("ticketId")) meta["ticketId"] = GetStr(body, "ticketId").Trim();
+                if (body != null && body.ContainsKey("customerName")) meta["customerName"] = GetStr(body, "customerName").Trim();
+                if (body != null && body.ContainsKey("note")) meta["note"] = GetStr(body, "note").Trim();
+                meta["updatedAtMs"] = NowUnixMs();
+                File.WriteAllText(metaPath, _json.Serialize(meta), new UTF8Encoding(false));
+                res["ok"] = true;
+                res["meta"] = meta;
+            }
+            catch (Exception ex)
+            {
+                res["ok"] = false;
+                res["error"] = ex.Message;
+            }
+            return res;
+        }
+
+        private Dictionary<string, object> OpenBackupFolder(string backupId)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            string target = _backupRootDir;
+            if (!string.IsNullOrWhiteSpace(backupId))
+            {
+                string err;
+                string resolved = ResolveSafeBackupDir(backupId, out err);
+                if (string.IsNullOrEmpty(resolved))
+                {
+                    res["ok"] = false;
+                    res["error"] = err;
+                    return res;
+                }
+                target = resolved;
+            }
+            else
+            {
+                try { if (!Directory.Exists(target)) Directory.CreateDirectory(target); } catch { }
+            }
+            try { Process.Start("explorer.exe", "\"" + target + "\""); } catch { }
+            res["ok"] = true;
+            res["path"] = target;
+            return res;
+        }
+
+        private Dictionary<string, object> DeleteBackupFolder(string backupId)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            lock (_backupLock)
+            {
+                if (_backup.running && string.Equals(_backup.backupId, (backupId ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    res["ok"] = false;
+                    res["error"] = "Ban sao luu nay dang chay, khong the xoa.";
+                    return res;
+                }
+            }
+            string err;
+            string resolved = ResolveSafeBackupDir(backupId, out err);
+            if (string.IsNullOrEmpty(resolved))
+            {
+                res["ok"] = false;
+                res["error"] = err;
+                return res;
+            }
+            string metaPath = Path.Combine(resolved, "tt-backup-meta.json");
+            if (!File.Exists(metaPath))
+            {
+                res["ok"] = false;
+                res["error"] = "Thu muc khong chua tt-backup-meta.json — tu choi xoa de bao ve du lieu.";
+                return res;
+            }
+            try
+            {
+                Directory.Delete(resolved, true);
+                res["ok"] = true;
+                res["deleted"] = backupId;
+            }
+            catch (Exception ex)
+            {
+                res["ok"] = false;
+                res["error"] = "Khong xoa duoc thu muc: " + ex.Message;
+            }
             return res;
         }
     }
