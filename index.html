@@ -4612,10 +4612,12 @@ input:focus, select:focus, textarea:focus,
 
             <div class="sam-data-choice">
               <button type="button" class="sam-choice-btn is-keep active" id="sam-mode-keep" onclick="ttSamSetDataMode('keep')">
-                <strong>Giữ dữ liệu (HOME_CSC)</strong>
+                <strong>Giữ dữ liệu</strong>
+                <span>HOME_CSC</span>
               </button>
               <button type="button" class="sam-choice-btn is-wipe" id="sam-mode-wipe" onclick="ttSamSetDataMode('wipe')">
-                <strong>Xóa sạch máy (CSC)</strong>
+                <strong>Chạy trắng</strong>
+                <span>Xóa sạch · CSC</span>
               </button>
             </div>
 
@@ -4821,12 +4823,15 @@ input:focus, select:focus, textarea:focus,
               <div class="sam-data-choice mi-mode-grid" id="mi-mode-grid">
                 <button type="button" class="sam-choice-btn is-keep active" id="mi-mode-keep" onclick="ttMiSetDataMode('keep')">
                   <strong>Giữ dữ liệu</strong>
+                  <span id="mi-mode-keep-sub">Giữ nguyên dữ liệu</span>
                 </button>
                 <button type="button" class="sam-choice-btn is-wipe" id="mi-mode-wipe" onclick="ttMiSetDataMode('wipe')">
-                  <strong>Xóa sạch (giữ BL mở)</strong>
+                  <strong>Chạy trắng</strong>
+                  <span id="mi-mode-wipe-sub">Xóa sạch · giữ BL mở</span>
                 </button>
                 <button type="button" class="sam-choice-btn is-danger" id="mi-mode-lock" onclick="ttMiSetDataMode('wipe_lock')">
-                  <strong>Xóa sạch &amp; Khóa BL</strong>
+                  <strong>Chạy trắng &amp; Khóa BL</strong>
+                  <span>Xóa sạch &amp; khóa lại BL</span>
                 </button>
               </div>
 
@@ -5036,9 +5041,11 @@ input:focus, select:focus, textarea:focus,
               <div class="sam-data-choice" id="oem-mode-grid">
                 <button type="button" class="sam-choice-btn is-keep active" id="oem-mode-keep" onclick="ttOemSetDataMode('keep')">
                   <strong>Giữ dữ liệu</strong>
+                  <span id="oem-mode-keep-sub">Giữ dữ liệu khách</span>
                 </button>
                 <button type="button" class="sam-choice-btn is-wipe" id="oem-mode-wipe" onclick="ttOemSetDataMode('wipe')">
-                  <strong>Xóa sạch máy</strong>
+                  <strong>Chạy trắng</strong>
+                  <span id="oem-mode-wipe-sub">Xóa sạch máy</span>
                 </button>
               </div>
 
@@ -6182,10 +6189,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2575"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2580"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2575';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2580';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -18975,6 +18982,9 @@ if ('serviceWorker' in navigator) {
 .mi-mode-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.mi-mode-grid.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .mi-method-picker {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -19020,7 +19030,7 @@ if ('serviceWorker' in navigator) {
 .mi-method-btn.active .mi-meth-tag { color: #6ee7b7; }
 .mi-method-btn.is-edl-active .mi-meth-tag { color: #fca5a5; }
 @media (max-width: 720px) {
-  .mi-method-picker, .mi-mode-grid { grid-template-columns: 1fr; }
+  .mi-method-picker, .mi-mode-grid, .mi-mode-grid.is-two-col { grid-template-columns: 1fr; }
 }
 .oem-otg-row {
   display: flex;
@@ -20954,7 +20964,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const TT_REQUIRED_BRIDGE_VER = '2.10.1';
+  const TT_REQUIRED_BRIDGE_VER = '2.10.2';
 
   const FL_ICONS = {
     key: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#7dd3fc"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -24064,8 +24074,8 @@ input:focus, select:focus, textarea:focus {
     const d = sam.detected || { name: 'Samsung', modelCode: '' };
     const ok = typeof window.ttConfirm === 'function'
       ? await window.ttConfirm({
-          title: isWipe ? 'CẢNH BÁO XÓA SẠCH DỮ LIỆU & UP ROM' : `Xác nhận Up ROM — ${d.modelCode}`,
-          message: `Thiết bị: ${d.name} (${d.modelCode})\nFirmware: ${sam.fw.build} (${sam.fw.csc})\nChế độ dữ liệu: ${isWipe ? 'XÓA SẠCH MÁY (CSC)' : 'GIỮ DỮ LIỆU KHÁCH (HOME_CSC)'}\n\nKhông rút cáp USB hoặc đóng tab trong suốt quá trình nạp!`,
+          title: isWipe ? 'CẢNH BÁO CHẠY TRẮNG (XÓA SẠCH) & UP ROM' : `Xác nhận Up ROM — ${d.modelCode}`,
+          message: `Thiết bị: ${d.name} (${d.modelCode})\nFirmware: ${sam.fw.build} (${sam.fw.csc})\nChế độ dữ liệu: ${isWipe ? 'CHẠY TRẮNG — XÓA SẠCH MÁY (CSC)' : 'GIỮ DỮ LIỆU KHÁCH (HOME_CSC)'}\n\nKhông rút cáp USB hoặc đóng tab trong suốt quá trình nạp!`,
           confirmText: 'Bắt đầu tự động',
           cancelText: 'Kiểm tra lại',
           variant: isWipe ? 'danger' : 'primary'
@@ -24407,7 +24417,9 @@ input:focus, select:focus, textarea:focus {
     const strategy = miResolveStrategy(mi.detected);
     const isSide = strategy.mode === 'sideload';
     const stages = isSide
-      ? ['Xác thực miotaV3', 'Truyền gói ROM', 'Cài đặt trên máy', 'Hoàn tất (PASS)']
+      ? (mi.dataMode === 'wipe'
+          ? ['Xác thực & Format Data', 'Truyền gói ROM', 'Cài đặt trên máy', 'Hoàn tất (PASS)']
+          : ['Xác thực miotaV3', 'Truyền gói ROM', 'Cài đặt trên máy', 'Hoàn tất (PASS)'])
       : ['Kiểm tra & ARB', 'Giải nén .tgz', 'Nạp Fastboot', 'Hoàn tất (PASS)'];
     const wrap = document.getElementById('mi-pipeline');
     if (wrap) {
@@ -24609,15 +24621,23 @@ input:focus, select:focus, textarea:focus {
 
     const isFastbootStrategy = strategy.mode === 'fastboot';
     const isSideloadStrategy = strategy.mode === 'sideload';
+    const showModes = isFastbootStrategy || isSideloadStrategy;
+    if (isSideloadStrategy && mi.dataMode === 'wipe_lock') {
+      window.ttMiSetDataMode('wipe');
+    }
     const modeGrid = document.getElementById('mi-mode-grid');
     const sideNotice = document.getElementById('mi-sideload-notice');
-    if (modeGrid) modeGrid.style.display = isFastbootStrategy ? '' : 'none';
-    if (sideNotice) {
-      sideNotice.style.display = isSideloadStrategy ? '' : 'none';
-      if (isSideloadStrategy) {
-        sideNotice.textContent = 'Chế độ Mi Assistant (.zip) — chạy được cả khi khóa Bootloader.';
-      }
+    if (modeGrid) {
+      modeGrid.style.display = showModes ? '' : 'none';
+      modeGrid.classList.toggle('is-two-col', isSideloadStrategy);
     }
+    const bLock = document.getElementById('mi-mode-lock');
+    if (bLock) bLock.style.display = isFastbootStrategy ? '' : 'none';
+    const kSub = document.getElementById('mi-mode-keep-sub');
+    if (kSub) kSub.textContent = isSideloadStrategy ? 'Giữ nguyên dữ liệu' : 'flash_all_except_storage';
+    const wSub = document.getElementById('mi-mode-wipe-sub');
+    if (wSub) wSub.textContent = isSideloadStrategy ? 'Tự Format Data + nạp' : 'Xóa sạch · giữ BL mở';
+    if (sideNotice) sideNotice.style.display = 'none';
 
     const btnStart = document.getElementById('mi-btn-start');
     const btnAbort = document.getElementById('mi-btn-abort');
@@ -25184,6 +25204,9 @@ input:focus, select:focus, textarea:focus {
 
   window.ttMiSetDataMode = function(mode) {
     if (window.__ttMiRunning) return;
+    if (mode === 'wipe_lock' && mi.detected && miResolveStrategy(mi.detected).mode === 'sideload') {
+      mode = 'wipe';
+    }
     mi.dataMode = (mode === 'wipe' || mode === 'wipe_lock') ? mode : 'keep';
     const bKeep = document.getElementById('mi-mode-keep');
     const bWipe = document.getElementById('mi-mode-wipe');
@@ -25191,6 +25214,7 @@ input:focus, select:focus, textarea:focus {
     if (bKeep) bKeep.classList.toggle('active', mi.dataMode === 'keep');
     if (bWipe) bWipe.classList.toggle('active', mi.dataMode === 'wipe');
     if (bLock) bLock.classList.toggle('active', mi.dataMode === 'wipe_lock');
+    miRenderPipeline();
   };
 
   window.ttMiAction = async function(action) {
@@ -25435,7 +25459,7 @@ input:focus, select:focus, textarea:focus {
         if (fPct) fPct.textContent = '100%';
         miShowResultModal('pass', {
           subText: subParts.join(' · '),
-          noteText: 'Máy đang tự khởi động lại — có thể rút cáp USB.'
+          noteText: st.detail || 'Máy đang tự khởi động lại — có thể rút cáp USB.'
         });
         samSetBadge('mi-s3-badge', 'THÀNH CÔNG (PASS ✓)', 'is-ok');
         miRenderSteps();
@@ -25522,22 +25546,32 @@ input:focus, select:focus, textarea:focus {
     }
     const isSideload = strategy.mode === 'sideload';
     const flashKind = strategy.mode;
+    const effectiveDataMode = (isSideload && mi.dataMode === 'wipe_lock') ? 'wipe' : mi.dataMode;
     let confirmLock = false;
 
-    if (!isSideload && mi.dataMode === 'wipe_lock') {
+    if (!isSideload && effectiveDataMode === 'wipe_lock') {
       confirmLock = await window.ttConfirm({
-        title: 'Xác nhận Khóa lại Bootloader',
-        message: 'CẢNH BÁO NGUY HIỂM: Bạn đang chọn XÓA SẠCH & KHÓA LẠI BOOTLOADER (flash_all_lock).\n\nNếu máy này chạy ROM khác vùng gốc (ví dụ máy Nội địa China nạp ROM Global) mà khóa lại Bootloader sẽ BỊ BRICK ("The system has been destroyed")!\n\nChỉ bấm Khóa nếu chắc chắn 100% ROM trùng đúng vùng gốc theo máy.',
+        title: 'Xác nhận Chạy trắng & Khóa Bootloader',
+        message: 'CẢNH BÁO NGUY HIỂM: Bạn đang chọn CHẠY TRẮNG & KHÓA LẠI BOOTLOADER (flash_all_lock).\n\nNếu máy này chạy ROM khác vùng gốc (ví dụ máy Nội địa China nạp ROM Global) mà khóa lại Bootloader sẽ BỊ BRICK ("The system has been destroyed")!\n\nChỉ bấm Khóa nếu chắc chắn 100% ROM trùng đúng vùng gốc theo máy.',
         confirmText: 'Tôi hiểu rủi ro, tiếp tục',
         cancelText: 'Hủy',
         variant: 'danger'
       });
       if (!confirmLock) return;
-    } else if (!isSideload && mi.dataMode === 'wipe') {
+    } else if (!isSideload && effectiveDataMode === 'wipe') {
       const ok = await window.ttConfirm({
-        title: 'Xác nhận Xóa sạch máy',
-        message: 'Chế độ Xóa sạch máy (flash_all) sẽ xóa toàn bộ dữ liệu khách 100% và giữ Bootloader mở.',
-        confirmText: 'Xác nhận nạp',
+        title: 'Xác nhận Chạy trắng (Xóa sạch máy)',
+        message: 'Chế độ Chạy trắng (flash_all) sẽ xóa toàn bộ dữ liệu khách 100% và giữ Bootloader mở.',
+        confirmText: 'Xác nhận chạy trắng',
+        cancelText: 'Hủy',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    } else if (isSideload && effectiveDataMode === 'wipe') {
+      const ok = await window.ttConfirm({
+        title: 'Xác nhận Chạy trắng (Mi Assistant)',
+        message: 'App sẽ xác thực file ROM với máy chủ Xiaomi trước, sau đó tự gửi lệnh Format Data (XÓA SẠCH 100% dữ liệu khách) rồi nạp ROM .zip.\n\nHãy đảm bảo đã sao lưu dữ liệu quan trọng trước khi tiếp tục.',
+        confirmText: 'Xác nhận chạy trắng',
         cancelText: 'Hủy',
         variant: 'danger'
       });
@@ -25570,7 +25604,7 @@ input:focus, select:focus, textarea:focus {
         body: JSON.stringify({
           codename,
           build: mi.fw.version || '',
-          dataMode: mi.dataMode,
+          dataMode: effectiveDataMode,
           localPath: mi.fw.localPath,
           flashKind,
           confirmLock
@@ -26063,8 +26097,19 @@ input:focus, select:focus, textarea:focus {
     if (s3) s3.classList.toggle('is-head-only', !showS3Work);
     oemRenderMethodPicker(strategy);
 
+    const showModes = !strategy.isEdl && strategy.mode !== 'pending';
     const modeGrid = document.getElementById('oem-mode-grid');
-    if (modeGrid) modeGrid.style.display = strategy.mode === 'fastboot' ? '' : 'none';
+    if (modeGrid) modeGrid.style.display = showModes ? '' : 'none';
+    const kSub = document.getElementById('oem-mode-keep-sub');
+    const wSub = document.getElementById('oem-mode-wipe-sub');
+    if (kSub) kSub.textContent = strategy.mode === 'dload_otg' ? 'dload thường tự xóa' : 'Giữ dữ liệu khách';
+    if (wSub) {
+      wSub.textContent = strategy.mode === 'fastboot'
+        ? 'Xóa sạch máy'
+        : (strategy.mode === 'sideload'
+            ? 'Format trên máy sau nạp'
+            : (strategy.mode === 'ota_push' ? 'Xóa trên máy sau khi cài' : 'Xóa sạch máy'));
+    }
 
     const subBar = document.getElementById('oem-ota-submode');
     const subPush = document.getElementById('oem-sub-push');
@@ -26432,6 +26477,7 @@ input:focus, select:focus, textarea:focus {
       oem.lastRunMeta = null;
       oem.disconnectStreak = 0;
       oem.otaSubmode = brandId === 'honor' ? 'dload_otg' : 'ota_push';
+      oem.dataMode = 'keep';
       const cancelDlBtn = document.getElementById('oem-btn-cancel-dl');
       if (cancelDlBtn) cancelDlBtn.style.display = 'none';
       const dlWrap = document.getElementById('oem-dl-progress-wrap');
@@ -26909,11 +26955,49 @@ input:focus, select:focus, textarea:focus {
       if (typeof toast === 'function') toast(strategy.detail, 'warning');
       return;
     }
+    const bName = oemMeta().name;
     if (strategy.mode === 'fastboot' && oem.dataMode === 'wipe') {
       const ok = await window.ttConfirm({
-        title: 'Xác nhận Xóa sạch máy',
-        message: 'Chế độ Xóa sạch máy qua Fastboot sẽ xóa toàn bộ dữ liệu khách hàng 100%.',
-        confirmText: 'Xác nhận nạp',
+        title: 'Xác nhận Chạy trắng (Xóa sạch máy)',
+        message: 'Chế độ Chạy trắng qua Fastboot sẽ xóa toàn bộ dữ liệu khách hàng 100%.',
+        confirmText: 'Xác nhận chạy trắng',
+        cancelText: 'Hủy',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    } else if (strategy.mode === 'sideload' && oem.dataMode === 'wipe') {
+      const ok = await window.ttConfirm({
+        title: 'Xác nhận Chạy trắng (ADB Sideload)',
+        message: `Do máy ${bName} đang khóa Bootloader nên PC không tự xóa từ xa được. App sẽ nạp ROM qua ADB Sideload trước, sau đó trên màn hình Recovery của máy bạn hãy bấm chọn Wipe data / Format data để hoàn tất chạy trắng.`,
+        confirmText: 'Tiếp tục nạp',
+        cancelText: 'Hủy',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    } else if (strategy.mode === 'ota_push' && oem.dataMode === 'wipe') {
+      const ok = await window.ttConfirm({
+        title: 'Xác nhận Chạy trắng (Đẩy OTA)',
+        message: `Bước 1: App chép file ROM vào /sdcard/ để bạn bấm Cài đặt cục bộ trên ${bName}.\nBước 2: Sau khi máy cài xong ROM mới, bạn mới vào Đặt lại gốc / Format data để chạy trắng (không xóa trước kẻo mất file ROM vừa chép).`,
+        confirmText: 'Tiếp tục chép ROM',
+        cancelText: 'Hủy',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    } else if (strategy.mode === 'dload_otg' && oem.dataMode === 'wipe') {
+      const ok = await window.ttConfirm({
+        title: 'Xác nhận Chạy trắng (Honor dload)',
+        message: 'App sẽ chép chuẩn dload/UPDATE.APP ra USB OTG để chạy Force Upgrade (giữ 3 nút Vol+ Vol- Nguồn). Nếu nạp xong vẫn còn dữ liệu cũ, hãy chọn Wipe data / Factory reset trong Recovery.',
+        confirmText: 'Tiếp tục chép USB',
+        cancelText: 'Hủy',
+        variant: 'danger'
+      });
+      if (!ok) return;
+    } else if (strategy.mode === 'dload_otg' && oem.dataMode === 'keep') {
+      const ok = await window.ttConfirm({
+        title: 'Cảnh báo chế độ Honor dload',
+        message: 'Nhiều gói ROM Honor chạy qua dload (3 nút USB OTG) sẽ TỰ XÓA TRẮNG DỮ LIỆU theo mặc định của hãng, PC không ép giữ dữ liệu được.\n\nHãy sao lưu máy khách ở tab Sao lưu máy trước hoặc chuyển sang ADB Sideload.',
+        confirmText: 'Tôi đã sao lưu, tiếp tục',
+        cancelText: 'Hủy',
         variant: 'danger'
       });
       if (!ok) return;
@@ -26992,7 +27076,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const REQUIRED_BRIDGE_VER = '2.10.1';
+  const REQUIRED_BRIDGE_VER = '2.10.2';
 
   const CAT_LABELS = {
     photos: 'Ảnh / Camera / Màn hình',

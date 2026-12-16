@@ -1393,8 +1393,8 @@ namespace TTMobileBridge
                     string prevStamp = File.ReadAllText(okMarker, Encoding.UTF8).Trim();
                     bool hasAp = FindPrefix(targetDir, "AP_") != null;
                     bool hasChosenCsc = normMode == "wipe"
-                        ? (FindPrefix(targetDir, "CSC_") != null || FindPrefix(targetDir, "HOME_CSC_") != null)
-                        : (FindPrefix(targetDir, "HOME_CSC_") != null || FindPrefix(targetDir, "CSC_") != null);
+                        ? (FindPrefix(targetDir, "CSC_") != null)
+                        : (FindPrefix(targetDir, "HOME_CSC_") != null);
                     if (prevStamp == stamp && hasAp && hasChosenCsc)
                     {
                         if (log != null) log("\u0110\u00e3 c\u00f3 s\u1eb5n c\u00e1c file gi\u1ea3i n\u00e9n h\u1ee3p l\u1ec7 trong " + targetDir);
@@ -2552,6 +2552,8 @@ namespace TTMobileBridge
         public string ExpectedProductPattern = "";
         public int RomAntiVersion = -1;
         public long TotalBytes = 0;
+        public bool HasWipeCommand = false;
+        public bool HasLockCommand = false;
         public List<XiaomiFastbootStep> Steps = new List<XiaomiFastbootStep>();
     }
 
@@ -2582,6 +2584,18 @@ namespace TTMobileBridge
                 if (File.Exists(p)) return p;
             }
             return "";
+        }
+
+        public static string ResolveScriptPath(string localPath, string workRoot, string dataMode)
+        {
+            if (!string.IsNullOrEmpty(localPath) && localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
+            {
+                string dir = Path.GetDirectoryName(localPath) ?? "";
+                string sibling = FindScriptPath(dir, dataMode);
+                if (!string.IsNullOrEmpty(sibling)) return sibling;
+                return localPath;
+            }
+            return FindScriptPath(workRoot, dataMode);
         }
 
         private static List<string> TokenizeArgs(string cmdLine)
@@ -2676,10 +2690,27 @@ namespace TTMobileBridge
                 bool isLockCmd = (verb == "oem" && toks.Count > 1 && toks[1].Equals("lock", StringComparison.OrdinalIgnoreCase)) ||
                                  (verb == "flashing" && toks.Count > 1 && toks[1].Equals("lock", StringComparison.OrdinalIgnoreCase));
 
+                string partTok = toks.Count > 1 ? toks[1].ToLowerInvariant() : "";
+                bool isWipeCmd = verb == "-w" ||
+                                 ((verb == "erase" || verb == "flash" || verb == "format") && (partTok == "userdata" || partTok == "metadata"));
+                for (int wi = 1; wi < toks.Count && !isWipeCmd; wi++)
+                {
+                    if (toks[wi] == "-w") isWipeCmd = true;
+                }
+                if (isWipeCmd)
+                {
+                    if (dataMode != "wipe" && dataMode != "wipe_lock")
+                    {
+                        throw new InvalidOperationException("Kich ban .bat chua lenh xoa du lieu (" + string.Join(" ", toks.ToArray()) + ") nhung ban dang chon 'Giu du lieu'. Hay chon 'Chay trang' hoac dung goi ROM co flash_all_except_storage.bat!");
+                    }
+                    plan.HasWipeCommand = true;
+                }
+
                 if (isLockCmd && (dataMode != "wipe_lock" || !confirmLock))
                 {
                     continue;
                 }
+                if (isLockCmd) plan.HasLockCommand = true;
 
                 XiaomiFastbootStep step = new XiaomiFastbootStep();
                 step.IsLockCommand = isLockCmd;
@@ -3780,7 +3811,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.10.1";
+        public const string BRIDGE_VERSION = "2.10.2";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private const string IOS_TOOLS_URL = "https://github.com/jrjr/libimobiledevice-windows/releases/download/v20261213-74585f8/libimobile-suite-latest_w64.zip";
         private const string IOS_TOOLS_SHA256 = "7a2909a079e157439b6e89200a82befe39e6d10564a236f246baa8531dee071f";
@@ -6720,6 +6751,54 @@ namespace TTMobileBridge
                 }
 
                 AddFlashLog("Buoc 1/5: Kiem tra file ROM " + Path.GetFileName(localPath));
+                bool preHasAp = false;
+                bool preHasNormalCsc = false;
+                bool preHasHomeCsc = false;
+                if (localPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        using (ZipArchive za = ZipFile.OpenRead(localPath))
+                        {
+                            for (int zi = 0; zi < za.Entries.Count; zi++)
+                            {
+                                string en = za.Entries[zi].Name;
+                                if (string.IsNullOrEmpty(en)) continue;
+                                if (!en.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) && !en.EndsWith(".tar.md5", StringComparison.OrdinalIgnoreCase)) continue;
+                                if (en.StartsWith("AP_", StringComparison.OrdinalIgnoreCase)) preHasAp = true;
+                                else if (en.StartsWith("HOME_CSC_", StringComparison.OrdinalIgnoreCase)) preHasHomeCsc = true;
+                                else if (en.StartsWith("CSC_", StringComparison.OrdinalIgnoreCase)) preHasNormalCsc = true;
+                            }
+                        }
+                    }
+                    catch (Exception zex)
+                    {
+                        FailFlash("File ZIP ROM Samsung khong hop le: " + zex.Message);
+                        return;
+                    }
+                }
+                else
+                {
+                    string preDir = Path.GetDirectoryName(localPath) ?? "";
+                    preHasAp = !string.IsNullOrEmpty(FindTarPrefix(preDir, "AP_"));
+                    preHasNormalCsc = !string.IsNullOrEmpty(FindTarPrefix(preDir, "CSC_"));
+                    preHasHomeCsc = !string.IsNullOrEmpty(FindTarPrefix(preDir, "HOME_CSC_"));
+                }
+                if (!preHasAp)
+                {
+                    FailFlash("Khong tim thay file AP_*.tar.md5 trong goi ROM: " + Path.GetFileName(localPath));
+                    return;
+                }
+                if (dataMode == "wipe" && !preHasNormalCsc)
+                {
+                    FailFlash("Goi ROM khong co file CSC_*.tar.md5 de chay trang (chi co " + (preHasHomeCsc ? "HOME_CSC_" : "AP_") + "). Hay chon 'Giu du lieu' hoac dung goi ROM day du 5 file.");
+                    return;
+                }
+                if (dataMode != "wipe" && !preHasHomeCsc && preHasNormalCsc)
+                {
+                    FailFlash("Goi ROM khong co file HOME_CSC_*.tar.md5 de giu du lieu (chi co CSC_ se xoa sach may). Hay chon 'Chay trang' hoac dung goi ROM day du 5 file.");
+                    return;
+                }
                 SetFlashProgress(0, -1, 10, "—", "Dang kiem tra cong Download Mode...");
 
                 // Stage 1: Ensure Download Mode
@@ -6802,9 +6881,27 @@ namespace TTMobileBridge
                 string blFile = FindTarPrefix(targetWork, "BL_");
                 string apFile = FindTarPrefix(targetWork, "AP_");
                 string cpFile = FindTarPrefix(targetWork, "CP_");
-                string cscFile = dataMode == "wipe"
-                    ? (FindTarPrefix(targetWork, "CSC_") ?? FindTarPrefix(targetWork, "HOME_CSC_"))
-                    : (FindTarPrefix(targetWork, "HOME_CSC_") ?? FindTarPrefix(targetWork, "CSC_"));
+                string normalCsc = FindTarPrefix(targetWork, "CSC_");
+                string homeCsc = FindTarPrefix(targetWork, "HOME_CSC_");
+                string cscFile = null;
+                if (dataMode == "wipe")
+                {
+                    if (string.IsNullOrEmpty(normalCsc))
+                    {
+                        FailFlash("Goi ROM khong co file CSC_*.tar.md5 de chay trang (chi co " + (string.IsNullOrEmpty(homeCsc) ? "AP_" : "HOME_CSC_") + "). Hay chon 'Giu du lieu' hoac dung goi ROM day du 5 file.");
+                        return;
+                    }
+                    cscFile = normalCsc;
+                }
+                else
+                {
+                    if (string.IsNullOrEmpty(homeCsc) && !string.IsNullOrEmpty(normalCsc))
+                    {
+                        FailFlash("Goi ROM khong co file HOME_CSC_*.tar.md5 de giu du lieu (chi co CSC_ se xoa sach may). Hay chon 'Chay trang' hoac dung goi ROM day du 5 file.");
+                        return;
+                    }
+                    cscFile = homeCsc;
+                }
 
                 if (string.IsNullOrEmpty(apFile))
                 {
@@ -9542,6 +9639,14 @@ namespace TTMobileBridge
                 }
             }
 
+            string normMode = string.Equals(dataMode, "wipe_lock", StringComparison.OrdinalIgnoreCase)
+                ? "wipe_lock"
+                : (string.Equals(dataMode, "wipe", StringComparison.OrdinalIgnoreCase) ? "wipe" : "keep");
+            if (string.Equals(flashKind, "sideload", StringComparison.OrdinalIgnoreCase) && normMode == "wipe_lock")
+            {
+                normMode = "wipe";
+            }
+
             lock (_miFlashLock)
             {
                 if (_miFlash.running)
@@ -9555,14 +9660,14 @@ namespace TTMobileBridge
                 _miFlash.running = true;
                 _miFlash.model = codename;
                 _miFlash.build = build;
-                _miFlash.dataMode = string.IsNullOrEmpty(dataMode) ? "keep" : dataMode;
+                _miFlash.dataMode = normMode;
                 _miFlash.stageIdx = 0;
                 _miFlash.startedAtMs = NowUnixMs();
                 _miFlash.updatedAtMs = _miFlash.startedAtMs;
                 _miFlash.stageMsg = "Dang kiem tra thiet bi & goi ROM Xiaomi...";
             }
 
-            Task.Run(delegate { ExecuteXiaomiFlashPipeline(codename, build, string.IsNullOrEmpty(dataMode) ? "keep" : dataMode, localPath, flashKind, confirmLock); });
+            Task.Run(delegate { ExecuteXiaomiFlashPipeline(codename, build, normMode, localPath, flashKind, confirmLock); });
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = true;
             return res;
@@ -9574,7 +9679,7 @@ namespace TTMobileBridge
             {
                 if (flashKind == "sideload")
                 {
-                    ExecuteXiaomiSideloadPipeline(codename, localPath);
+                    ExecuteXiaomiSideloadPipeline(codename, localPath, dataMode);
                 }
                 else
                 {
@@ -9600,7 +9705,7 @@ namespace TTMobileBridge
             }
         }
 
-        private void ExecuteXiaomiSideloadPipeline(string codename, string zipPath)
+        private void ExecuteXiaomiSideloadPipeline(string codename, string zipPath, string dataMode)
         {
             if (!zipPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || zipPath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
             {
@@ -9640,7 +9745,7 @@ namespace TTMobileBridge
             {
                 throw new InvalidOperationException("Chua thay may Xiaomi o che do Recovery -> Connect with MIAssistant.");
             }
-            string ser = Convert.ToString(cur.ContainsKey("adbSerial") ? cur["adbSerial"] : cur["serial"]);
+            string ser = Convert.ToString((cur.ContainsKey("adbSerial") && !string.IsNullOrEmpty(Convert.ToString(cur["adbSerial"]))) ? cur["adbSerial"] : cur["serial"]);
             Dictionary<string, string> info = MiAssistantAdbClient.ReadDeviceInfo(ser);
 
             FileInfo fi = new FileInfo(zipPath);
@@ -9713,6 +9818,46 @@ namespace TTMobileBridge
                 }
             }
 
+            bool isWipe = string.Equals(dataMode, "wipe", StringComparison.OrdinalIgnoreCase) || string.Equals(dataMode, "wipe_lock", StringComparison.OrdinalIgnoreCase);
+            if (isWipe)
+            {
+                AddMiFlashLog("Xac thuc ROM hop le! Dang chay trang (Format Data) qua Mi Assistant...");
+                SetMiFlashProgress(0, 0, 10, "0 MB/s", "Dang chay trang (Format Data) qua Mi Assistant...", "format-data:", 0, 0);
+                string fmtOut = "";
+                try
+                {
+                    fmtOut = MiAssistantAdbClient.QueryCommand(ser, "format-data:", 30000);
+                }
+                catch (Exception fex)
+                {
+                    throw new InvalidOperationException("Khong the tu Format Data qua Mi Assistant (" + fex.Message + "). Hay chon Wipe Data thu cong tren Recovery roi nap lai.");
+                }
+                if (!string.IsNullOrEmpty(fmtOut) &&
+                    (fmtOut.IndexOf("fail", StringComparison.OrdinalIgnoreCase) >= 0 || fmtOut.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    throw new InvalidOperationException("Mi Recovery tu choi lenh Format Data (" + fmtOut + "). Hay chon Wipe Data thu cong tren Recovery roi nap lai.");
+                }
+                AddMiFlashLog("Da Format Data thanh cong" + (string.IsNullOrEmpty(fmtOut) ? "." : (": " + fmtOut)));
+                Thread.Sleep(1500);
+                Dictionary<string, object> afterFmt = DetectXiaomi();
+                if (!Convert.ToBoolean(afterFmt["connected"]) || !Convert.ToBoolean(afterFmt["inSideload"]))
+                {
+                    for (int fw = 0; fw < 45; fw++)
+                    {
+                        if (IsMiAborted()) throw new OperationCanceledException();
+                        SetMiFlashProgress(0, 0, 11, "0 MB/s", "Da xoa sach — cho may san sang Mi Assistant... (" + (fw + 1) + "/45s)", "Neu may thoat, chon lai 'Connect with MIAssistant' tren dien thoai", 0, 0);
+                        Thread.Sleep(1000);
+                        afterFmt = DetectXiaomi();
+                        if (Convert.ToBoolean(afterFmt["connected"]) && Convert.ToBoolean(afterFmt["inSideload"])) break;
+                    }
+                    if (!Convert.ToBoolean(afterFmt["connected"]) || !Convert.ToBoolean(afterFmt["inSideload"]))
+                    {
+                        throw new InvalidOperationException("Da xoa sach du lieu (Format Data) nhung may chua quay lai 'Connect with MIAssistant'. Hay chon lai tren dien thoai roi bam Bat dau (chon Giu du lieu vi may da duoc xoa sach).");
+                    }
+                }
+                ser = Convert.ToString((afterFmt.ContainsKey("adbSerial") && !string.IsNullOrEmpty(Convert.ToString(afterFmt["adbSerial"]))) ? afterFmt["adbSerial"] : afterFmt["serial"]);
+            }
+
             AddMiFlashLog("Xac thuc Xiaomi miotaV3 thanh cong! Bat dau nap qua Mi Assistant...");
             bool ok = MiAssistantAdbClient.RunSideload(
                 ser,
@@ -9739,8 +9884,12 @@ namespace TTMobileBridge
                 _miFlash.pct = 100;
                 _miFlash.pctExact = 100;
                 _miFlash.speed = "0 MB/s";
-                _miFlash.stageMsg = "Hoan tat nap ROM Xiaomi qua Mi Assistant (PASS!)";
-                _miFlash.detail = "Thiet bi dang tu khoi dong lai";
+                _miFlash.stageMsg = isWipe
+                    ? "Da chay trang & nap ROM Xiaomi thanh cong (PASS!)"
+                    : "Hoan tat nap ROM Xiaomi giu du lieu (PASS!)";
+                _miFlash.detail = isWipe
+                    ? "Da xoa sach (Format Data) va nap xong ROM — thiet bi dang tu khoi dong lai."
+                    : "Da nap xong ROM (giu du lieu) — thiet bi dang tu khoi dong lai.";
                 _miFlash.finishedAtMs = NowUnixMs();
                 _miFlash.updatedAtMs = _miFlash.finishedAtMs;
             }
@@ -9820,9 +9969,7 @@ namespace TTMobileBridge
                 throw new InvalidOperationException("File .zip la Recovery ROM — vui long dua may vao Mi Assistant hoac chon file Fastboot .tgz/.bat.");
             }
 
-            string batPath = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
-                ? localPath
-                : XiaomiFastbootScriptParser.FindScriptPath(workRoot, dataMode);
+            string batPath = XiaomiFastbootScriptParser.ResolveScriptPath(localPath, workRoot, dataMode);
             if (string.IsNullOrEmpty(batPath))
             {
                 throw new InvalidOperationException(dataMode == "keep"
@@ -9831,6 +9978,14 @@ namespace TTMobileBridge
             }
 
             XiaomiFastbootPlan plan = XiaomiFastbootScriptParser.Parse(batPath, dataMode, confirmLock);
+            if ((dataMode == "wipe" || dataMode == "wipe_lock") && !plan.HasWipeCommand)
+            {
+                throw new InvalidOperationException("Kich ban .bat khong chua lenh xoa du lieu (userdata/metadata) de chay trang. Hay chon goi ROM day du hoac file flash_all.bat!");
+            }
+            if (dataMode == "wipe_lock" && !plan.HasLockCommand)
+            {
+                throw new InvalidOperationException("Kich ban .bat khong chua lenh khoa Bootloader (flash_all_lock.bat).");
+            }
             if (!string.IsNullOrEmpty(plan.ExpectedProductPattern) && !string.IsNullOrEmpty(devProduct))
             {
                 bool prodOk = Regex.IsMatch(devProduct, "^(" + plan.ExpectedProductPattern + ")$", RegexOptions.IgnoreCase);
@@ -9925,7 +10080,11 @@ namespace TTMobileBridge
                 _miFlash.pctExact = 100;
                 _miFlash.speed = "0 MB/s";
                 _miFlash.stageMsg = "Hoan tat nap ROM Fastboot Xiaomi (PASS!)";
-                _miFlash.detail = "Da nap xong 100% — thiet bi dang khoi dong lai";
+                _miFlash.detail = dataMode == "wipe_lock"
+                    ? "Da chay trang & khoa Bootloader — thiet bi dang khoi dong lai"
+                    : (dataMode == "wipe"
+                        ? "Da chay trang (giu BL mo) — thiet bi dang khoi dong lai"
+                        : "Da nap ROM giu du lieu — thiet bi dang khoi dong lai");
                 _miFlash.finishedAtMs = NowUnixMs();
                 _miFlash.updatedAtMs = _miFlash.finishedAtMs;
             }
@@ -10871,7 +11030,7 @@ namespace TTMobileBridge
             string flashKind = GetStr(body, "flashKind").Trim().ToLowerInvariant();
             string dataMode = GetStr(body, "dataMode").Trim().ToLowerInvariant();
             string targetDrive = GetStr(body, "targetDrive").Trim();
-            if (string.IsNullOrEmpty(dataMode)) dataMode = "keep";
+            dataMode = (dataMode == "wipe") ? "wipe" : "keep";
 
             if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
             {
@@ -10894,6 +11053,7 @@ namespace TTMobileBridge
                 _oemFlash = new FlashJobState();
                 _oemFlash.running = true;
                 _oemFlash.model = GetStr(body, "model");
+                _oemFlash.dataMode = dataMode;
                 _oemFlash.stageMsg = "Dang khoi tao quy trinh " + brand.ToUpperInvariant() + "...";
                 _oemFlash.startedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.startedAtMs;
@@ -10902,10 +11062,10 @@ namespace TTMobileBridge
             Task.Run(delegate {
                 try
                 {
-                    if (flashKind == "dload_otg") ExecuteHonorDloadPipeline(localPath, targetDrive);
+                    if (flashKind == "dload_otg") ExecuteHonorDloadPipeline(localPath, targetDrive, dataMode);
                     else if (flashKind == "fastboot") ExecuteOemFastbootPipeline(brand, dataMode, localPath);
-                    else if (flashKind == "ota_push") ExecuteOemAdbOtaPushPipeline(brand, localPath);
-                    else ExecuteOemSideloadPipeline(brand, localPath);
+                    else if (flashKind == "ota_push") ExecuteOemAdbOtaPushPipeline(brand, dataMode, localPath);
+                    else ExecuteOemSideloadPipeline(brand, dataMode, localPath);
                 }
                 catch (OperationCanceledException)
                 {
@@ -10953,7 +11113,7 @@ namespace TTMobileBridge
             }
         }
 
-        private void ExecuteHonorDloadPipeline(string localPath, string targetDriveRaw)
+        private void ExecuteHonorDloadPipeline(string localPath, string targetDriveRaw, string dataMode)
         {
             SetOemFlashProgress(0, 0, 4, "0 MB/s", "Dang kiem tra chu ky Honor UPDATE.APP (55 AA 5A A5)...", Path.GetFileName(localPath), 0, 0);
             Dictionary<string, object> uRes = HonorUpdateAppInspector.InspectFile(localPath);
@@ -11026,14 +11186,16 @@ namespace TTMobileBridge
                 _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
                 _oemFlash.speed = "0 MB/s";
                 _oemFlash.stageMsg = "Da tao USB OTG dload thanh cong (" + dloadDir + ")!";
-                _oemFlash.detail = "Cam USB OTG vao may Honor -> Tat nguon -> Giu Vol + + Vol - + Nguon de may tu nap.";
+                _oemFlash.detail = dataMode == "wipe"
+                    ? "Cam USB OTG vao may Honor -> Tat nguon -> Giu Vol + + Vol - + Nguon de nap. Neu nap xong van con du lieu cu, vao Recovery chon Wipe data / Factory reset."
+                    : "Cam USB OTG vao may Honor -> Tat nguon -> Giu Vol + + Vol - + Nguon de nap. Luu y: nhieu goi dload Honor tu xoa trang theo ROM goc — dam bao da sao luu truoc khi chay.";
                 _oemFlash.finishedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
             }
             AddOemFlashLog("PASS! Da chep chuan dload/UPDATE.APP ra " + dloadDir);
         }
 
-        private void ExecuteOemSideloadPipeline(string brand, string localPath)
+        private void ExecuteOemSideloadPipeline(string brand, string dataMode, string localPath)
         {
             ToolPaths tp = LocateTools();
             if (string.IsNullOrEmpty(tp.adbPath)) throw new InvalidOperationException("Chua co adb.exe trong Bridge PC. Bam 'Cai ADB' truoc.");
@@ -11118,15 +11280,19 @@ namespace TTMobileBridge
                 _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
                 _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
                 _oemFlash.speed = "0 MB/s";
-                _oemFlash.stageMsg = "Hoan tat ADB Sideload (PASS!)";
-                _oemFlash.detail = "Thiet bi dang cai dat goi ROM / khoi dong lai.";
+                _oemFlash.stageMsg = dataMode == "wipe"
+                    ? "Nap xong ROM — can bam Format data tren may"
+                    : "Hoan tat ADB Sideload giu du lieu (PASS!)";
+                _oemFlash.detail = dataMode == "wipe"
+                    ? ("Do " + brand.ToUpperInvariant() + " khoa BL nen PC khong tu xoa duoc. Hay bam chon Wipe data / Format data ngay tren man hinh Recovery cua dien thoai de hoan tat chay trang, roi chon Reboot.")
+                    : "Thiet bi dang cai dat goi ROM / khoi dong lai (giu nguyen du lieu).";
                 _oemFlash.finishedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
             }
             AddOemFlashLog("PASS! ADB Sideload hoan tat.");
         }
 
-        private void ExecuteOemAdbOtaPushPipeline(string brand, string localPath)
+        private void ExecuteOemAdbOtaPushPipeline(string brand, string dataMode, string localPath)
         {
             ToolPaths tp = LocateTools();
             if (string.IsNullOrEmpty(tp.adbPath)) throw new InvalidOperationException("Chua co adb.exe trong Bridge PC.");
@@ -11185,8 +11351,12 @@ namespace TTMobileBridge
                 _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
                 _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
                 _oemFlash.speed = "0 MB/s";
-                _oemFlash.stageMsg = "Da chep ROM vao /sdcard/ thanh cong (PASS!)";
-                _oemFlash.detail = "Tren may: Cai dat -> Cap nhat phan mem -> Cap nhat cuc bo -> chon " + dstName;
+                _oemFlash.stageMsg = dataMode == "wipe"
+                    ? "Da chep ROM — cai xong hay xoa sach tren may"
+                    : "Da chep ROM vao /sdcard/ giu du lieu (PASS!)";
+                _oemFlash.detail = dataMode == "wipe"
+                    ? ("Buoc 1: Cai dat -> Cap nhat phan mem -> Cap nhat cuc bo -> chon " + dstName + ". Buoc 2: Sau khi cai xong, vao Dat lai goc (hoac Recovery -> Format data) de chay trang (khong xoa truoc khi cai).")
+                    : ("Tren may: Cai dat -> Cap nhat phan mem -> Cap nhat cuc bo -> chon " + dstName);
                 _oemFlash.finishedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
             }
@@ -11295,6 +11465,9 @@ namespace TTMobileBridge
                         _oemFlash.running = false; _oemFlash.done = true; _oemFlash.pass = true;
                         _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
                         _oemFlash.speed = "0 MB/s"; _oemFlash.stageMsg = "Hoan tat nap Fastboot (PASS!)";
+                        _oemFlash.detail = dataMode == "wipe"
+                            ? "Da chay trang (-w) va nap Fastboot update — thiet bi dang khoi dong lai."
+                            : "Da nap Fastboot update (giu du lieu) — thiet bi dang khoi dong lai.";
                         _oemFlash.finishedAtMs = NowUnixMs(); _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
                     }
                     return;
@@ -11305,12 +11478,14 @@ namespace TTMobileBridge
                 ZipFile.ExtractToDirectory(localPath, workRoot);
             }
 
-            string batPath = localPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
-                ? localPath
-                : XiaomiFastbootScriptParser.FindScriptPath(workRoot, dataMode);
+            string batPath = XiaomiFastbootScriptParser.ResolveScriptPath(localPath, workRoot, dataMode);
             if (!string.IsNullOrEmpty(batPath))
             {
                 XiaomiFastbootPlan plan = XiaomiFastbootScriptParser.Parse(batPath, dataMode, false);
+                if (dataMode == "wipe" && !plan.HasWipeCommand)
+                {
+                    throw new InvalidOperationException("Kich ban .bat khong chua lenh xoa du lieu de chay trang. Hay chon flash_all.bat!");
+                }
                 if (plan.Steps.Count == 0) throw new InvalidOperationException("Kich ban .bat khong co lenh fastboot hop le.");
                 for (int i = 0; i < plan.Steps.Count; i++)
                 {
@@ -11364,7 +11539,11 @@ namespace TTMobileBridge
                 if (dataMode == "wipe")
                 {
                     int wCode;
-                    RunOemAbortableFastboot(tp.fastbootPath, "-s " + fbSer + " -w", "", 120000, out wCode);
+                    string wOut = RunOemAbortableFastboot(tp.fastbootPath, "-s " + fbSer + " -w", "", 120000, out wCode);
+                    if (wCode != 0 || wOut.IndexOf("FAILED", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        throw new InvalidOperationException("Da nap ROM nhung lenh xoa sach (fastboot -w) that bai: " + wOut);
+                    }
                 }
                 RunCmdCombined(tp.fastbootPath, "-s " + fbSer + " reboot", 15000);
             }
@@ -11375,7 +11554,9 @@ namespace TTMobileBridge
                 _oemFlash.stageIdx = 3; _oemFlash.partIdx = 5; _oemFlash.pct = 100; _oemFlash.pctExact = 100;
                 _oemFlash.speed = "0 MB/s";
                 _oemFlash.stageMsg = "Hoan tat nap Fastboot (PASS!)";
-                _oemFlash.detail = "Thiet bi dang tu khoi dong lai.";
+                _oemFlash.detail = dataMode == "wipe"
+                    ? "Da chay trang va nap xong Fastboot — thiet bi dang tu khoi dong lai."
+                    : "Da nap Fastboot giu du lieu — thiet bi dang tu khoi dong lai.";
                 _oemFlash.finishedAtMs = NowUnixMs();
                 _oemFlash.updatedAtMs = _oemFlash.finishedAtMs;
             }
@@ -11392,6 +11573,7 @@ namespace TTMobileBridge
                 res["pass"] = _oemFlash.pass;
                 res["aborted"] = _oemFlash.aborted;
                 res["model"] = _oemFlash.model;
+                res["dataMode"] = _oemFlash.dataMode;
                 res["stageIdx"] = _oemFlash.stageIdx;
                 res["partIdx"] = _oemFlash.partIdx;
                 res["pct"] = _oemFlash.pct;
