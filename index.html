@@ -5373,9 +5373,6 @@ input:focus, select:focus, textarea:focus,
                   <input type="checkbox" id="bk-auto-attach-chk" checked>
                   <span>Tự ghi dòng nhật ký sao lưu vào phiếu sau khi xong</span>
                 </label>
-                <div class="bk-honest-notice" id="bk-honest-notice">
-                  Lưu ý thực tế: Máy phải còn mở khóa được màn hình. Với Android, tin nhắn chat Zalo và dữ liệu đăng nhập app ngân hàng bị hệ điều hành khóa bảo mật nên không kéo ngầm qua cáp — hãy dặn khách bấm Sao lưu trong app Zalo &amp; xuất danh bạ (.vcf) trước nếu cần.
-                </div>
               </div>
 
               <div class="bk-col">
@@ -5393,8 +5390,7 @@ input:focus, select:focus, textarea:focus,
 
                 <div id="bk-ios-full-wrap" style="display:none">
                   <div class="bk-ios-card">
-                    <div class="bk-ios-title">Full Backup chuẩn Apple (Toàn bộ máy)</div>
-                    <p class="bk-ios-desc">Sao lưu đầy đủ Ảnh, Video, Danh bạ, Tin nhắn, Nhật ký cuộc gọi, Ghi chú, Cài đặt hệ thống và Dữ liệu ứng dụng — có thể khôi phục lại y hệt sang máy cũ hoặc iPhone khác.</p>
+                    <div class="bk-ios-title">Full Backup iPhone / iPad</div>
                     <div class="bk-ios-est" id="bk-ios-est">Ước tính cần sao lưu: —</div>
                   </div>
                 </div>
@@ -6159,10 +6155,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2560"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2565"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2560';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2565';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -19676,16 +19672,6 @@ if ('serviceWorker' in navigator) {
   color: var(--text2);
   cursor: pointer;
 }
-.bk-honest-notice {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: rgba(59,130,246,.07);
-  border: 1px solid rgba(59,130,246,.22);
-  font-size: 12px;
-  line-height: 1.5;
-  color: #cbd5e1;
-}
 .bk-cat-head {
   display: flex;
   align-items: center;
@@ -19760,12 +19746,6 @@ if ('serviceWorker' in navigator) {
   font-weight: 800;
   color: #e0f2fe;
   margin-bottom: 6px;
-}
-.bk-ios-desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text2);
-  margin-bottom: 8px;
 }
 .bk-ios-est {
   font-family: var(--mono);
@@ -27509,13 +27489,6 @@ input:focus, select:focus, textarea:focus {
       pillsEl.replaceChildren(frag);
     }
 
-    const noticeEl = document.getElementById('bk-honest-notice');
-    if (noticeEl) {
-      noticeEl.textContent = dev.platform === 'ios'
-        ? 'Lưu ý thực tế: Tạo Full Backup chuẩn Apple (Ảnh, Video, Danh bạ, Tin nhắn, Nhật ký cuộc gọi, Ghi chú, Ứng dụng). Hãy giữ iPhone mở khóa khi bắt đầu và nhập mật mã nếu iPhone hỏi.'
-        : 'Lưu ý thực tế: Hỗ trợ kéo ảnh, video, file tải về, tài liệu, ghi âm, media đã lưu từ Zalo/MXH, danh bạ .vcf và bộ cài .apk. Tin nhắn chat Zalo & app ngân hàng bị Android khóa bảo mật — hãy sao lưu trực tiếp trong app Zalo trước nếu cần.';
-    }
-
     if (dev.platform === 'android' && dev.id !== bk.lastScannedSerial && !bk.scanningCats) {
       bk.lastScannedSerial = dev.id;
       void window.ttBackupScanAndroid();
@@ -28339,12 +28312,6 @@ input:focus, select:focus, textarea:focus {
       });
       cBox.appendChild(list);
       body.appendChild(cBox);
-    } else if (it.platform === 'ios') {
-      const iosNote = document.createElement('div');
-      iosNote.className = 'bk-honest-notice';
-      iosNote.style.margin = '0';
-      iosNote.textContent = 'Khôi phục iPhone sẽ ghi đè dữ liệu trên máy đích theo bản sao lưu và tự khởi động lại. Hãy tắt tạm "Tìm iPhone" (Find My) trên máy đích trước khi chạy.';
-      body.appendChild(iosNote);
     }
 
     foot.replaceChildren();
