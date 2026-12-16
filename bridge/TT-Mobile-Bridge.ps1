@@ -3780,7 +3780,7 @@ namespace TTMobileBridge
         private readonly object _setupLock = new object();
         private bool _setupRunning = false;
         private string _setupStatus = "idle";
-        public const string BRIDGE_VERSION = "2.10.0";
+        public const string BRIDGE_VERSION = "2.10.1";
         private const string BRIDGE_MANIFEST_URL = "https://dangquoctai92-cloud.github.io/tt-mobile/bridge/version.json";
         private const string IOS_TOOLS_URL = "https://github.com/jrjr/libimobiledevice-windows/releases/download/v20261213-74585f8/libimobile-suite-latest_w64.zip";
         private const string IOS_TOOLS_SHA256 = "7a2909a079e157439b6e89200a82befe39e6d10564a236f246baa8531dee071f";
@@ -6658,6 +6658,13 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> StartSamsungFlash(Dictionary<string, object> body)
         {
+            if (IsBackupBusy())
+            {
+                Dictionary<string, object> busyErr = new Dictionary<string, object>();
+                busyErr["ok"] = false;
+                busyErr["error"] = "Dang chay Sao luu / Khoi phuc du lieu — hay doi xong hoac bam Dung truoc khi nap ROM.";
+                return busyErr;
+            }
             string model = NormalizeModel(GetStr(body, "model"));
             string build = GetStr(body, "build");
             string dataMode = GetStr(body, "dataMode");
@@ -9500,6 +9507,13 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> StartXiaomiFlash(Dictionary<string, object> body)
         {
+            if (IsBackupBusy())
+            {
+                Dictionary<string, object> busyErr = new Dictionary<string, object>();
+                busyErr["ok"] = false;
+                busyErr["error"] = "Dang chay Sao luu / Khoi phuc du lieu — hay doi xong hoac bam Dung truoc khi nap ROM.";
+                return busyErr;
+            }
             string codename = GetStr(body, "codename");
             string build = GetStr(body, "build");
             string dataMode = GetStr(body, "dataMode");
@@ -10845,6 +10859,13 @@ namespace TTMobileBridge
 
         private Dictionary<string, object> StartOemFlash(Dictionary<string, object> body)
         {
+            if (IsBackupBusy())
+            {
+                Dictionary<string, object> busyErr = new Dictionary<string, object>();
+                busyErr["ok"] = false;
+                busyErr["error"] = "Dang chay Sao luu / Khoi phuc du lieu — hay doi xong hoac bam Dung truoc khi nap ROM.";
+                return busyErr;
+            }
             string brand = GetStr(body, "brand").Trim().ToLowerInvariant();
             string localPath = GetStr(body, "localPath");
             string flashKind = GetStr(body, "flashKind").Trim().ToLowerInvariant();
@@ -11747,13 +11768,27 @@ namespace TTMobileBridge
             }
         }
 
+        private bool IsAdbDeviceOnline(string adbPath, string serial)
+        {
+            if (string.IsNullOrEmpty(adbPath) || string.IsNullOrEmpty(serial)) return false;
+            try
+            {
+                string st = RunCmd(adbPath, "-s \"" + serial.Trim() + "\" get-state", 3000);
+                return string.Equals((st ?? "").Trim(), "device", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         private void SetBackupProgress(double pctExact, string stageMsg, string detail, long bytesDone, long bytesTotal, string speed)
         {
             lock (_backupLock)
             {
-                double clamp = Math.Max(0.0, Math.Min(100.0, pctExact));
-                _backup.pctExact = clamp;
-                _backup.pct = (int)Math.Round(clamp);
+                if (pctExact >= 0.0)
+                {
+                    double clamp = Math.Max(0.0, Math.Min(100.0, pctExact));
+                    _backup.pctExact = clamp;
+                    _backup.pct = (int)Math.Round(clamp);
+                }
                 if (!string.IsNullOrEmpty(stageMsg)) _backup.stageMsg = stageMsg;
                 if (detail != null) _backup.detail = detail;
                 if (bytesDone >= 0) _backup.bytesDone = bytesDone;
@@ -12022,6 +12057,7 @@ namespace TTMobileBridge
             ToolPaths tp = LocateTools();
             Dictionary<string, object> drv = DetectDrivers(false);
             bool appleUsb = drv.ContainsKey("appleUsb") && Convert.ToBoolean(drv["appleUsb"]);
+            bool appleUsbmuxRunning = drv.ContainsKey("appleUsbmuxRunning") && Convert.ToBoolean(drv["appleUsbmuxRunning"]);
             bool hasIosTools = !string.IsNullOrEmpty(tp.iosIdPath) && !string.IsNullOrEmpty(tp.iosBackupPath);
             List<Dictionary<string, object>> devices = new List<Dictionary<string, object>>();
 
@@ -12087,16 +12123,22 @@ namespace TTMobileBridge
                     }
                     else if (st == "unauthorized")
                     {
+                        Match modM = Regex.Match(ln, @"\bmodel:([^\s]+)");
+                        string rawMod = modM.Success ? modM.Groups[1].Value.Replace('_', '-') : "";
                         item["state"] = "unauthorized";
                         item["brand"] = "Android";
-                        item["displayName"] = "Android (chua cap quyen Go loi USB)";
+                        if (!string.IsNullOrEmpty(rawMod)) item["model"] = rawMod;
+                        item["displayName"] = string.IsNullOrEmpty(rawMod) ? "Android (chua cap quyen Go loi USB)" : (rawMod + " (chua cap quyen Go loi USB)");
                         item["hint"] = "Mo khoa dien thoai va bam 'Cho phep go loi USB' (Allow USB debugging).";
                     }
                     else
                     {
+                        Match modM = Regex.Match(ln, @"\bmodel:([^\s]+)");
+                        string rawMod = modM.Success ? modM.Groups[1].Value.Replace('_', '-') : "";
                         item["state"] = "offline";
                         item["brand"] = "Android";
-                        item["displayName"] = "Android (Offline)";
+                        if (!string.IsNullOrEmpty(rawMod)) item["model"] = rawMod;
+                        item["displayName"] = string.IsNullOrEmpty(rawMod) ? "Android (Offline)" : (rawMod + " (Offline)");
                         item["hint"] = "Rut cam lai cap USB hoac tat/bat lai Go loi USB.";
                     }
                     devices.Add(item);
@@ -12201,6 +12243,12 @@ namespace TTMobileBridge
                         apHint["displayName"] = "iPhone / iPad (thieu Driver Apple USB)";
                         apHint["hint"] = "May tinh chua co Apple Mobile Device Driver / iTunes. Bam nut 'Cai Driver Apple' phia tren.";
                     }
+                    else if (!appleUsbmuxRunning)
+                    {
+                        apHint["state"] = "driver_missing";
+                        apHint["displayName"] = "iPhone / iPad (chua chay dich vu Apple)";
+                        apHint["hint"] = "Dich vu Apple Mobile Device (iTunes / Apple Devices) chua chay tren Windows. Hay mo iTunes hoac bam 'Cai Driver Apple' roi quet lai.";
+                    }
                     else if (!hasIosTools)
                     {
                         apHint["state"] = "tools_missing";
@@ -12259,7 +12307,7 @@ namespace TTMobileBridge
                 + "echo '__CAT__:documents'; du -sk /sdcard/Documents 2>/dev/null; "
                 + "echo '__CAT__:audio'; du -sk /sdcard/Music /sdcard/Recordings /sdcard/Record /sdcard/Sounds /sdcard/MIUI/sound_recorder /sdcard/Podcasts 2>/dev/null; "
                 + "echo '__CAT__:zalo_media'; du -sk /sdcard/Zalo /sdcard/Android/media/com.zing.zalo /sdcard/Android/media/com.whatsapp /sdcard/Android/media/com.facebook.orca 2>/dev/null; "
-                + "echo '__CAT__:contacts_vcf'; for d in /sdcard /sdcard/Download /sdcard/Documents /sdcard/Contacts; do [ -d \\\"$d\\\" ] && find \\\"$d\\\" -maxdepth 2 -iname '*.vcf' 2>/dev/null; done | while IFS= read -r f; do du -sk \\\"$f\\\" 2>/dev/null; done; "
+                + "echo '__CAT__:contacts_vcf'; (for d in /sdcard /sdcard/Download /sdcard/Documents /sdcard/Contacts; do [ -d \\\"$d\\\" ] && find \\\"$d\\\" -maxdepth 2 -iname '*.vcf' 2>/dev/null; done) | sort -u | while IFS= read -r f; do du -sk \\\"$f\\\" 2>/dev/null; done; "
                 + "echo '__CAT__:apks'; pm list packages -3 -f 2>/dev/null | sed 's/^package://;s/=[^=]*$//' | while IFS= read -r p; do [ -f \\\"$p\\\" ] && du -sk \\\"$p\\\" 2>/dev/null; done";
 
             string raw = RunCmd(tp.adbPath, "-s \"" + serial.Trim() + "\" shell \"" + cmd + "\"", 18000);
@@ -12395,7 +12443,7 @@ namespace TTMobileBridge
             long freeBytes, totalBytes;
             GetDriveSpace(_backupRootDir, out freeBytes, out totalBytes);
             long needed = Math.Max(0L, estimatedBytes) + 536870912L;
-            if (freeBytes > 0 && freeBytes < needed)
+            if (totalBytes > 0 && freeBytes < needed)
             {
                 double freeGb = Math.Round(freeBytes / (1024.0 * 1024.0 * 1024.0), 2);
                 double needGb = Math.Round(needed / (1024.0 * 1024.0 * 1024.0), 2);
@@ -12460,6 +12508,11 @@ namespace TTMobileBridge
                     int finalFiles;
                     ComputeDirStats(targetDir, out finalBytes, out finalFiles);
 
+                    if (platform == "android" && finalFiles == 0 && estimatedBytes >= 1048576L)
+                    {
+                        throw new InvalidOperationException("Khong keo duoc tep nao du du kien co du lieu — hay kiem tra ket noi USB va cap quyen tren dien thoai.");
+                    }
+
                     Dictionary<string, object> meta = new Dictionary<string, object>();
                     meta["id"] = backupId;
                     meta["platform"] = platform;
@@ -12504,6 +12557,7 @@ namespace TTMobileBridge
                 }
                 catch (OperationCanceledException)
                 {
+                    try { Thread.Sleep(200); if (Directory.Exists(targetDir)) Directory.Delete(targetDir, true); } catch { }
                     lock (_backupLock)
                     {
                         _backup.running = false;
@@ -12516,10 +12570,45 @@ namespace TTMobileBridge
                         _backup.finishedAtMs = NowUnixMs();
                         _backup.updatedAtMs = _backup.finishedAtMs;
                     }
-                    AddBackupLog("Da dung tien trinh sao luu.");
+                    AddBackupLog("Da dung tien trinh sao luu va don thu muc tam.");
                 }
                 catch (Exception ex)
                 {
+                    try
+                    {
+                        Thread.Sleep(150);
+                        long pBytes = 0;
+                        int pFiles = 0;
+                        ComputeDirStats(targetDir, out pBytes, out pFiles);
+                        if (pFiles == 0)
+                        {
+                            if (Directory.Exists(targetDir)) Directory.Delete(targetDir, true);
+                        }
+                        else if (Directory.Exists(targetDir))
+                        {
+                            Dictionary<string, object> pMeta = new Dictionary<string, object>();
+                            pMeta["id"] = backupId;
+                            pMeta["platform"] = platform;
+                            pMeta["deviceName"] = displayName;
+                            pMeta["model"] = model;
+                            pMeta["brand"] = brand;
+                            pMeta["osVersion"] = osVer;
+                            pMeta["serial"] = serial;
+                            pMeta["udid"] = platform == "ios" ? deviceId : "";
+                            pMeta["customerName"] = customerName;
+                            pMeta["ticketId"] = ticketId;
+                            pMeta["note"] = note;
+                            pMeta["categories"] = categories.ToArray();
+                            pMeta["totalBytes"] = pBytes;
+                            pMeta["fileCount"] = pFiles;
+                            pMeta["createdAtIso"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssK");
+                            pMeta["createdAtMs"] = nowMs;
+                            pMeta["status"] = "incomplete";
+                            pMeta["error"] = ex.Message;
+                            File.WriteAllText(Path.Combine(targetDir, "tt-backup-meta.json"), _json.Serialize(pMeta), new UTF8Encoding(false));
+                        }
+                    }
+                    catch { }
                     lock (_backupLock)
                     {
                         _backup.running = false;
@@ -12547,6 +12636,10 @@ namespace TTMobileBridge
 
         private void ExecuteAndroidBackup(string adbPath, string serial, string targetDir, List<string> categories, long estimatedBytes)
         {
+            if (!IsAdbDeviceOnline(adbPath, serial))
+            {
+                throw new InvalidOperationException("Mat ket noi voi may Android — hay kiem tra cap USB va cap quyen Go loi USB.");
+            }
             Dictionary<string, string[]> folderMap = new Dictionary<string, string[]>();
             folderMap["photos"] = new[] { "DCIM", "Pictures" };
             folderMap["videos"] = new[] { "Movies" };
@@ -12576,6 +12669,7 @@ namespace TTMobileBridge
                     double pct = estimatedBytes > 0 ? Math.Min(98.5, cb * 100.0 / estimatedBytes) : Math.Min(95.0, cf > 0 ? 15.0 + Math.Log10(cf + 1) * 20.0 : 5.0);
                     lock (_backupLock)
                     {
+                        if (!_backup.running || _backup.aborted) return;
                         _backup.bytesDone = cb;
                         _backup.filesDone = cf;
                         _backup.pctExact = Math.Max(_backup.pctExact, pct);
@@ -12605,19 +12699,30 @@ namespace TTMobileBridge
                             string chk = RunCmd(adbPath, "-s \"" + serial + "\" shell \"[ -d '" + remote + "' ] && echo HASDIR\"", 3000);
                             if ((chk ?? "").IndexOf("HASDIR", StringComparison.Ordinal) < 0) continue;
 
-                            SetBackupProgress(0, "Dang keo thu muc " + rel + "...", "ADB pull " + remote, -1, -1, null);
+                            SetBackupProgress(-1, "Dang keo thu muc " + rel + "...", "ADB pull " + remote, -1, -1, null);
                             string relWin = rel.Replace('/', '\\');
                             string parentRel = Path.GetDirectoryName(relWin);
                             string destParent = string.IsNullOrEmpty(parentRel) ? sdcardDest : Path.Combine(sdcardDest, parentRel);
                             Directory.CreateDirectory(destParent);
 
-                            RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" pull -a \"" + remote + "\" \"" + destParent + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 3600000);
+                            string pullTail;
+                            int pullRc = RunAbortableBackupCmdSoft(adbPath, "-s \"" + serial + "\" pull -a \"" + remote + "\" \"" + destParent + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 3600000, out pullTail);
+                            if (pullRc != 0 && !IsBackupAborted() && (pullTail.IndexOf("utime", StringComparison.OrdinalIgnoreCase) >= 0 || pullTail.IndexOf("preserve", StringComparison.OrdinalIgnoreCase) >= 0 || pullTail.IndexOf("not permitted", StringComparison.OrdinalIgnoreCase) >= 0))
+                            {
+                                AddBackupLog("[WARN] Thu lai keo " + remote + " khong giu timestamp...");
+                                pullRc = RunAbortableBackupCmdSoft(adbPath, "-s \"" + serial + "\" pull \"" + remote + "\" \"" + destParent + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 3600000, out pullTail);
+                            }
+                            if (pullRc != 0 && !IsBackupAborted())
+                            {
+                                if (!string.IsNullOrEmpty(pullTail)) AddBackupLog("[ADB] " + pullTail);
+                                throw new InvalidOperationException("Loi sao luu " + remote + " (ma " + pullRc + ")" + (string.IsNullOrEmpty(pullTail) ? "." : (": " + pullTail)));
+                            }
                             AddBackupLog("Da sao luu " + remote);
                         }
                     }
                     else if (cat == "contacts_vcf")
                     {
-                        SetBackupProgress(0, "Dang quet file danh ba (.vcf)...", "Quet bo nho may", -1, -1, null);
+                        SetBackupProgress(-1, "Dang quet file danh ba (.vcf)...", "Quet bo nho may", -1, -1, null);
                         string found = RunCmd(adbPath, "-s \"" + serial + "\" shell \"for d in /sdcard /sdcard/Download /sdcard/Documents /sdcard/Contacts; do [ -d \\\"$d\\\" ] && find \\\"$d\\\" -maxdepth 2 -iname '*.vcf' 2>/dev/null; done\"", 6000);
                         string[] vcfLines = (found ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         if (vcfLines.Length > 0)
@@ -12633,6 +12738,12 @@ namespace TTMobileBridge
                                 string fname = SanitizeAsciiSlug(Path.GetFileNameWithoutExtension(rPath), 40);
                                 if (string.IsNullOrEmpty(fname)) fname = "contacts_" + (v + 1);
                                 string localVcf = Path.Combine(vcfDir, fname + ".vcf");
+                                int vIdx = 2;
+                                while (File.Exists(localVcf))
+                                {
+                                    localVcf = Path.Combine(vcfDir, fname + "_" + vIdx + ".vcf");
+                                    vIdx++;
+                                }
                                 RunAbortableBackupCmd(adbPath, "-s \"" + serial + "\" pull -a \"" + rPath + "\" \"" + localVcf + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 60000);
                             }
                             AddBackupLog("Da keo " + seen.Count + " tep danh ba .vcf");
@@ -12640,7 +12751,7 @@ namespace TTMobileBridge
                     }
                     else if (cat == "apks")
                     {
-                        SetBackupProgress(0, "Dang sao luu file cai App (.apk)...", "Doc danh sach app ben thu 3", -1, -1, null);
+                        SetBackupProgress(-1, "Dang sao luu file cai App (.apk)...", "Doc danh sach app ben thu 3", -1, -1, null);
                         string pkgOut = RunCmd(adbPath, "-s \"" + serial + "\" shell \"pm list packages -3 -f\"", 10000);
                         string[] pLines = (pkgOut ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         if (pLines.Length > 0)
@@ -12660,13 +12771,17 @@ namespace TTMobileBridge
                                 if (string.IsNullOrEmpty(remoteApk) || string.IsNullOrEmpty(pkgName)) continue;
                                 string safePkg = SanitizeAsciiSlug(pkgName.Replace('.', '_'), 80);
                                 if (string.IsNullOrEmpty(safePkg)) safePkg = "app_" + (p + 1);
-                                SetBackupProgress(0, "Dang keo APK (" + (p + 1) + "/" + pLines.Length + ")...", pkgName, -1, -1, null);
+                                SetBackupProgress(-1, "Dang keo APK (" + (p + 1) + "/" + pLines.Length + ")...", pkgName, -1, -1, null);
                                 int rc = RunAbortableBackupCmdSoft(adbPath, "-s \"" + serial + "\" pull \"" + remoteApk + "\" \"" + Path.Combine(apkDir, safePkg + ".apk") + "\"", Path.GetDirectoryName(adbPath) ?? _toolsDir, 120000);
                                 if (rc == 0) savedApks++;
                             }
                             AddBackupLog("Da sao luu " + savedApks + " file APK.");
                         }
                     }
+                }
+                if (!IsBackupAborted() && !IsAdbDeviceOnline(adbPath, serial))
+                {
+                    throw new InvalidOperationException("May Android bi mat ket noi trong luc sao luu — hay kiem tra cap USB va chay lai.");
                 }
             }
             finally
@@ -12699,6 +12814,7 @@ namespace TTMobileBridge
                     prevMs = now;
                     lock (_backupLock)
                     {
+                        if (!_backup.running || _backup.aborted) return;
                         _backup.bytesDone = cb;
                         _backup.filesDone = cf;
                         _backup.speed = mbps.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
@@ -12805,6 +12921,13 @@ namespace TTMobileBridge
 
         private int RunAbortableBackupCmdSoft(string exePath, string args, string workDir, int timeoutMs)
         {
+            string dummy;
+            return RunAbortableBackupCmdSoft(exePath, args, workDir, timeoutMs, out dummy);
+        }
+
+        private int RunAbortableBackupCmdSoft(string exePath, string args, string workDir, int timeoutMs, out string outputTail)
+        {
+            outputTail = "";
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = exePath;
             psi.Arguments = args;
@@ -12836,18 +12959,31 @@ namespace TTMobileBridge
                     }
                 }
                 lock (_backupLock) { _backup.activeProc = null; }
-                try { tOut.Wait(250); } catch { }
-                try { tErr.Wait(250); } catch { }
+                try { tOut.Wait(400); } catch { }
+                try { tErr.Wait(400); } catch { }
+                try
+                {
+                    string combined = ((tErr.IsCompleted ? tErr.Result : "") + "\n" + (tOut.IsCompleted ? tOut.Result : "")).Trim();
+                    string[] lines = combined.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (lines.Length > 0)
+                    {
+                        string last = lines[lines.Length - 1].Trim();
+                        outputTail = last.Length > 260 ? last.Substring(0, 260) : last;
+                    }
+                }
+                catch { }
                 return proc.ExitCode;
             }
         }
 
         private void RunAbortableBackupCmd(string exePath, string args, string workDir, int timeoutMs)
         {
-            int rc = RunAbortableBackupCmdSoft(exePath, args, workDir, timeoutMs);
+            string tail;
+            int rc = RunAbortableBackupCmdSoft(exePath, args, workDir, timeoutMs, out tail);
             if (rc != 0 && !IsBackupAborted())
             {
-                throw new InvalidOperationException(Path.GetFileName(exePath) + " bao loi (ma " + rc + ").");
+                if (!string.IsNullOrEmpty(tail)) AddBackupLog("[" + Path.GetFileName(exePath) + "] " + tail);
+                throw new InvalidOperationException(Path.GetFileName(exePath) + " bao loi (ma " + rc + ")" + (string.IsNullOrEmpty(tail) ? "." : (": " + tail)));
             }
         }
 
@@ -12891,6 +13027,12 @@ namespace TTMobileBridge
             {
                 res["ok"] = false;
                 res["error"] = "Khong doc duoc thong tin ban sao luu.";
+                return res;
+            }
+            if (string.Equals(GetStr(meta, "status"), "incomplete", StringComparison.OrdinalIgnoreCase))
+            {
+                res["ok"] = false;
+                res["error"] = "Ban sao luu nay chua hoan tat (bi loi/dut giua chung) — khong the khoi phuc de tranh mat du lieu.";
                 return res;
             }
             string metaPlat = GetStr(meta, "platform").ToLowerInvariant();
@@ -13017,6 +13159,10 @@ namespace TTMobileBridge
 
         private void ExecuteAndroidRestore(string adbPath, string serial, string bDir, List<string> categories)
         {
+            if (!IsAdbDeviceOnline(adbPath, serial))
+            {
+                throw new InvalidOperationException("Mat ket noi voi may Android dich — hay kiem tra cap USB va Go loi USB.");
+            }
             Dictionary<string, string[]> folderMap = new Dictionary<string, string[]>();
             folderMap["photos"] = new[] { "DCIM", "Pictures" };
             folderMap["videos"] = new[] { "Movies" };
@@ -13038,8 +13184,25 @@ namespace TTMobileBridge
                 {
                     long phoneFree = freeKb * 1024L;
                     long needBytes = 0;
-                    int dummy;
-                    ComputeDirStats(bDir, out needBytes, out dummy);
+                    for (int ci = 0; ci < categories.Count; ci++)
+                    {
+                        string ck = categories[ci];
+                        long cb = 0; int cf = 0;
+                        if (folderMap.ContainsKey(ck))
+                        {
+                            string[] rr = folderMap[ck];
+                            for (int ri = 0; ri < rr.Length; ri++)
+                            {
+                                string ld = Path.Combine(sdSrc, rr[ri].Replace('/', '\\'));
+                                if (Directory.Exists(ld)) { ComputeDirStats(ld, out cb, out cf); needBytes += cb; }
+                            }
+                        }
+                        else if (ck == "contacts_vcf" || ck == "apks")
+                        {
+                            string ld = Path.Combine(bDir, ck);
+                            if (Directory.Exists(ld)) { ComputeDirStats(ld, out cb, out cf); needBytes += cb; }
+                        }
+                    }
                     if (phoneFree > 0 && phoneFree < needBytes)
                     {
                         throw new InvalidOperationException("Bo nho dien thoai khong du trong de khoi phuc toan bo.");

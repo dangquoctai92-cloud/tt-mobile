@@ -6182,10 +6182,10 @@ input:focus, select:focus, textarea:focus,
   </div>
 </div>
 
-<script src="./tt-candidate-data.js?v=20261206-pwa-2570"></script>
+<script src="./tt-candidate-data.js?v=20261206-pwa-2575"></script>
 <script>
 // ══════ PWA BUILD COMPATIBILITY GATE & DRAFT RECOVERY UI ══════
-const TT_EXPECTED_BUILD_ID = '20261206-pwa-2570';
+const TT_EXPECTED_BUILD_ID = '20261206-pwa-2575';
 const TT_REQUIRED_HELPER_METHODS = [
   'isReady', 'isBlocked', 'getView', 'bootstrap', 'hydrate',
   'read', 'readCanonical', 'onHydrate', 'getRecoveryStatus',
@@ -20954,7 +20954,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const TT_REQUIRED_BRIDGE_VER = '2.10.0';
+  const TT_REQUIRED_BRIDGE_VER = '2.10.1';
 
   const FL_ICONS = {
     key: '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;margin-top:2px;color:#7dd3fc"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -21183,6 +21183,9 @@ input:focus, select:focus, textarea:focus {
     return `<svg class="fl-brand-logo" xmlns="http://www.w3.org/2000/svg" viewBox="${cfg.vb}" fill="${cfg.fill}" role="img" aria-hidden="true"${sizeAttr}><path d="${cfg.d}"/></svg>`;
   }
   window.ttFlashBuildBrandLogoSvg = buildLogoSvg;
+  window.ttFlashIsBusy = function() {
+    return !!(state.running || window.__ttSamRunning || window.__ttMiRunning || window.__ttOemRunning);
+  };
   window.ttFlashGetOemBrand = function() {
     return (typeof oem !== 'undefined' && oem && oem.brand) ? String(oem.brand).toLowerCase() : '';
   };
@@ -22714,6 +22717,10 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttFlashStartReal = async function() {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu ở tab Sao lưu máy!', 'warning');
+      return;
+    }
     const brand = getBrand();
     if (state.bridgeStatus !== 'online') {
       const ok = typeof window.ttConfirm === 'function'
@@ -26985,7 +26992,7 @@ input:focus, select:focus, textarea:focus {
 
   const BRIDGE_KEY = 'tt_flash_bridge_url';
   const DEFAULT_BRIDGE = 'http://127.0.0.1:47890';
-  const REQUIRED_BRIDGE_VER = '2.10.0';
+  const REQUIRED_BRIDGE_VER = '2.10.1';
 
   const CAT_LABELS = {
     photos: 'Ảnh / Camera / Màn hình',
@@ -27019,7 +27026,7 @@ input:focus, select:focus, textarea:focus {
     subtab: 'new',
     view: 'brands',
     brandId: 'samsung',
-    lastAutoOpenedDevId: '',
+    lastAutoOpenedSig: '',
     pendingBrandId: '',
     devices: [],
     selectedDevId: '',
@@ -27242,6 +27249,21 @@ input:focus, select:focus, textarea:focus {
     renderDeviceView();
   }
 
+  function deviceSig(d) {
+    return d ? (String(d.id || '') + ':' + detectBackupBrandId(d)) : '';
+  }
+
+  function deviceMatchesWorkspaceBrand(d, brandId) {
+    if (!d) return false;
+    const det = detectBackupBrandId(d);
+    if (det === brandId) return true;
+    const st = String(d.state || '').toLowerCase();
+    return String(d.platform || '').toLowerCase() === 'android'
+      && (st === 'unauthorized' || st === 'offline')
+      && det === 'other'
+      && getBackupBrand(brandId).platform === 'android';
+  }
+
   window.ttBackupOpenBrand = function(brandId, isAuto) {
     const norm = String(brandId || '').toLowerCase();
     const targetId = BACKUP_BRANDS.some(b => b.id === norm) ? norm : 'other';
@@ -27255,8 +27277,8 @@ input:focus, select:focus, textarea:focus {
     bk.lastScannedSerial = '';
     if (!window.__ttBackupRunning) bk.jobResult = '';
     if (!isAuto) {
-      const foreign = bk.devices.find(d => d && detectBackupBrandId(d) !== bk.brandId);
-      bk.lastAutoOpenedDevId = foreign ? foreign.id : '';
+      const foreign = bk.devices.find(d => d && !deviceMatchesWorkspaceBrand(d, bk.brandId));
+      bk.lastAutoOpenedSig = foreign ? deviceSig(foreign) : '';
     }
     renderBackupView();
     if (!isAuto && bk.bridgeStatus === 'online') {
@@ -27270,13 +27292,16 @@ input:focus, select:focus, textarea:focus {
       return;
     }
     bk.view = 'brands';
-    if (bk.devices.length) bk.lastAutoOpenedDevId = bk.devices[0].id;
+    if (bk.devices.length) bk.lastAutoOpenedSig = deviceSig(bk.devices[0]);
     renderBackupView();
   };
 
   window.ttBackupOpenWithBrand = function(brandId) {
-    const norm = String(brandId || '').toLowerCase();
-    bk.pendingBrandId = BACKUP_BRANDS.some(b => b.id === norm) ? norm : '';
+    const role = (typeof AUTH !== 'undefined' && AUTH && AUTH.currentUser && AUTH.currentUser.role) || 'viewer';
+    if ((role === 'admin' || role === 'manager') && !window.__ttBackupRunning) {
+      const norm = String(brandId || '').toLowerCase();
+      bk.pendingBrandId = BACKUP_BRANDS.some(b => b.id === norm) ? norm : '';
+    }
     if (typeof showPage === 'function') showPage('backup');
   };
 
@@ -27428,7 +27453,7 @@ input:focus, select:focus, textarea:focus {
         : 'Chờ App PC';
     }
     if (rFree) {
-      rFree.textContent = (bk.bridgeStatus === 'online' && bk.config.driveFreeBytes > 0)
+      rFree.textContent = (bk.bridgeStatus === 'online' && (bk.config.driveTotalBytes > 0 || bk.config.driveFreeBytes > 0))
         ? ('· Trống ' + fmtBytes(bk.config.driveFreeBytes))
         : '';
     }
@@ -27437,7 +27462,7 @@ input:focus, select:focus, textarea:focus {
   function selectedDevice() {
     if (!Array.isArray(bk.devices) || !bk.devices.length) return null;
     const pool = bk.view === 'workspace'
-      ? bk.devices.filter(d => d && detectBackupBrandId(d) === bk.brandId)
+      ? bk.devices.filter(d => d && deviceMatchesWorkspaceBrand(d, bk.brandId))
       : bk.devices;
     if (!pool.length) return null;
     return pool.find(d => d && d.id === bk.selectedDevId) || pool[0];
@@ -27503,7 +27528,9 @@ input:focus, select:focus, textarea:focus {
     const estBytes = computeEstimatedBytes();
     const needWithMargin = estBytes + 536870912; // + 512 MB
     const freeBytes = Number(bk.config.driveFreeBytes || 0);
-    const shortage = !!(dev && dev.state === 'ready' && freeBytes > 0 && freeBytes < needWithMargin);
+    const totalBytes = Number(bk.config.driveTotalBytes || 0);
+    const hasDiskInfo = totalBytes > 0 || freeBytes > 0;
+    const shortage = !!(dev && dev.state === 'ready' && hasDiskInfo && freeBytes < needWithMargin);
 
     const iosEstEl = document.getElementById('bk-ios-est');
     if (iosEstEl && dev && dev.platform === 'ios') {
@@ -27518,7 +27545,7 @@ input:focus, select:focus, textarea:focus {
       spBar.classList.toggle('is-shortage', shortage);
       if (!dev || dev.state !== 'ready') {
         spTxt.textContent = 'Chờ đo dung lượng cần sao lưu...';
-      } else if (freeBytes > 0) {
+      } else if (hasDiskInfo) {
         spTxt.textContent = shortage
           ? `Không đủ chỗ trên PC! Cần ~${fmtBytes(needWithMargin)} (gồm 0.5 GB dự phòng), ổ đĩa chỉ còn ${fmtBytes(freeBytes)}. Hãy bỏ bớt mục hoặc đổi ổ lưu.`
           : `Ước tính cần: ${fmtBytes(estBytes)} (+0.5 GB dự phòng) · Ổ đĩa PC còn trống: ${fmtBytes(freeBytes)} ✓`;
@@ -27637,7 +27664,7 @@ input:focus, select:focus, textarea:focus {
     const s3 = document.getElementById('bk-step-3');
 
     if (switcher) {
-      const brandDevs = bk.devices.filter(d => d && detectBackupBrandId(d) === bk.brandId);
+      const brandDevs = bk.devices.filter(d => d && deviceMatchesWorkspaceBrand(d, bk.brandId));
       if (brandDevs.length > 1) {
         switcher.style.display = '';
         const frag = document.createDocumentFragment();
@@ -27839,24 +27866,28 @@ input:focus, select:focus, textarea:focus {
       const d = await res.json();
       if (seq !== bk.detectSeq) return;
       if (d && d.ok && Array.isArray(d.devices)) {
-        const prevIds = bk.devices.map(x => `${x.id}:${x.state}`).join('|');
-        const nextIds = d.devices.map(x => `${x.id}:${x.state}`).join('|');
+        const prevIds = bk.devices.map(x => `${x.id}:${x.state}:${detectBackupBrandId(x)}`).join('|');
+        const nextIds = d.devices.map(x => `${x.id}:${x.state}:${detectBackupBrandId(x)}`).join('|');
         bk.devices = d.devices;
-        if (bk.lastAutoOpenedDevId && !d.devices.some(x => x && x.id === bk.lastAutoOpenedDevId)) {
-          bk.lastAutoOpenedDevId = '';
+        if (bk.lastAutoOpenedSig) {
+          const trackedId = bk.lastAutoOpenedSig.split(':')[0];
+          if (!d.devices.some(x => x && x.id === trackedId)) {
+            bk.lastAutoOpenedSig = '';
+          }
         }
         if (!window.__ttBackupRunning && bk.subtab === 'new' && d.devices.length) {
           const cand = d.devices.find(x => x && x.state === 'ready') || d.devices[0];
           const candBrand = detectBackupBrandId(cand);
-          if (bk.view === 'brands' && cand.id !== bk.lastAutoOpenedDevId) {
-            bk.lastAutoOpenedDevId = cand.id;
+          const candSig = deviceSig(cand);
+          if (bk.view === 'brands' && candSig !== bk.lastAutoOpenedSig) {
+            bk.lastAutoOpenedSig = candSig;
             bk.selectedDevId = cand.id;
             window.ttBackupOpenBrand(candBrand, true);
             if (typeof toast === 'function') toast(`Phát hiện máy ${getBackupBrand(candBrand).name} — đã tự mở ${getBackupBrand(candBrand).name}!`, 'info');
             return;
           }
-          if (bk.view === 'workspace' && !d.devices.some(x => x && detectBackupBrandId(x) === bk.brandId) && cand.id !== bk.lastAutoOpenedDevId) {
-            bk.lastAutoOpenedDevId = cand.id;
+          if (bk.view === 'workspace' && !d.devices.some(x => x && deviceMatchesWorkspaceBrand(x, bk.brandId)) && candSig !== bk.lastAutoOpenedSig) {
+            bk.lastAutoOpenedSig = candSig;
             bk.selectedDevId = cand.id;
             window.ttBackupOpenBrand(candBrand, true);
             if (typeof toast === 'function') toast(`Phát hiện máy ${getBackupBrand(candBrand).name} — đã tự chuyển sang ${getBackupBrand(candBrand).name}!`, 'info');
@@ -27864,7 +27895,7 @@ input:focus, select:focus, textarea:focus {
           }
         }
         const brandDevs = bk.view === 'workspace'
-          ? d.devices.filter(x => x && detectBackupBrandId(x) === bk.brandId)
+          ? d.devices.filter(x => x && deviceMatchesWorkspaceBrand(x, bk.brandId))
           : d.devices;
         if (!brandDevs.some(x => x.id === bk.selectedDevId)) {
           const readyFirst = brandDevs.find(x => x.state === 'ready');
@@ -28228,6 +28259,10 @@ input:focus, select:focus, textarea:focus {
 
   window.ttBackupStart = async function() {
     if (window.__ttBackupRunning) return;
+    if (typeof window.ttFlashIsBusy === 'function' && window.ttFlashIsBusy()) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM ở tab Up ROM / Flash — hãy đợi xong trước khi sao lưu!', 'warning');
+      return;
+    }
     if (bk.bridgeStatus !== 'online') {
       if (typeof window.ttFlashOpenBridgeModal === 'function') window.ttFlashOpenBridgeModal();
       return;
@@ -28445,6 +28480,13 @@ input:focus, select:focus, textarea:focus {
         oldB.textContent = `Quá hạn (${it.ageDays || 0} ngày)`;
         head.appendChild(oldB);
       }
+      if (it.status === 'incomplete') {
+        const incB = document.createElement('span');
+        incB.className = 'bk-old-badge';
+        incB.style.cssText = 'background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.4);color:#fca5a5';
+        incB.textContent = 'Chưa đủ';
+        head.appendChild(incB);
+      }
       top.appendChild(head);
 
       const actions = document.createElement('div');
@@ -28455,6 +28497,10 @@ input:focus, select:focus, textarea:focus {
       btnRes.className = 'btn btn-blue';
       btnRes.style.cssText = 'padding:5px 11px;font-size:12px';
       btnRes.textContent = 'Khôi phục';
+      if (it.status === 'incomplete') {
+        btnRes.disabled = true;
+        btnRes.title = 'Bản sao lưu chưa hoàn tất';
+      }
       btnRes.onclick = function() { window.ttBackupOpenRestoreModal(it.id); };
 
       const btnOpen = document.createElement('button');
@@ -28562,6 +28608,18 @@ input:focus, select:focus, textarea:focus {
   window.ttBackupOpenRestoreModal = async function(backupId) {
     const it = bk.vault.find(x => x && x.id === backupId);
     if (!it) return;
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu — hãy đợi xong trước!', 'warning');
+      return;
+    }
+    if (typeof window.ttFlashIsBusy === 'function' && window.ttFlashIsBusy()) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM ở tab Up ROM / Flash — hãy đợi xong trước khi khôi phục!', 'warning');
+      return;
+    }
+    if (it.status === 'incomplete') {
+      if (typeof toast === 'function') toast('Bản sao lưu này chưa hoàn tất nên không thể khôi phục.', 'warning');
+      return;
+    }
     bk.restoreTargetId = backupId;
     bk.restoreCatChecked = {};
     (it.categories || []).forEach(c => { bk.restoreCatChecked[c] = true; });
@@ -28674,10 +28732,22 @@ input:focus, select:focus, textarea:focus {
   };
 
   window.ttBackupConfirmRestore = async function() {
+    if (window.__ttBackupRunning) {
+      if (typeof toast === 'function') toast('Đang chạy Sao lưu/Khôi phục dữ liệu!', 'warning');
+      return;
+    }
+    if (typeof window.ttFlashIsBusy === 'function' && window.ttFlashIsBusy()) {
+      if (typeof toast === 'function') toast('Đang chạy Up ROM ở tab Up ROM / Flash!', 'warning');
+      return;
+    }
     const it = bk.vault.find(x => x && x.id === bk.restoreTargetId);
     const devSel = document.getElementById('bk-restore-dev-select');
     const deviceId = devSel ? devSel.value : '';
     if (!it || !deviceId) return;
+    if (it.status === 'incomplete') {
+      if (typeof toast === 'function') toast('Bản sao lưu này chưa hoàn tất nên không thể khôi phục.', 'warning');
+      return;
+    }
 
     const cats = it.platform === 'ios'
       ? ['ios_full']
@@ -28842,8 +28912,8 @@ input:focus, select:focus, textarea:focus {
       bk.pendingBrandId = '';
       bk.view = 'workspace';
       bk.subtab = 'new';
-      const foreign = bk.devices.find(d => d && detectBackupBrandId(d) !== bk.brandId);
-      bk.lastAutoOpenedDevId = foreign ? foreign.id : '';
+      const foreign = bk.devices.find(d => d && !deviceMatchesWorkspaceBrand(d, bk.brandId));
+      bk.lastAutoOpenedSig = foreign ? deviceSig(foreign) : '';
     } else if (!window.__ttBackupRunning) {
       bk.view = 'brands';
       bk.subtab = 'new';
